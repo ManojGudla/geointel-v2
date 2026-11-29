@@ -1,5 +1,59 @@
 # Changelog
 
+## v3.7.1 (unreleased, branch ai-property-fixes)
+
+Reported 28 November 2026 from a client meeting the day before: Ask
+maNOWj did not answer, the AI agents were slow and then said the servers
+were busy, and property type still came back with nothing when no source
+described a building.
+
+### Fixed
+- AI answers no longer depend on OpenRouter's shared free models alone.
+  Groq (GROQ_API_KEY) and Google Gemini (GEMINI_API_KEY) are asked first
+  when their keys are set: answers in seconds, each with its own free
+  allowance. OpenRouter stays as the last resort. Good agent answers are
+  kept for 15 minutes per agent and place, so reopening a place is
+  instant.
+- No visitor is told "the free AI is busy, try again later" any more.
+  When no written answer is possible, the agents, the team report and the
+  chat show the checked facts with one neutral line; the reason is kept
+  for diagnostics and the server log.
+- Ask maNOWj no longer gives up when the AI cannot read a question: it
+  tries a looser reading of the same words ("show me hospitals" finds
+  hospitals), and a question that means nothing gets an example of how to
+  ask.
+- Property type reads only the building and the land it stands on, never
+  the neighbourhood, which gave wrong answers for exactly the buildings
+  people tap (a house in a shopping street read as Commercial). New
+  research about the building itself: businesses mapped just outside its
+  wall (within 8 m, no other building nearer, the usual way ground-floor
+  shops are drawn) count as its own, 65%; one or two shops below two or
+  more floors read as homes above shops, Mixed Use. When nothing describes
+  the building it is Residential, labelled as a default: 30% for a
+  house-sized footprint, lower for bigger ones. The same when the building
+  could not be checked, with Try again.
+- A tap on a building opens the Overview with the property type first and
+  everything else folded under "More about this place".
+- A building with no height or floors mapped is one floor, 3.2 m, said to
+  be assumed (it showed "Not mapped", and the 3D view drew it at 7 m). A
+  building mapped with a type keeps its type's usual height (an apartment
+  block 15 m), said to be an estimate. One set of rules
+  (src/lib/buildingHeight.ts) for the 3D view, the panel and the agents.
+
+### Faster
+- The map page downloads the map code together with the app instead of
+  after it (preload tags written at build time; city pages get only the
+  map library, other pages neither), and opens the connection to the tile
+  server early.
+- Sentry is not downloaded at all when no reporting address is set (it
+  was about 160 KB compressed, fetched for nothing).
+- Folded panels fetch nothing until unfolded: the officials panel always,
+  and everything under More about this place after a building tap.
+
+### Needs
+- GROQ_API_KEY in Vercel (free at console.groq.com/keys) for the speed-up.
+  Without it the AI behaves as before, with the new wording.
+
 ## v3.6.2 (unreleased, branch property-reliability)
 
 Reported 26 November 2026, evening: a building beside NH163 still read

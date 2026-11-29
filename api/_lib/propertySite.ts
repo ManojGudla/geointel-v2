@@ -50,6 +50,15 @@ const SITE_KEYS = "amenity|leisure|tourism|office|shop|healthcare|aeroway|milita
   overloaded the property lookup had become the one that failed.
 */
 export const LANDUSE_SEARCH_RADIUS_M = 300;
+/**
+ * A business mapped OUTSIDE a building but this close to its wall, with no
+ * other building closer, is read as that building's. Ground-floor shops in
+ * Indian streets are very often mapped as a point on the road side of the
+ * outline rather than inside it, so "inside the footprint" alone missed the
+ * commonest case. Research about the building itself, which is what the
+ * owner asked for on 28 November 2026 in place of guesses from the area.
+ */
+export const ATTACHED_BUSINESS_M = 8;
 export const SITE_AREA_SEARCH_RADIUS_M = 150;
 /** How many of the nearest mapped places to name as context when the building says nothing itself. */
 export const NEARBY_PLACES_MAX = 3;
@@ -142,6 +151,19 @@ function areaRank(tags: Record<string, string>): number {
   if (tags.aeroway || tags.military || tags.industrial || tags.railway || tags.leisure) return 2;
   if (tags.landuse) return 3;
   return 4;
+}
+
+/**
+ * Whether a point is a business or a facility (what the building is used
+ * for), not street furniture: a shop, an office, a workshop, a clinic, a
+ * restaurant, a bank, a school. Benches, bins, toilets, parking and the
+ * like say nothing about the building beside them.
+ */
+const NOT_A_USE = /^(bench|waste_basket|waste_disposal|recycling|toilets|parking|parking_entrance|bicycle_parking|motorcycle_parking|drinking_water|water_point|telephone|post_box|vending_machine|atm|clock|shelter|fountain|bus_station|taxi|charging_station|grit_bin|letter_box)$/;
+function readsAsBusiness(tags: Record<string, string> | undefined): boolean {
+  if (!tags) return false;
+  if (tags.shop || tags.office || tags.craft || tags.healthcare) return true;
+  return Boolean(tags.amenity && !NOT_A_USE.test(tags.amenity));
 }
 
 /** A way drawn as a closed outline. An unclosed one is a line (or broken data), never an area. */
@@ -299,6 +321,26 @@ export function extractSite(
       distanceMeters: Math.round(d),
     }));
 
+  /*
+    Businesses at the building's wall (ATTACHED_BUSINESS_M): outside its
+    outline, within 8 m of it, and nearer to it than to any other building,
+    so a shop between two houses is never given to the wrong one.
+  */
+  const attached: Array<SiteFeature & { distanceMeters: number }> = [];
+  if (chosen) {
+    const others = candidates.filter((c) => c !== chosen);
+    const wallOf = (c: (typeof candidates)[number], at: LonLat) => Math.min(...c.polygons.map((p) => distanceToRingM(at, p.outer)));
+    for (const el of uniqueById(elements.filter((e) => e.type === "node" && e.lat !== undefined && e.lon !== undefined && !insideIds.has(e.id)))) {
+      if (!readsAsBusiness(el.tags)) continue;
+      const at: LonLat = [el.lon!, el.lat!];
+      if (chosen.polygons.some((p) => pointInPolygon(at, p))) continue;
+      const d = wallOf(chosen, at);
+      if (d > ATTACHED_BUSINESS_M) continue;
+      if (others.some((o) => o.polygons.some((p) => pointInPolygon(at, p)) || wallOf(o, at) < d)) continue;
+      attached.push({ osmType: "node", id: el.id, url: osmUrl("node", el.id), tags: keep(el.tags, KEEP_FEATURE_TAG), distanceMeters: Math.round(d) });
+    }
+  }
+
   return {
     lat: point.lat,
     lon: point.lon,
@@ -306,6 +348,7 @@ export function extractSite(
     inside,
     areas,
     ...(nearby.length ? { nearby } : {}),
+    ...(attached.length ? { attached } : {}),
     source: "OpenStreetMap / Overpass",
     dataAsOf: meta.dataAsOf,
     fetchedAt: meta.fetchedAt,

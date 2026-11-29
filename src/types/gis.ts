@@ -147,6 +147,12 @@ export interface PropertySite {
   /** The nearest mapped places outside the building (up to three), as context only. */
   nearby?: Array<SiteFeature & { distanceMeters: number }>;
   /**
+   * Businesses mapped just outside the building (within 8 m of its wall, and
+   * nearer to it than to any other building): a ground-floor shop drawn on
+   * the road side of the outline. Read as the building's own.
+   */
+  attached?: Array<SiteFeature & { distanceMeters: number }>;
+  /**
    * The map server flagged its answer as cut short (an Overpass "remark"),
    * so something mapped here may be missing from it. An absence is then not
    * evidence of anything.
@@ -166,10 +172,14 @@ export interface BuildingFacts {
   osmUrl: string;
   containsPoint: boolean;
   distanceMeters: number;
-  /** Null when neither a height nor a number of floors is mapped. */
+  /** Always a figure since 28 November 2026; `heightSource` says how it is known. Null only in answers from older pages. */
   heightMeters: number | null;
-  /** "mapped" = the height tag itself; "floors" = worked out from the number of floors. */
-  heightSource: "mapped" | "floors" | null;
+  /**
+   * "mapped" = the height tag itself; "floors" = worked out from the number
+   * of floors; "type" = the usual height for its mapped type; "assumed" =
+   * nothing mapped, so one floor (3.2 m), the owner's rule.
+   */
+  heightSource: "mapped" | "floors" | "type" | "assumed" | null;
   levels: number | null;
   footprintM2: number;
   /** "12, Main Road" from the building's own address tags, when mapped. */
@@ -177,7 +187,14 @@ export interface BuildingFacts {
 }
 
 /** What a classification rests on, strongest first. */
-export type PropertyBasis = "building" | "inside" | "land" | "name" | "area" | "none";
+/**
+ * What a reading rests on. "attached" is businesses at the building's wall;
+ * "default" is the owner's rule for a building nothing describes: shown as
+ * residential, since most buildings are homes, and labelled as a default.
+ * "area" is only for the old fallback when the building could not be
+ * checked at all.
+ */
+export type PropertyBasis = "building" | "inside" | "attached" | "land" | "name" | "area" | "default" | "none";
 
 export interface PropertyAnalysis {
   classification: PropertyClassification;

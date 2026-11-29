@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPropertySiteQuery, extractSite } from "../../api/_lib/propertySite";
 import { assembleRings, pointInPolygon, relationPolygons } from "../../api/_lib/geometry";
 import type { OverpassElement } from "../../api/_lib/overpass";
-import { analyzeProperty } from "../../src/features/property/propertyAnalyzer";
+import { analyzeProperty, residentialDefault } from "../../src/features/property/propertyAnalyzer";
 import { heightFromTags, parseHeight } from "../../src/features/property/buildingUse";
 import type { GISEvidence, PropertySite } from "../../src/types/gis";
 
@@ -151,34 +151,48 @@ describe("what a building's type cannot settle", () => {
     Unknown, so the more precise tap said less. The building now gets the
     same reading, held lower and called a guess.
   */
-  it("when nothing says what the building is for, gives the neighbourhood's reading as a guess, at 35% at most", () => {
-    const a = analyzeProperty(AREA_EVIDENCE, site([way(6, { building: "yes" }, FOOT)], CENTRE));
+  /*
+    Changed 28 November 2026 (owner's rule: accurate, never a wrong guess;
+    Residential when nothing is available). The neighbourhood used to give
+    its reading as a guess here; now it is context only.
+  */
+  it("when nothing says what the building is for, the neighbourhood never decides: Residential by default", () => {
+    const shoppingStreet: GISEvidence = {
+      ...AREA_EVIDENCE,
+      scores: { commercial: 95, residential: 10, industrial: 0, institutional: 0, landmark: 0, transport: 0 },
+    };
+    const a = analyzeProperty(shoppingStreet, site([way(6, { building: "yes" }, FOOT)], CENTRE));
     expect(a.classification).toBe("Residential");
-    expect(a.trust).toBe("inferred");
-    expect(a.basis).toBe("area");
-    expect(a.confidence).toBeGreaterThan(0);
-    expect(a.confidence).toBeLessThanOrEqual(35);
+    expect(a.basis).toBe("default");
     expect(a.reasoning).toMatch(/^A building is mapped here, but nothing on the map says what it is used for/);
-    expect(a.reasoning).toContain("Going only by what is mapped within 2000 m (374 residential buildings, 82 shops, 57 offices");
-    expect(a.reasoning).toContain("it is probably residential. That is a guess from the neighbourhood, not a reading of this building.");
+    expect(a.reasoning).toContain("does not change the answer");
     expect(a.surroundings).toContain("374 residential buildings");
-    // Never more than a guess: the empty-ground reading of the same place is allowed 40%.
-    const open = analyzeProperty(AREA_EVIDENCE, site([], CENTRE));
-    expect(a.confidence).toBeLessThanOrEqual(Math.min(open.confidence, 35));
   });
 
-  it("still says Unknown when the surroundings say nothing either", () => {
+  /*
+    Changed on 28 November 2026 at the owner's request: when nothing says
+    what a building is used for, even after the wider look, the answer is
+    Residential as a default (most buildings are homes), never Unknown. It
+    must say it is a default, and it stays low.
+  */
+  it("says Residential by default when the surroundings say nothing either, and says it is a default", () => {
     const bare = analyzeProperty(null, site([way(6, { building: "yes" }, FOOT)], CENTRE));
-    expect(bare.classification).toBe("Unknown");
-    expect(bare.trust).toBe("unavailable");
-    expect(bare.confidence).toBe(0);
+    expect(bare.classification).toBe("Residential");
+    expect(bare.trust).toBe("inferred");
+    expect(bare.basis).toBe("default");
+    // A 30 x 30 m footprint: the size of a house or an apartment block.
+    expect(bare.confidence).toBe(25);
+    expect(bare.reasoning).toContain("shown as residential by default");
+    expect(bare.reasoning).toContain("This is a default, not a finding.");
     const untyped: GISEvidence = {
       ...AREA_EVIDENCE,
       counts: { buildings: 227, shops: 0, offices: 0, residential: 0, industrial: 0, institutional: 0, amenities: 0, tourism: 0, transport: 0 },
       scores: { commercial: 0, residential: 0, industrial: 0, institutional: 0, landmark: 0, transport: 0 },
       subject: null,
     };
-    expect(analyzeProperty(untyped, site([way(6, { building: "yes" }, FOOT)], CENTRE)).classification).toBe("Unknown");
+    const fromArea = analyzeProperty(untyped, site([way(6, { building: "yes" }, FOOT)], CENTRE));
+    expect(fromArea.classification).toBe("Residential");
+    expect(fromArea.basis).toBe("default");
   });
 
   it("a tap just outside a wall still reads that building, and says it was next to it", () => {
@@ -189,12 +203,12 @@ describe("what a building's type cannot settle", () => {
     expect(a.reasoning).toContain("this point is 5 m from its outline");
   });
 
-  it("with no building and no land use, reads only the surroundings, at low confidence", () => {
+  it("with no building and no land use, gives the default at its lowest, and says to tap a building", () => {
     const a = analyzeProperty(AREA_EVIDENCE, site([], CENTRE));
     expect(a.classification).toBe("Residential");
-    expect(a.basis).toBe("area");
-    expect(a.confidence).toBeLessThanOrEqual(40);
-    expect(a.reasoning).toMatch(/^No building is mapped at this exact point/);
+    expect(a.basis).toBe("default");
+    expect(a.confidence).toBe(10);
+    expect(a.reasoning).toContain("Tap directly on a building");
   });
 
   it("open land mapped as residential is read as land, not as a building", () => {
@@ -380,9 +394,10 @@ describe("the nearest mapped places", () => {
 
   it("shows them when the building says nothing itself, and not when it does", () => {
     const unknown = analyzeProperty(null, site(elements(), NH163));
-    expect(unknown.classification).toBe("Unknown");
+    expect(unknown.classification).toBe("Residential");
+    expect(unknown.basis).toBe("default");
     expect(unknown.evidence).toContain("Nearest mapped places: Nayara (fuel station), 47 m; Ratnadeep (supermarket shop), 90 m.");
-    expect(unknown.reasoning).toContain("What is mapped nearby is listed below as context only.");
+    expect(unknown.reasoning).toContain("What is mapped nearby is listed below as context only, and does not change the answer.");
 
     const typed = [way(1300, { building: "house" }, square(NH163.lat, NH163.lon, 6)), ...elements().slice(1)];
     const known = analyzeProperty(null, site(typed, NH163));
@@ -398,7 +413,8 @@ describe("an answer the map server cut short", () => {
   it("does not treat what is missing from it as absent", () => {
     const partial = { ...site([way(6, { building: "yes" }, FOOT)], CENTRE), incomplete: true };
     const a = analyzeProperty(null, partial);
-    expect(a.classification).toBe("Unknown");
+    // Shown as the residential default, and the reader is told to try again.
+    expect(a.basis).toBe("default");
     expect(a.reasoning).toContain("The map server's answer was cut short just now, so something mapped here may be missing: try again.");
     expect(a.limitations.join(" ")).toContain("cut short");
     const complete = analyzeProperty(null, site([way(6, { building: "yes" }, FOOT)], CENTRE));
@@ -452,9 +468,81 @@ describe("heights", () => {
     expect(parseHeight("tall")).toBeNull();
   });
 
-  it("prefers a mapped height, works one out from floors, and otherwise says nothing", () => {
+  // Changed 28 November 2026 (owner's rule): nothing mapped means one floor, never "no height".
+  it("prefers a mapped height, works one out from floors, then the type's usual height, then one floor", () => {
     expect(heightFromTags({ height: "40", "building:levels": "9" })).toEqual({ meters: 40, source: "mapped", levels: 9 });
     expect(heightFromTags({ "building:levels": "9" })).toEqual({ meters: 28.8, source: "floors", levels: 9 });
-    expect(heightFromTags({ building: "office" })).toEqual({ meters: null, source: null, levels: null });
+    expect(heightFromTags({ building: "office" })).toEqual({ meters: 14, source: "type", levels: null });
+    expect(heightFromTags({ building: "yes" })).toEqual({ meters: 3.2, source: "assumed", levels: null });
+    expect(heightFromTags({ building: "house" })).toEqual({ meters: 3.2, source: "assumed", levels: null });
+  });
+
+  it("draws the 3D view with the same heights, marking every estimate as one", async () => {
+    const { estimateBuildingHeight } = await import("../../api/_lib/buildingHeight");
+    expect(estimateBuildingHeight({ building: "yes" })).toEqual({ meters: 3.2, explicit: false });
+    expect(estimateBuildingHeight({ building: "apartments" })).toEqual({ meters: 15, explicit: false });
+    expect(estimateBuildingHeight({ building: "yes", "building:levels": "4" })).toEqual({ meters: 12.8, explicit: true });
+    expect(estimateBuildingHeight({ building: "yes", height: "95 ft" })).toEqual({ meters: 29, explicit: true });
+  });
+});
+
+/*
+  Added 28 November 2026, at the owner's request: when no source says what
+  a building is, research further (land use within 800 m), and if that does
+  not settle it, answer Residential as a default.
+*/
+describe("researching the building itself before the residential default", () => {
+  /*
+    Owner's rules, 28 November 2026: research further when nothing describes
+    a building, but never answer wrong; if nothing is found, Residential.
+    The research is about the building itself: businesses drawn just outside
+    its wall (a ground-floor shop drawn on the road side of the outline).
+  */
+  const CENTRE = { lat: 17.4, lon: 78.4 };
+  const FOOT = square(CENTRE.lat, CENTRE.lon, 10);
+  const metresNorth = (m: number) => CENTRE.lat + m / 111_320;
+
+  it("reads a shop drawn just outside the wall as the building's own", () => {
+    const s1 = site([way(1, { building: "yes" }, FOOT), node(50, metresNorth(13), CENTRE.lon, { shop: "bakery", name: "Karachi Bakery" })], CENTRE);
+    expect(s1.attached?.map((a) => a.id)).toEqual([50]);
+    const a = analyzeProperty(null, s1);
+    expect(a.classification).toBe("Commercial");
+    expect(a.basis).toBe("attached");
+    expect(a.trust).toBe("inferred");
+    expect(a.confidence).toBe(65);
+    expect(a.reasoning).toContain("Karachi Bakery");
+  });
+
+  it("reads one shop under a building of several floors as homes above shops", () => {
+    const a = analyzeProperty(null, site([way(1, { building: "yes", "building:levels": "4" }, FOOT), node(51, metresNorth(12), CENTRE.lon, { shop: "mobile_phone" })], CENTRE));
+    expect(a.classification).toBe("Mixed Use");
+    expect(a.reasoning).toContain("homes above shops");
+  });
+
+  it("never gives a shop to the wrong building: one nearer another building is not this one's", () => {
+    const neighbour = square(metresNorth(30), CENTRE.lon, 10);
+    const s1 = site([way(1, { building: "yes" }, FOOT), way(2, { building: "yes" }, neighbour), node(52, metresNorth(17), CENTRE.lon, { shop: "tailor" })], CENTRE);
+    expect(s1.attached ?? []).toEqual([]);
+    expect(analyzeProperty(null, s1).basis).toBe("default");
+  });
+
+  it("ignores street furniture and anything further than 8 m from the wall", () => {
+    const s1 = site([way(1, { building: "yes" }, FOOT), node(53, metresNorth(12), CENTRE.lon, { amenity: "bench" }), node(54, metresNorth(25), CENTRE.lon, { shop: "kiosk" })], CENTRE);
+    expect(s1.attached ?? []).toEqual([]);
+  });
+
+  it("holds the default lower the bigger the building, since big buildings are less often homes", () => {
+    expect(residentialDefault(200).confidence).toBe(30);
+    expect(residentialDefault(1500).confidence).toBe(25);
+    expect(residentialDefault(6000).confidence).toBe(15);
+    expect(residentialDefault(20000).confidence).toBe(10);
+    expect(residentialDefault(20000).note).toContain("the default is weak here");
+    expect(residentialDefault(undefined).confidence).toBe(20);
+  });
+
+  it("never lets the default outrank real evidence: a typed building still reads as itself", () => {
+    const a = analyzeProperty(null, site([way(1, { building: "commercial" }, FOOT), node(55, metresNorth(12), CENTRE.lon, { shop: "bakery" })], CENTRE));
+    expect(a.classification).toBe("Commercial");
+    expect(a.trust).toBe("verified");
   });
 });
