@@ -1,5 +1,64 @@
 # Changelog
 
+## v3.7.3
+
+Reported 30 November 2026: tapping through Site plans led to the
+OpenStreetMap website, which showed nothing about the plot. The owner
+asked for real-time, accurate information, valid sources, and for it to
+work at any location in the world, because map-data teams will test it
+at real places.
+
+### Changed
+- Construction records open their details inside the app, with the
+  official places to check them. The OpenStreetMap entry is kept only as
+  a small, labelled link.
+- OpenStreetMap is no longer offered as a site plan link. Google Street
+  View, Apple Maps and Apple Look Around were added, built from each
+  provider's documented link format.
+- Telangana: TG-RERA opens its public project search; IGRS (EC and
+  market value) added; HMDA's zone maps re-checked.
+
+### Added
+- Latest satellite photo of any spot on Earth: date, satellite and cloud
+  from the European Space Agency's Sentinel-2 catalogue, each opening
+  that exact photo at that spot; plus the app's own sharp archive to
+  compare past years. New endpoint /api/satellite.
+- Official land records, planning and permit portals for 19 countries
+  outside India, every page opened on 30 November 2026. Elsewhere the
+  panel says no portal has been checked rather than guessing; in open
+  water it says no country could be identified.
+- Smoke test checks for the satellite photo on land (under 30 days old)
+  and in the open ocean (none).
+
+### Verified, and not
+- Verified against the real catalogue: Hyderabad (28 Nov, 18.44% cloud),
+  London (with and without the cloud filter) and the open Pacific.
+- Not verified: the deployed route itself (the workspace cannot reach
+  the live site). The smoke test checks it after the next deploy.
+
+## v3.7.2
+
+### Fixed
+- 29 November 2026, about 15:15 to 15:35 India time: every API route
+  answered HTTP 500 after v3.7.1 deployed. A file the server shares with
+  the app gained an import through the "@/" path alias, which the app and
+  the tests resolve and Vercel's functions do not; every route loads
+  through one entry, so the whole API failed to start. Fixed by a relative
+  import (PR #25).
+
+### Guards, so it does not happen again
+- tests/unit/serverImports.test.ts walks everything the API loads at run
+  time and fails on any import the server cannot resolve. It fails on the
+  broken version and passes on the fix.
+- scripts/smoke.mjs asks the live site one question per feature (search,
+  address, weather, area evidence, property, site and construction,
+  nearby, 3D buildings, population, officials, news, directions, air
+  quality, imagery dates, one AI answer). FAIL means our deployment is
+  broken; WARN means an outside service is down. `npm run smoke --
+  https://www.manowj.com`.
+- .github/workflows/smoke.yml runs it after every production deploy and
+  every six hours; a failure makes GitHub email the owner.
+
 ## v3.7.1 (unreleased, branch ai-property-fixes)
 
 Reported 28 November 2026 from a client meeting the day before: Ask

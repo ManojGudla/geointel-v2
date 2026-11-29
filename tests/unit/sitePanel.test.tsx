@@ -22,7 +22,9 @@ import type { SiteResult } from "../../src/services/site";
 
 const fetchSite = vi.hoisted(() => vi.fn());
 const fetchConstructionNearby = vi.hoisted(() => vi.fn());
+const fetchSatellitePasses = vi.hoisted(() => vi.fn());
 vi.mock("../../src/services/site", () => ({ fetchSite, fetchConstructionNearby, WIDE_SEARCH_STEPS: [2000, 5000] }));
+vi.mock("../../src/services/satellite", () => ({ fetchSatellitePasses }));
 
 const RESULT: SiteResult = {
   roads: [
@@ -63,6 +65,9 @@ async function renderPanel() {
 beforeEach(() => {
   fetchSite.mockReset();
   fetchConstructionNearby.mockReset();
+  fetchSatellitePasses.mockReset();
+  // A pending catalogue by default, so tests about other parts of the panel are not affected by it.
+  fetchSatellitePasses.mockReturnValue(new Promise(() => {}));
   useLocationStore.setState({ selectedLocation: null });
 });
 afterEach(cleanup);
@@ -149,17 +154,49 @@ describe("construction records in the site panel", () => {
     expect(document.body.textContent).toMatch(/not an official construction status/i);
   });
 
-  it("moves the map to a site when its row is tapped, and links to the source record", async () => {
-    const { useMapStore } = await import("../../src/stores/mapStore");
+  /*
+    Changed 30 November 2026. The owner tapped a record, was sent to its
+    OpenStreetMap page and found "nothing info". A tap now opens the record's
+    details in the app, with the official places to check it; the map entry is
+    kept only as a small, labelled link inside. MOCK data (rendered in jsdom).
+  */
+  it("opens a record's details in the app when it is tapped, with the official places to check it", async () => {
     setLocation();
     fetchSite.mockResolvedValue({ ...RESULT, features: [NEAR] });
     await renderPanel();
     await waitFor(() => expect(screen.getByText("Tower B")).toBeTruthy());
-    fireEvent.click(screen.getByTitle("Show this site on the map"));
+
+    const row = screen.getByRole("button", { name: /Tower B/ });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+
+    const details = document.getElementById(row.getAttribute("aria-controls")!)!;
+    expect(details.textContent).toMatch(/Building under construction/);
+    expect(details.textContent).toMatch(/Last updated on the map\s*Oct 2026/);
+    // The official checks for Telangana, inside the record itself.
+    const checks = [...details.querySelectorAll<HTMLAnchorElement>("a.site__portal")].map((a) => a.href);
+    expect(checks).toEqual(["https://rerait.telangana.gov.in/SearchList/Search", "https://buildnow.telangana.gov.in/"]);
+    // The volunteer map entry is still there, small and labelled for what it is.
+    const entry = screen.getByRole("link", { name: /volunteer map entry for Tower B/i });
+    expect(entry.getAttribute("href")).toBe("https://www.openstreetmap.org/way/11");
+    expect(entry.getAttribute("target")).toBe("_blank");
+    expect(details.textContent).toMatch(/not an official status/);
+  });
+
+  it("moves the map to the site, and lowers the phone sheet, from inside the details", async () => {
+    const { useMapStore } = await import("../../src/stores/mapStore");
+    const { useSheetCommandStore } = await import("../../src/features/shell/sheetCommandStore");
+    const lower = vi.spyOn(useSheetCommandStore.getState(), "requestLower");
+    setLocation();
+    fetchSite.mockResolvedValue({ ...RESULT, features: [NEAR] });
+    await renderPanel();
+    await waitFor(() => expect(screen.getByText("Tower B")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Tower B/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show it on the map" }));
     expect(useMapStore.getState().cameraRequest?.center).toEqual([78.4869, 17.3852]);
-    const source = screen.getByRole("link", { name: /Source record for Tower B/i });
-    expect(source.getAttribute("href")).toBe("https://www.openstreetmap.org/way/11");
-    expect(source.getAttribute("target")).toBe("_blank");
+    expect(lower).toHaveBeenCalled();
+    lower.mockRestore();
   });
 
   it("searches a wider area when nothing is mapped close by, and offers the nearest sites", async () => {
@@ -205,7 +242,9 @@ describe("construction records in the site panel", () => {
     await waitFor(() => expect(screen.getByText("Tank Bund Road")).toBeTruthy());
     const titles = [...document.querySelectorAll(".site__group .site__subtitle")].map((n) => n.textContent);
     expect(titles[0]).toBe("Construction projects and approvals");
-    expect(screen.getByRole("link", { name: /Telangana RERA projects/ }).getAttribute("href")).toBe("https://rera.telangana.gov.in/");
+    expect(screen.getByRole("link", { name: /TG-RERA project search/ }).getAttribute("href")).toBe(
+      "https://rerait.telangana.gov.in/SearchList/Search"
+    );
     expect(screen.getByRole("link", { name: /BuildNow building permissions/ })).toBeTruthy();
   });
 });
@@ -243,3 +282,136 @@ describe("records that may be out of date", () => {
   });
 });
 
+
+/*
+  Added 30 November 2026: the most current picture of the plot, anywhere on
+  Earth. MOCK data: the catalogue answer is stubbed with the shape the real
+  one had for Hyderabad that day.
+*/
+describe("the latest satellite photo", () => {
+  const LATEST = { date: "2026-11-28", takenAt: "2026-11-28T05:11:49.024Z", cloudCover: 18.4, satellite: "Sentinel-2B" };
+
+  it("links the newest photo, at this spot and on that day, in the Copernicus Browser", async () => {
+    setLocation();
+    fetchSite.mockResolvedValue(RESULT);
+    fetchSatellitePasses.mockResolvedValue({ latest: LATEST, latestClear: LATEST, clearBelowPercent: 20, checkedAt: new Date().toISOString(), source: "Copernicus Sentinel-2" });
+    await renderPanel();
+    const link = await screen.findByRole("link", { name: /Latest photo: 28 Nov 2026/ });
+    const url = new URL(link.getAttribute("href")!);
+    expect(url.origin).toBe("https://browser.dataspace.copernicus.eu");
+    expect(url.searchParams.get("lat")).toBe("17.38500");
+    expect(url.searchParams.get("lng")).toBe("78.48670");
+    expect(url.searchParams.get("datasetId")).toBe("S2_L2A_CDAS");
+    expect(url.searchParams.get("layerId")).toBe("1_TRUE_COLOR");
+    expect(url.searchParams.get("fromTime")).toBe("2026-11-28T00:00:00.000Z");
+    expect(url.searchParams.get("toTime")).toBe("2026-11-28T23:59:59.999Z");
+    expect(link.textContent).toMatch(/Sentinel-2B, 18% cloud/);
+    // The same photo is also the latest clear one, so it is not listed twice.
+    expect(screen.queryByRole("link", { name: /Latest clear photo/ })).toBeNull();
+    expect(fetchSatellitePasses).toHaveBeenCalledWith(17.385, 78.4867, expect.anything());
+  });
+
+  it("adds the latest clear photo when the newest is cloudy", async () => {
+    setLocation();
+    fetchSite.mockResolvedValue(RESULT);
+    fetchSatellitePasses.mockResolvedValue({
+      latest: { ...LATEST, cloudCover: 100 },
+      latestClear: { date: "2026-11-16", takenAt: "2026-11-16T05:11:39.024Z", cloudCover: 0.5, satellite: "Sentinel-2B" },
+      clearBelowPercent: 20,
+      checkedAt: new Date().toISOString(),
+      source: "Copernicus Sentinel-2",
+    });
+    await renderPanel();
+    const clear = await screen.findByRole("link", { name: /Latest clear photo: 16 Nov 2026/ });
+    expect(clear.getAttribute("href")).toContain("fromTime=2026-11-16");
+  });
+
+  it("says plainly that no photo covers the open ocean", async () => {
+    setLocation();
+    fetchSite.mockResolvedValue(RESULT);
+    fetchSatellitePasses.mockResolvedValue({ latest: null, latestClear: null, clearBelowPercent: 20, checkedAt: new Date().toISOString(), source: "Copernicus Sentinel-2" });
+    await renderPanel();
+    await waitFor(() => expect(document.body.textContent).toMatch(/No Sentinel-2 photo covers this exact spot/));
+  });
+
+  it("offers to try again when the catalogue cannot be reached", async () => {
+    setLocation();
+    fetchSite.mockResolvedValue(RESULT);
+    fetchSatellitePasses.mockRejectedValue(new Error("catalogue down"));
+    await renderPanel();
+    // The panel retries once before saying so, about a second later.
+    await waitFor(() => expect(document.body.textContent).toMatch(/satellite photo catalogue could not be reached/), { timeout: 4000 });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("opens the app's own sharp archive at this spot to compare past years", async () => {
+    const { useTimelineStore } = await import("../../src/stores/timelineStore");
+    const { useShellStore } = await import("../../src/stores/shellStore");
+    useTimelineStore.setState({ enabled: false, source: "nasa" });
+    setLocation();
+    fetchSite.mockResolvedValue(RESULT);
+    await renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Compare sharp photos from past years" }));
+    expect(useTimelineStore.getState().enabled).toBe(true);
+    expect(useTimelineStore.getState().source).toBe("sharp");
+    expect(useShellStore.getState().section).toBe("layers");
+  });
+});
+
+/*
+  Added 30 November 2026: "not only hyderabad it need to work at every
+  location overall world". MOCK data (rendered in jsdom).
+*/
+describe("places outside India", () => {
+  function setPlace(lat: number, lon: number, address: Record<string, string>) {
+    useLocationStore.setState({
+      selectedLocation: { lat, lon, displayName: "somewhere", name: "somewhere", address, source: "OpenStreetMap / Nominatim" },
+    });
+  }
+
+  it("lists England's own planning register and land registry in London", async () => {
+    setPlace(51.507, -0.128, { city: "London", state: "England", country: "United Kingdom", countryCode: "GB" });
+    fetchSite.mockResolvedValue({ ...RESULT, features: [] });
+    fetchConstructionNearby.mockResolvedValue({ roads: [], features: [], counts: { roads: 0, underConstruction: 0, awaitingDevelopment: 0 }, radiusMeters: 5000 });
+    await renderPanel();
+    const hrefs = [...document.querySelectorAll<HTMLAnchorElement>("a.site__portal")].map((a) => a.href);
+    expect(hrefs).toContain("https://www.gov.uk/search-register-planning-decisions");
+    expect(hrefs).toContain("https://search-property-information.service.gov.uk/");
+    expect(hrefs.some((h) => h.includes(".gov.in"))).toBe(false);
+    expect(document.querySelector(".site__notice[role=note]")).toBeNull();
+  });
+
+  it("says so, rather than guessing, in a country with no checked portal", async () => {
+    setPlace(-1.286, 36.817, { city: "Nairobi", state: "Nairobi", country: "Kenya", countryCode: "KE" });
+    fetchSite.mockResolvedValue(RESULT);
+    await renderPanel();
+    expect(document.querySelector(".site__notice[role=note]")?.textContent).toMatch(/No official land records or planning portal for Kenya/);
+    // Still useful there: the satellite and street-level views open at the spot.
+    expect(screen.getByRole("link", { name: /Google Street View/ })).toBeTruthy();
+  });
+
+  it("still works in the open ocean, where there is no address at all", async () => {
+    setPlace(0, -150, {});
+    fetchSite.mockResolvedValue({ ...RESULT, roads: [], features: [] });
+    fetchConstructionNearby.mockResolvedValue({ roads: [], features: [], counts: { roads: 0, underConstruction: 0, awaitingDevelopment: 0 }, radiusMeters: 5000 });
+    await renderPanel();
+    expect(document.querySelector(".site__notice[role=note]")?.textContent).toMatch(/No country could be identified/);
+    expect(screen.getByRole("link", { name: /Apple Maps/ })).toBeTruthy();
+  });
+
+  it("opens no site plan link on the bare OpenStreetMap website, anywhere", async () => {
+    for (const address of [
+      { state: "Telangana", country: "India", countryCode: "IN" },
+      { state: "England", country: "United Kingdom", countryCode: "GB" },
+      {},
+    ]) {
+      cleanup();
+      setPlace(17.385, 78.4867, address);
+      fetchSite.mockResolvedValue(RESULT);
+      await renderPanel();
+      const hrefs = [...document.querySelectorAll<HTMLAnchorElement>("a.site__portal")].map((a) => a.href);
+      expect(hrefs.length).toBeGreaterThan(5);
+      expect(hrefs.some((h) => h.includes("openstreetmap.org"))).toBe(false);
+    }
+  });
+});

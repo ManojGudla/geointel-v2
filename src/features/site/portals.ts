@@ -12,9 +12,11 @@
  * Two rules this file follows, because getting either wrong would make it
  * worse than nothing.
  *
- * EVERY URL WAS CHECKED, in September 2026, and each one carries a note saying
- * how far the check got. A directory of plausible-looking government URLs that
- * 404 is not a feature, it is a way of wasting someone's afternoon.
+ * EVERY URL WAS CHECKED, in September 2026, and the Telangana ones again on
+ * 30 November 2026, and each one carries a note saying how far the check got.
+ * A directory of plausible-looking government URLs that 404 is not a feature,
+ * it is a way of wasting someone's afternoon. The world table in
+ * worldPortals.ts follows the same rule.
  *
  * NOTHING HERE CLAIMS TO FIND A PLOT. Not one Indian land records or cadastral
  * portal accepts coordinates: they are all district, then tehsil, then village,
@@ -28,19 +30,10 @@
  * reach portals that a health check from a European data centre cannot.
  */
 
-export interface Portal {
-  label: string;
-  url: string;
-  note: string;
-  /** Shown as a warning chip. Used sparingly and only where it is true. */
-  caveat?: string;
-}
+import type { Portal, PortalGroup } from "./portalTypes";
+import { countryEntry, regionEntry, worldPortals } from "./worldPortals";
 
-export interface PortalGroup {
-  title: string;
-  blurb: string;
-  portals: Portal[];
-}
+export type { Portal, PortalGroup, PortalKind } from "./portalTypes";
 
 /* ────────────────────────────────────────────────────────────────────────────
    Global viewers. Every template below was taken from the provider's own
@@ -51,19 +44,40 @@ export interface PortalGroup {
 export function globalPortals(lat: number, lon: number, zoom = 17): Portal[] {
   const ll = `${lat.toFixed(6)},${lon.toFixed(6)}`;
   return [
-    {
-      label: "OpenStreetMap",
-      // Note the order: zoom first, then lat, then lon. Everyone writes this
-      // the other way round once.
-      url: `https://www.openstreetmap.org/#map=${zoom}/${lat.toFixed(6)}/${lon.toFixed(6)}`,
-      note: "The map this app's road and construction data comes from. Every feature here is editable and attributed.",
-    },
+    /*
+      OpenStreetMap used to be first here. It was removed on 30 November 2026:
+      the owner opened it from Site plans expecting plans and found a bare map
+      with nothing about the plot. The app's construction records still come
+      from OpenStreetMap, credited where they are shown, and each record keeps
+      a small link to its own entry there.
+    */
     {
       label: "Google Maps",
       // api=1 is required by Google's URL spec, and the comma has to be
       // percent-encoded or the parameter is dropped.
       url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ll)}`,
-      note: "Street View, business listings and the most current road network.",
+      note: "A pin on this exact spot, with business listings and the most current road network. Switch to satellite for the photo.",
+    },
+    {
+      label: "Google Street View",
+      // Documented Maps URL: map_action=pano shows the panorama photographed
+      // closest to `viewpoint`.
+      url: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(ll)}`,
+      note: "Street-level photos from the point nearest this spot that Google has photographed, with the month they were taken.",
+      caveat: "Only where Google has photographed. Elsewhere it shows the nearest panorama it has.",
+    },
+    {
+      label: "Apple Maps",
+      // Apple's unified Maps URLs (iOS 18.4 and later, and the web): /place
+      // with a coordinate drops a pin, and map=satellite opens the imagery.
+      url: `https://maps.apple.com/place?coordinate=${encodeURIComponent(ll)}&map=satellite`,
+      note: "A pin on this exact spot, on Apple's satellite imagery.",
+    },
+    {
+      label: "Apple Look Around",
+      url: `https://maps.apple.com/look-around?coordinate=${encodeURIComponent(ll)}`,
+      note: "Apple's street-level imagery at this spot.",
+      caveat: "Only in the cities and roads Apple has photographed.",
     },
     {
       label: "Google Earth",
@@ -81,7 +95,7 @@ export function globalPortals(lat: number, lon: number, zoom = 17): Portal[] {
     },
     {
       label: "Copernicus Browser",
-      url: `https://browser.dataspace.copernicus.eu/?zoom=${zoom}&lat=${lat.toFixed(6)}&lng=${lon.toFixed(6)}`,
+      url: `https://browser.dataspace.copernicus.eu/?zoom=${Math.min(zoom, 15)}&lat=${lat.toFixed(6)}&lng=${lon.toFixed(6)}`,
       note: "Free Sentinel satellite imagery from the European Space Agency, with a date slider.",
       caveat: "Free to browse. Downloading full scenes needs a free account.",
     },
@@ -158,21 +172,32 @@ const INDIA_STATES: StateEntry[] = [
   {
     aliases: ["telangana"],
     portals: [
+      /*
+        Re-checked on 30 November 2026, each page opened: the GIS viewer shows
+        district, division, mandal and village pickers and a parcel panel; the
+        HMDA page lists 30 zone-wise master plan sheets; IGRS is the
+        registration department's own portal. HMDA's page loaded over HTTPS
+        without a certificate error, so the old warning about it is gone.
+      */
       {
         label: "Bhu Bharati land records",
         url: "https://bhubharati.telangana.gov.in/",
-        note: "Telangana's land record system. Replaced Dharani under the Bhu Bharati Act in 2025, so older guides link a portal that no longer serves this.",
+        note: "Telangana's land record system. Under Information Services, Land Details Search shows the holder and extent of a survey number, with no login. It replaced Dharani in April 2025.",
       },
       {
         label: "Bhu Bharati village maps",
         url: "https://bhubharati.telangana.gov.in/gis/",
-        note: "Cadastral viewer. Pick district, mandal and village, then click a parcel for its survey number.",
+        note: "The official cadastral map. Pick the district, division, mandal and village, then tap a parcel to see its details.",
       },
       {
-        label: "HMDA master plan",
+        label: "HMDA master plan, zone by zone",
         url: "https://www.hmda.gov.in/masterplan-huda/",
-        note: "Hyderabad metropolitan development plan and land use zoning.",
-        caveat: "HMDA's certificate chain is misconfigured, so your browser may warn before it loads.",
+        note: "HMDA's revised master plan sheets for each zone of the Hyderabad area, showing the land use each plot is zoned for.",
+      },
+      {
+        label: "IGRS Telangana (registration and EC)",
+        url: "https://registration.telangana.gov.in/",
+        note: "The registration department's portal. Under Online Services: encumbrance certificate (EC) search and market value for registered non-agricultural property.",
       },
     ],
   },
@@ -321,7 +346,15 @@ const INDIA_CONSTRUCTION: StateEntry[] = [
   {
     aliases: ["telangana"],
     portals: [
-      { label: "Telangana RERA projects", url: "https://rera.telangana.gov.in/", note: `Every registered housing project in Telangana. ${RERA_NOTE}` },
+      {
+        label: "TG-RERA project search",
+        // The public search itself, rather than the home page. Opened on 30
+        // November 2026: it searches by district, taluka (mandal) and village,
+        // or by survey number, behind a CAPTCHA.
+        url: "https://rerait.telangana.gov.in/SearchList/Search",
+        note: "Every registered real estate project in Telangana, with its sanctioned plans, promoter and completion date. Pick the district, mandal and village, or enter a survey number.",
+        caveat: "Asks for a CAPTCHA.",
+      },
       {
         label: "BuildNow building permissions",
         url: "https://buildnow.telangana.gov.in/",
@@ -361,22 +394,64 @@ export function statePortals(stateName: string | undefined): Portal[] {
 }
 
 /**
+ * The official places to check whether a construction record is approved,
+ * for the record's own surroundings: India's RERA and building permission
+ * portals by state, and planning or permit registers elsewhere. Empty when
+ * none has been checked for this place, and the panel says so.
+ */
+export function approvalPortals(countryCode: string | undefined, state: string | undefined): Portal[] {
+  const code = (countryCode ?? "").trim().toLowerCase();
+  if (code === "in") return constructionPortals(state);
+  return worldPortals(code, state).filter((p) => p.kind === "approvals");
+}
+
+/**
+ * One plain sentence for a place with no checked portal, or null.
+ *
+ * The panel must work at any coordinate on Earth, including ones this table
+ * knows nothing about, and the honest answer there is to say what is missing
+ * rather than to show a short list as if it were complete.
+ */
+export function coverageNote(countryCode: string | undefined, state: string | undefined, countryName?: string): string | null {
+  const code = (countryCode ?? "").trim().toLowerCase();
+  if (!code) {
+    return "No country could be identified for this spot (it may be open water, or the address lookup did not answer), so no national land records or planning portals are listed. The satellite and map links still work here.";
+  }
+  if (code === "in") return null;
+  const entry = countryEntry(code);
+  const name = countryName?.trim() || entry?.name || "this country";
+  if (!entry) {
+    return `No official land records or planning portal for ${name} has been checked for this app yet, so none is linked rather than a guess. Planning permission and land records are usually held by the city or district council and the national land registry.`;
+  }
+  if (entry.portals.length === 0 && !regionEntry(entry, state)) {
+    const covered = (entry.regions ?? []).map((r) => r.name);
+    const listed = covered.length > 1 ? `${covered.slice(0, -1).join(", ")} and ${covered[covered.length - 1]}` : covered[0];
+    return `Official portals have been checked for ${listed} only${state ? `, not yet for ${state}` : ""}, so none is linked here rather than a guess.`;
+  }
+  return null;
+}
+
+const KIND_ORDER = { approvals: 0, plans: 1, records: 2 } as const;
+
+/**
  * Everything to show for one place, already grouped for rendering.
  *
- * `countryCode` and `state` come from the reverse geocode. Outside India the
- * India groups are simply absent rather than shown empty, because a directory
- * of Indian revenue portals is noise to someone looking at Berlin.
+ * `countryCode` and `state` come from the reverse geocode. India has its own
+ * groups, by state. Everywhere else uses the world table (worldPortals.ts),
+ * and a country it does not know gets only the global viewers, with
+ * coverageNote saying why.
  */
 export function portalGroups(
   lat: number,
   lon: number,
   countryCode: string | undefined,
-  state: string | undefined
+  state: string | undefined,
+  countryName?: string
 ): PortalGroup[] {
   const groups: PortalGroup[] = [];
-  const inIndia = (countryCode ?? "").toLowerCase() === "in";
+  const code = (countryCode ?? "").trim().toLowerCase();
 
-  if (inIndia) {
+  if (code === "in") {
     // First, because it is the question people open this panel with: what is
     // being built here, and was it approved.
     const building = constructionPortals(state);
@@ -384,7 +459,7 @@ export function portalGroups(
       groups.push({
         title: "Construction projects and approvals",
         blurb:
-          "The official record of what is approved and being built. These portals search by project or promoter name, not by map location, so search for the locality or the project's name.",
+          "The official record of what is approved and being built. These portals search by district, village or project rather than by map location, so have the locality's name ready.",
         portals: building,
       });
     }
@@ -393,7 +468,7 @@ export function portalGroups(
       groups.push({
         title: `${state} records and plans`,
         blurb:
-          "The authorities that hold land records and development plans for this state. These portals ask for district, tehsil and village rather than coordinates, so they open at the front door rather than at this plot.",
+          "The authorities that hold land records and development plans for this state. These portals ask for district, mandal or tehsil, and village rather than coordinates, so they open at the front door rather than at this plot.",
         portals: local,
       });
     }
@@ -405,10 +480,30 @@ export function portalGroups(
           : "National imagery and land record systems.",
       portals: indiaNationalPortals(lat, lon),
     });
+  } else {
+    const entry = countryEntry(code);
+    const all = worldPortals(code, state);
+    const approvals = all.filter((p) => p.kind === "approvals");
+    const rest = all.filter((p) => p.kind !== "approvals").sort((a, b) => KIND_ORDER[a.kind ?? "records"] - KIND_ORDER[b.kind ?? "records"]);
+    const place = regionEntry(entry, state)?.name ?? (countryName?.trim() || entry?.name);
+    if (approvals.length > 0) {
+      groups.push({
+        title: "Construction projects and approvals",
+        blurb: "Where planning applications and building permits are recorded. Search by address, postcode or plot.",
+        portals: approvals,
+      });
+    }
+    if (rest.length > 0) {
+      groups.push({
+        title: `${place ?? "Official"} records and plans`,
+        blurb: "The official land registry, cadastre and zoning maps for this place. They open at the front door, where you search by address, parcel or title number.",
+        portals: rest,
+      });
+    }
   }
 
   groups.push({
-    title: "Imagery and open maps",
+    title: "Satellite and street-level views",
     blurb: "These all open at the exact point you have selected.",
     portals: globalPortals(lat, lon),
   });

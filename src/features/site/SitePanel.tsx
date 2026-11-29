@@ -11,8 +11,13 @@ import {
 } from "@/services/site";
 import { useMapStore } from "@/stores/mapStore";
 import { useUiStore } from "@/stores/uiStore";
+import { useShellStore } from "@/stores/shellStore";
+import { useTimelineStore } from "@/stores/timelineStore";
+import { useSheetCommandStore } from "@/features/shell/sheetCommandStore";
 import { distanceMeters, formatDistance } from "@/features/map/geo";
-import { portalGroups } from "./portals";
+import { fetchSatellitePasses, type SatellitePass } from "@/services/satellite";
+import { approvalPortals, coverageNote, portalGroups, type Portal } from "./portals";
+import { copernicusPhotoUrl, photoAge, photoDate } from "./satellite";
 import "./SitePanel.css";
 import { track } from "@/services/analytics";
 
@@ -87,70 +92,157 @@ export function nearestFirst(features: SiteFeature[], from: Point): Array<SiteFe
     .sort((x, y) => (x.distance ?? Infinity) - (y.distance ?? Infinity));
 }
 
+/** One official link, opened in a new tab. Shared by the record details and the directory. */
+function PortalLink({ p, group }: { p: Portal; group: string }) {
+  return (
+    <a
+      className="site__portal"
+      href={p.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => track("portal_opened", { portal: p.label, group })}
+    >
+      <span className="site__portal-label">
+        {p.label}
+        <span className="site__portal-out" aria-hidden="true">
+          ↗
+        </span>
+      </span>
+      <span className="site__portal-note">{p.note}</span>
+      {p.caveat && <span className="site__portal-caveat">{p.caveat}</span>}
+    </a>
+  );
+}
+
 /**
  * One construction or development record.
  *
- * Two things to tap, and they are different on purpose. The row itself moves
- * the map to the site, because "where exactly is that" is the first question.
- * "Source" opens the record on OpenStreetMap, where its full tags, history and
- * editors are, because the second question is "says who".
+ * Tapping it opens its details here, in the app. It used to move the map
+ * behind the panel (invisible on a phone, where the panel covers the map) and
+ * offer a "Source" link to the record's page on OpenStreetMap, which is a list
+ * of raw tags. The owner tapped through on 30 November 2026, landed there and
+ * found "nothing info". So the details now say everything the record holds in
+ * plain words, offer the official places to check whether it is approved, and
+ * keep the OpenStreetMap entry only as a small, labelled "says who" link.
  */
-function FeatureRow({ f, distance }: { f: SiteFeature; distance: number | null }) {
+function FeatureRow({ f, distance, checks }: { f: SiteFeature; distance: number | null; checks: Portal[] }) {
   const meta = FEATURE_META[f.kind];
   const units = useUiStore((s) => s.units);
   const requestCamera = useMapStore((s) => s.requestCamera);
+  const [open, setOpen] = useState(false);
   const updated = formatUpdated(f.updatedAt);
   const hasPosition = f.lat !== undefined && f.lon !== undefined;
+  const title = f.name ?? meta.label;
+  const detailsId = `site-record-${f.osm.replace(/[^a-z0-9]/gi, "-")}`;
+
+  const toggle = () => {
+    setOpen((v) => !v);
+    if (!open) track("place_opened", { source: "site-record", kind: f.kind });
+  };
 
   const show = () => {
     if (!hasPosition) return;
     requestCamera({ center: [f.lon!, f.lat!], zoom: 17 });
-    track("place_opened", { source: "site-record", kind: f.kind });
+    // On a phone the panel covers the map; drop it so the site is visible.
+    useSheetCommandStore.getState().requestLower();
   };
 
-  const body = (
-    <>
-      <span className="site__feature-icon" aria-hidden="true">
-        {meta.icon}
-      </span>
-      <span className="site__feature-text">
-        <span className="site__feature-name">{f.name ?? meta.label}</span>
-        <span className="site__feature-meta">
-          {f.name ? meta.label : null}
-          {/* `construction=motorway` is the difference between "a road is
-              being built" and "a motorway is being built". Worth surfacing. */}
-          {f.becoming ? `${f.name ? " · " : ""}will be a ${f.becoming.replace(/_/g, " ")}` : null}
-          {f.operator ? ` · ${f.operator}` : null}
-          {f.endDate ? ` · due ${f.endDate}` : null}
-        </span>
-        <span className="site__feature-meta">
-          {distance !== null ? `${formatDistance(distance, units)} away` : "Position not recorded"}
-          {f.startDate ? ` · started ${f.startDate}` : ""}
-          {updated ? ` · updated on the map ${updated}` : ""}
-        </span>
-        {f.mayBeFinished && <span className="site__feature-stale">{f.mayBeFinished}</span>}
-      </span>
-    </>
-  );
-
   return (
-    <li className={`site__feature site__feature--${meta.tone}`}>
-      {hasPosition ? (
-        <button type="button" className="site__feature-go" onClick={show} title="Show this site on the map">
-          {body}
-        </button>
-      ) : (
-        <span className="site__feature-go site__feature-go--static">{body}</span>
+    <li className={`site__feature site__feature--${meta.tone}${open ? " is-open" : ""}`}>
+      <button type="button" className="site__feature-go" onClick={toggle} aria-expanded={open} aria-controls={detailsId}>
+        <span className="site__feature-icon" aria-hidden="true">
+          {meta.icon}
+        </span>
+        <span className="site__feature-text">
+          <span className="site__feature-name">{title}</span>
+          <span className="site__feature-meta">
+            {f.name ? meta.label : null}
+            {/* `construction=motorway` is the difference between "a road is
+                being built" and "a motorway is being built". Worth surfacing. */}
+            {f.becoming ? `${f.name ? " · " : ""}will be a ${f.becoming.replace(/_/g, " ")}` : null}
+            {f.operator ? ` · ${f.operator}` : null}
+            {f.endDate ? ` · due ${f.endDate}` : null}
+          </span>
+          <span className="site__feature-meta">
+            {distance !== null ? `${formatDistance(distance, units)} away` : "Position not recorded"}
+            {f.startDate ? ` · started ${f.startDate}` : ""}
+            {updated ? ` · updated on the map ${updated}` : ""}
+          </span>
+          {f.mayBeFinished && <span className="site__feature-stale">{f.mayBeFinished}</span>}
+        </span>
+        <span className="site__feature-chevron" aria-hidden="true">
+          {open ? "▴" : "▾"}
+        </span>
+      </button>
+
+      {open && (
+        <div className="site__feature-details" id={detailsId}>
+          <dl className="site__facts">
+            <dt>What it is</dt>
+            <dd>
+              {meta.label}
+              {f.becoming ? `, which will be a ${f.becoming.replace(/_/g, " ")}` : ""}
+            </dd>
+            {f.operator && (
+              <>
+                <dt>Built or run by</dt>
+                <dd>{f.operator}</dd>
+              </>
+            )}
+            {f.startDate && (
+              <>
+                <dt>Started</dt>
+                <dd>{f.startDate}</dd>
+              </>
+            )}
+            {f.endDate && (
+              <>
+                <dt>Due to finish</dt>
+                <dd>{f.endDate}</dd>
+              </>
+            )}
+            <dt>Distance</dt>
+            <dd>{distance !== null ? `${formatDistance(distance, units)} from the place you chose` : "Not recorded"}</dd>
+            <dt>Last updated on the map</dt>
+            <dd>{updated ?? "Not recorded"}</dd>
+          </dl>
+
+          {hasPosition && (
+            <button type="button" className="site__more" onClick={show}>
+              Show it on the map
+            </button>
+          )}
+
+          <p className="site__subtitle site__subtitle--small">Check it officially</p>
+          {checks.length > 0 ? (
+            <ul className="site__portals">
+              {checks.map((p) => (
+                <li key={p.url}>
+                  <PortalLink p={p} group="record-check" />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="site__blurb">
+              No official building-approval register has been checked for this place yet, so none is linked. The council or
+              municipality that covers this address holds the permit.
+            </p>
+          )}
+
+          <p className="site__record-source">
+            This record was drawn by volunteers on OpenStreetMap
+            {updated ? `, last edited ${updated}` : ""}. It shows what someone mapped, not an official status.{" "}
+            <a
+              href={`https://www.openstreetmap.org/${f.osm}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`The volunteer map entry for ${title}, on OpenStreetMap`}
+            >
+              See the map entry
+            </a>
+          </p>
+        </div>
       )}
-      <a
-        className="site__feature-link"
-        href={`https://www.openstreetmap.org/${f.osm}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Source record for ${f.name ?? meta.label} on OpenStreetMap`}
-      >
-        Source ↗
-      </a>
     </li>
   );
 }
@@ -165,7 +257,7 @@ function FeatureRow({ f, distance }: { f: SiteFeature; distance: number | null }
  * outcomes, each said plainly: nearer sites to try, nothing mapped at all, or
  * the wider search itself failed.
  */
-function WiderSearch({ at, searchedMeters }: { at: Point; searchedMeters: number }) {
+function WiderSearch({ at, searchedMeters, checks }: { at: Point; searchedMeters: number; checks: Portal[] }) {
   // 2 km first; 5 km only if that is empty too. See WIDE_SEARCH_STEPS.
   const [step, setStep] = useState(0);
   const radius = WIDE_SEARCH_STEPS[step]!;
@@ -223,10 +315,124 @@ function WiderSearch({ at, searchedMeters }: { at: Point; searchedMeters: number
       </p>
       <ul className="site__features">
         {nearby.map((f) => (
-          <FeatureRow key={f.osm} f={f} distance={f.distance} />
+          <FeatureRow key={f.osm} f={f} distance={f.distance} checks={checks} />
         ))}
       </ul>
     </>
+  );
+}
+
+/** One satellite photo, as a link that opens that very photo at this spot. */
+function PassLink({ label, pass, at }: { label: string; pass: SatellitePass; at: Point }) {
+  const age = photoAge(pass.date);
+  return (
+    <a
+      className="site__portal"
+      href={copernicusPhotoUrl(at.lat, at.lon, pass.date)}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => track("portal_opened", { portal: "Copernicus photo", group: label })}
+    >
+      <span className="site__portal-label">
+        {label}: {photoDate(pass.date)}
+        {age ? ` (${age})` : ""}
+        <span className="site__portal-out" aria-hidden="true">
+          ↗
+        </span>
+      </span>
+      <span className="site__portal-note">
+        {pass.satellite ?? "Sentinel-2"}
+        {pass.cloudCover !== null ? `, ${Math.round(pass.cloudCover)}% cloud over the area` : ""}. Opens this photo, at this
+        spot, in the European Space Agency&apos;s Copernicus Browser.
+      </span>
+    </a>
+  );
+}
+
+/**
+ * The most current picture of the plot that exists anywhere on Earth.
+ *
+ * Added 30 November 2026 for "I need real time" and "it need to work at every
+ * location overall world". See api/_routes/satellite.ts for the source and
+ * what it was checked against. The sharp archive button reuses the app's own
+ * Time travel layer, so the comparison happens here rather than on another
+ * site.
+ */
+function SatelliteBlock({ at }: { at: Point }) {
+  const requestCamera = useMapStore((s) => s.requestCamera);
+  const openSection = useShellStore((s) => s.openSection);
+  const query = useQuery({
+    queryKey: ["satellite", at.lat.toFixed(2), at.lon.toFixed(2)],
+    queryFn: ({ signal }) => fetchSatellitePasses(at.lat, at.lon, signal),
+    staleTime: 60 * 60 * 1000,
+    retry: 1,
+  });
+
+  const compare = () => {
+    requestCamera({ center: [at.lon, at.lat], zoom: 17 });
+    const timeline = useTimelineStore.getState();
+    timeline.setSource("sharp");
+    if (!timeline.enabled) timeline.toggle();
+    openSection("layers");
+    track("place_opened", { source: "site-history" });
+  };
+
+  const data = query.data;
+  const latest = data?.latest ?? null;
+  const clear = data?.latestClear ?? null;
+  const showClear = !!clear && (!latest || clear.date !== latest.date);
+  const checked = fetchedLabel(data?.checkedAt);
+
+  return (
+    <section className="site__block site__satellite">
+      <h3 className="site__title">Latest satellite photo of this spot</h3>
+
+      {query.isPending ? (
+        <p className="site__wider" role="status">
+          <span className="site__wider-spinner" aria-hidden="true" />
+          Checking when a satellite last photographed this spot…
+        </p>
+      ) : query.isError ? (
+        <div className="site__wider" role="status">
+          <p>The satellite photo catalogue could not be reached just now.</p>
+          <button type="button" className="site__more" onClick={() => void query.refetch()}>
+            Try again
+          </button>
+        </div>
+      ) : !latest ? (
+        <p className="site__wider" role="status">
+          No Sentinel-2 photo covers this exact spot. These satellites photograph land and coastal water, so the open ocean
+          and the far polar interior have none. The map views below still open here.
+        </p>
+      ) : (
+        <ul className="site__portals">
+          <li>
+            <PassLink label="Latest photo" pass={latest} at={at} />
+          </li>
+          {showClear && clear && (
+            <li>
+              <PassLink label="Latest clear photo" pass={clear} at={at} />
+            </li>
+          )}
+        </ul>
+      )}
+
+      {latest && !clear && latest.cloudCover !== null && latest.cloudCover >= (data?.clearBelowPercent ?? 20) && (
+        <p className="site__blurb">No recent photo of this spot has less than {data?.clearBelowPercent ?? 20}% cloud.</p>
+      )}
+
+      <button type="button" className="site__more" onClick={compare}>
+        Compare sharp photos from past years
+      </button>
+
+      <p className="site__source">
+        Photos from the European Space Agency&apos;s Sentinel-2 satellites, which pass over every land area every few days,
+        found in the Copernicus catalogue{checked ? ` ${checked}` : ""}. One pixel covers 10 m: enough to see land being
+        cleared or a large building going up, not a single house. Cloud is measured over the whole 110 km photo, so this spot
+        can be clearer or cloudier than the figure. The sharp photos are this app&apos;s Time travel layer (Esri World Imagery
+        Wayback, versions since 2014).
+      </p>
+    </section>
   );
 }
 
@@ -256,14 +462,13 @@ export function SitePanel() {
   // The links half does not depend on the query at all, so it renders even
   // when Overpass is having a bad day. That matters: someone who came here for
   // the land records portal should not be blocked by an unrelated outage.
-  const groups = location
-    ? portalGroups(
-        location.lat,
-        location.lon,
-        location.address?.countryCode,
-        location.address?.state ?? location.address?.district
-      )
-    : [];
+  const countryCode = location?.address?.countryCode;
+  const region = location?.address?.state ?? location?.address?.district;
+  const countryName = location?.address?.country;
+  const groups = location ? portalGroups(location.lat, location.lon, countryCode, region, countryName) : [];
+  // The official places to check a construction record, shown inside each record.
+  const checks = location ? approvalPortals(countryCode, region) : [];
+  const note = location ? coverageNote(countryCode, region, countryName) : null;
 
   return (
     <div className="site">
@@ -325,11 +530,11 @@ export function SitePanel() {
                 {data.features.length > 0 ? (
                   <ul className="site__features">
                     {nearestFirst(data.features, location!).map((f) => (
-                      <FeatureRow key={f.osm} f={f} distance={f.distance} />
+                      <FeatureRow key={f.osm} f={f} distance={f.distance} checks={checks} />
                     ))}
                   </ul>
                 ) : (
-                  <WiderSearch at={{ lat: location!.lat, lon: location!.lon }} searchedMeters={data.radiusMeters} />
+                  <WiderSearch at={{ lat: location!.lat, lon: location!.lon }} searchedMeters={data.radiusMeters} checks={checks} />
                 )}
 
                 {data.roads.length > 0 && (
@@ -365,14 +570,16 @@ export function SitePanel() {
                   {data.dataAsOf && fetchedLabel(data.dataAsOf) ? ` (map data as of ${fetchedLabel(data.dataAsOf)})` : ""}. Nearest
                   first. It shows what volunteers have mapped, with the date each record was last updated; a site still marked as
                   being built after its end date, or untouched for three years or more, is flagged as possibly finished rather than
-                  counted. It is not an official construction status: for that, use the building permission and RERA portals
-                  below.
+                  counted. It is not an official construction status: tap a record for the official places to check it, or use the
+                  portals below.
                 </p>
               </>
             );
           }}
         </AsyncPanel>
       </section>
+
+      {location && <SatelliteBlock at={{ lat: location.lat, lon: location.lon }} />}
 
       {groups.length > 0 && (
         <section className="site__block">
@@ -387,11 +594,16 @@ export function SitePanel() {
             useful signpost.
           */}
           <p className="site__caution">
-            Approved site plans, building permits and plot boundaries are not in any free map dataset. They sit with
-            land revenue departments and development authorities. These links open the right portal for this place, but
-            almost all of them ask you to pick a district, tehsil and village rather than accepting coordinates, so they
-            open at the front door and not at this plot.
+            Approved site plans, building permits and plot boundaries are not in any free map dataset, anywhere in the
+            world. They are held by each country&apos;s land registry and planning authorities. These links open the right
+            official portal for this place, but they ask you to search by address, parcel, survey number or district rather
+            than accepting coordinates, so they open at the front door and not at this plot.
           </p>
+          {note && (
+            <p className="site__notice" role="note">
+              {note}
+            </p>
+          )}
 
           {groups.map((group) => (
             <div key={group.title} className="site__group">
@@ -400,22 +612,7 @@ export function SitePanel() {
               <ul className="site__portals">
                 {group.portals.map((p) => (
                   <li key={p.url}>
-                    <a
-                      className="site__portal"
-                      href={p.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => track("portal_opened", { portal: p.label, group: group.title })}
-                    >
-                      <span className="site__portal-label">
-                        {p.label}
-                        <span className="site__portal-out" aria-hidden="true">
-                          ↗
-                        </span>
-                      </span>
-                      <span className="site__portal-note">{p.note}</span>
-                      {p.caveat && <span className="site__portal-caveat">{p.caveat}</span>}
-                    </a>
+                    <PortalLink p={p} group={group.title} />
                   </li>
                 ))}
               </ul>
@@ -423,8 +620,9 @@ export function SitePanel() {
           ))}
 
           <p className="site__source">
-            Government portals were checked in September 2026, and the Telangana building permission and RERA links in November 2026. Several of them refuse connections from outside India, so
-            a link that fails abroad may work perfectly on an Indian connection.
+            Telangana&apos;s links and the ones outside India were opened and checked on 30 November 2026; India&apos;s other
+            state portals were checked in September and November 2026. Some government sites refuse connections from outside
+            their own country, so a link that fails abroad may work on a local connection.
           </p>
         </section>
       )}

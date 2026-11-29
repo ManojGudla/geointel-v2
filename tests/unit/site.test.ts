@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildSiteQuery, classify, groupRoads, latestDateIn, mayBeFinished } from "../../api/_routes/site";
 import type { OverpassElement } from "../../api/_lib/overpass";
-import { bhuvanUrl, globalPortals, portalGroups, statePortals } from "../../src/features/site/portals";
+import {
+  approvalPortals,
+  bhuvanUrl,
+  constructionPortals,
+  coverageNote,
+  globalPortals,
+  portalGroups,
+  statePortals,
+} from "../../src/features/site/portals";
+import { WORLD_PORTALS, worldPortals } from "../../src/features/site/worldPortals";
 
 /**
  * Two things in this feature fail quietly rather than loudly, and these are
@@ -205,13 +214,40 @@ describe("the portal directory", () => {
 
   it("builds global viewer links in each provider's own parameter order", () => {
     const byLabel = new Map(globalPortals(17.385, 78.4867, 16).map((p) => [p.label, p.url]));
-    // OSM is zoom/lat/lon, which is the one everybody writes backwards.
-    expect(byLabel.get("OpenStreetMap")).toContain("#map=16/17.385000/78.486700");
     // Google requires api=1 and a percent-encoded comma.
     expect(byLabel.get("Google Maps")).toContain("api=1");
     expect(byLabel.get("Google Maps")).toContain("%2C");
+    // Street View is Google's documented map_action=pano, at the nearest panorama to `viewpoint`.
+    expect(byLabel.get("Google Street View")).toBe(
+      "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=17.385000%2C78.486700"
+    );
+    // Apple's unified Maps URLs: /place with a coordinate pin, /look-around for street level.
+    expect(byLabel.get("Apple Maps")).toBe("https://maps.apple.com/place?coordinate=17.385000%2C78.486700&map=satellite");
+    expect(byLabel.get("Apple Look Around")).toBe("https://maps.apple.com/look-around?coordinate=17.385000%2C78.486700");
     // Bing separates the pair with a tilde, not a comma.
     expect(byLabel.get("Bing Maps")).toContain("cp=17.385000~78.486700");
+  });
+
+  it("never sends someone looking for a site plan to the bare OpenStreetMap website", () => {
+    // Reported 30 November 2026: a site plans link opened OpenStreetMap, which
+    // showed a map and nothing about the plot. The data is still credited where
+    // it is shown; it is no longer offered as a place to find plans.
+    for (const [code, state] of [
+      ["IN", "Telangana"],
+      ["GB", "England"],
+      ["FR", "Île-de-France"],
+      ["KE", "Nairobi"],
+      [undefined, undefined],
+    ] as const) {
+      for (const group of portalGroups(17.385, 78.4867, code, state)) {
+        for (const p of group.portals) expect(p.url).not.toMatch(/openstreetmap\.org/);
+      }
+    }
+  });
+
+  it("points Telangana's construction search at the RERA search form itself", () => {
+    const rera = constructionPortals("Telangana").find((p) => p.label === "TG-RERA project search");
+    expect(rera?.url).toBe("https://rerait.telangana.gov.in/SearchList/Search");
   });
 
   it("shows Indian record portals only in India", () => {
@@ -221,7 +257,7 @@ describe("the portal directory", () => {
     // A directory of Indian revenue portals is noise to someone in Berlin.
     const elsewhere = portalGroups(52.52, 13.405, "DE", "Berlin");
     expect(elsewhere.some((g) => g.title.includes("India"))).toBe(false);
-    expect(elsewhere.some((g) => g.title === "Imagery and open maps")).toBe(true);
+    expect(elsewhere.some((g) => g.title === "Satellite and street-level views")).toBe(true);
   });
 
   it("never lists a portal without a URL or an explanation", () => {
@@ -233,6 +269,73 @@ describe("the portal directory", () => {
         expect(p.note.length).toBeGreaterThan(10);
       }
     }
+  });
+});
+
+describe("the worldwide directory", () => {
+  /*
+    Added 30 November 2026: "not only hyderabad it need to work at every
+    location overall world", ahead of testing by map-data teams at real places.
+  */
+  it("lists only secure, explained links for every country it knows", () => {
+    for (const [code, entry] of Object.entries(WORLD_PORTALS)) {
+      const all = [...entry.portals, ...(entry.regions ?? []).flatMap((r) => r.portals)];
+      expect(all.length, code).toBeGreaterThan(0);
+      for (const p of all) {
+        expect(p.url, `${code} ${p.label}`).toMatch(/^https:\/\//);
+        expect(p.note.length, `${code} ${p.label}`).toBeGreaterThan(20);
+        expect(["approvals", "records", "plans"]).toContain(p.kind);
+      }
+    }
+  });
+
+  it("matches a UK nation, so England and Scotland get their own registers", () => {
+    const england = worldPortals("GB", "England").map((p) => p.url);
+    const scotland = worldPortals("gb", "Scotland").map((p) => p.url);
+    expect(england).toContain("https://www.planning.data.gov.uk/map/");
+    expect(england).toContain("https://www.gov.uk/search-register-planning-decisions");
+    expect(scotland).toEqual(["https://scotlis.ros.gov.uk/"]);
+    // England's planning register is not Scotland's.
+    expect(scotland).not.toContain("https://www.gov.uk/search-register-planning-decisions");
+  });
+
+  it("matches regions on whole words, so Victoria is not found inside another name", () => {
+    expect(worldPortals("AU", "Victoria").length).toBe(1);
+    expect(worldPortals("AU", "New South Wales").length).toBe(1);
+    expect(worldPortals("AU", "Queensland")).toEqual([]);
+  });
+
+  it("groups a country's portals with approvals first, and the global views last", () => {
+    const titles = portalGroups(51.507, -0.128, "GB", "England", "United Kingdom").map((g) => g.title);
+    expect(titles).toEqual(["Construction projects and approvals", "England records and plans", "Satellite and street-level views"]);
+    const paris = portalGroups(48.8566, 2.3522, "FR", "Île-de-France", "France").map((g) => g.title);
+    expect(paris).toEqual(["France records and plans", "Satellite and street-level views"]);
+  });
+
+  it("gives a country it does not know only the global views, and says so plainly", () => {
+    const groups = portalGroups(-1.286, 36.817, "KE", "Nairobi", "Kenya");
+    expect(groups.map((g) => g.title)).toEqual(["Satellite and street-level views"]);
+    expect(coverageNote("KE", "Nairobi", "Kenya")).toMatch(/No official land records or planning portal for Kenya has been checked/);
+  });
+
+  it("explains an empty list in the open ocean, where there is no country", () => {
+    expect(portalGroups(0, -150, undefined, undefined).map((g) => g.title)).toEqual(["Satellite and street-level views"]);
+    expect(coverageNote(undefined, undefined)).toMatch(/No country could be identified/);
+  });
+
+  it("names the covered regions when a country is known only in part", () => {
+    expect(coverageNote("AU", "Queensland", "Australia")).toMatch(/New South Wales and Victoria only, not yet for Queensland/);
+    expect(coverageNote("AU", "Victoria", "Australia")).toBeNull();
+    expect(coverageNote("IN", "Nagaland", "India")).toBeNull();
+  });
+
+  it("offers the right official checks for a construction record", () => {
+    expect(approvalPortals("IN", "Telangana").map((p) => p.label)).toEqual(["TG-RERA project search", "BuildNow building permissions"]);
+    expect(approvalPortals("GB", "England").map((p) => p.label)).toEqual(["Council planning register (GOV.UK)"]);
+    expect(approvalPortals("PL", "Mazowieckie").map((p) => p.label)).toEqual(["Building permit register (GUNB RWDZ)"]);
+    // France has no national permit search, so nothing is invented.
+    expect(approvalPortals("FR", "Île-de-France")).toEqual([]);
+    expect(approvalPortals(undefined, undefined)).toEqual([]);
   });
 });
 
@@ -272,7 +375,9 @@ describe("Telangana approvals", () => {
     const { constructionPortals } = await import("../../src/features/site/portals");
     const urls = constructionPortals("Telangana").map((p) => p.url);
     expect(urls).toContain("https://buildnow.telangana.gov.in/");
-    expect(urls).toContain("https://rera.telangana.gov.in/");
+    // The register's public search form (opened 30 November 2026), rather
+    // than its home page, so the visitor lands where the search happens.
+    expect(urls).toContain("https://rerait.telangana.gov.in/SearchList/Search");
   });
 });
 

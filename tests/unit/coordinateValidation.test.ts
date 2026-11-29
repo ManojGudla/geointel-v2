@@ -9,6 +9,7 @@ import route from "../../api/_routes/route";
 import population from "../../api/_routes/population";
 import imagery from "../../api/_routes/imagery";
 import site from "../../api/_routes/site";
+import satellite from "../../api/_routes/satellite";
 import nearby from "../../api/_routes/nearby";
 import buildings from "../../api/_routes/buildings";
 import type { ApiHandler } from "../../api/_lib/http";
@@ -48,6 +49,7 @@ const POINT_ROUTES: Array<[string, ApiHandler, Record<string, string>]> = [
   ["population", population, {}],
   ["imagery", imagery, {}],
   ["site", site, {}],
+  ["satellite", satellite, {}],
   ["nearby", nearby, {}],
 ];
 

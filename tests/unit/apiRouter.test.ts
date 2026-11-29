@@ -53,6 +53,7 @@ describe("API router", () => {
       "property",
       "reverse-geocode",
       "route",
+      "satellite",
       "site",
       "status",
       "team-apply",
