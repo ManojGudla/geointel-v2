@@ -54,6 +54,15 @@ const CHECKS = [
   { name: "Directions", path: `/api/route?${qs({ fromLat: 17.385, fromLon: 78.4867, toLat: 17.4474, toLon: 78.3762, mode: "car" })}`, expect: (d) => d && typeof d === "object" },
   { name: "Air quality", path: `/api/live?${qs({ layer: "air-quality", ...HYD })}`, expect: (d) => d && typeof d === "object" },
   { name: "Imagery dates", path: "/api/imagery-versions", expect: (d) => Array.isArray(d.versions) },
+  // Sentinel-2 passes every land area every few days, so a photo older than
+  // 30 days on land means the lookup is broken, not that there is none.
+  {
+    name: "Latest satellite photo",
+    path: `/api/satellite?${qs({ lat: 17.39, lon: 78.49 })}`,
+    expect: (d) => d.latest && /^\d{4}-\d{2}-\d{2}$/.test(d.latest.date) && Date.now() - Date.parse(d.latest.date) < 30 * 86_400_000,
+  },
+  // The open Pacific: must be "no photo", never the 2019 world-wide footprint.
+  { name: "Satellite photo, open ocean", path: `/api/satellite?${qs({ lat: 0, lon: -150 })}`, expect: (d) => d.latest === null },
   ...(withAi
     ? [
         {
