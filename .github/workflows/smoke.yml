@@ -1,0 +1,55 @@
+# Asks the LIVE site one question per feature, after every production
+# deploy and every six hours, and fails (GitHub then emails the owner) if a
+# feature is broken.
+#
+# Why: on 29 November 2026 a change passed every unit test, the build and
+# CI, deployed, and took the whole API down, because nothing had asked the
+# real deployment anything. scripts/smoke.mjs does, and tells our breakage
+# (FAIL: a crash, a missing route, an answer without its data) from an
+# outside service being down (WARN: OpenStreetMap, Nominatim, Wikidata,
+# Google News, the AI providers). Only FAILs fail the run.
+#
+# On a FAIL: in Vercel, Deployments, open the previous Ready deployment and
+# use Instant Rollback; then fix and redeploy.
+name: Live smoke test
+
+on:
+  # Vercel reports each deployment to GitHub; run when production is ready.
+  # Its environment is "Production" or "Production – <project>", hence
+  # startsWith below.
+  deployment_status:
+  schedule:
+    - cron: "23 */6 * * *"
+  # The "Run workflow" button in the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: smoke
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && startsWith(github.event.deployment.environment, 'Production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The domain switches to a new deployment a few seconds after Vercel
+      # reports it ready.
+      - name: Wait for the domain to switch over
+        if: github.event_name == 'deployment_status'
+        run: sleep 30
+
+      - name: Ask every feature of www.manowj.com once
+        run: node scripts/smoke.mjs https://www.manowj.com
