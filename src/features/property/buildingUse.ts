@@ -1,4 +1,4 @@
-import { buildingHeight, type BuildingHeight } from "@/lib/buildingHeight";
+import { buildingHeight, type BuildingHeight } from "../../lib/buildingHeight.js";
 import type { PropertyClassification } from "@/types/gis";
 
 /**
@@ -248,7 +248,7 @@ export function readName(name: string | undefined): UseReading | null {
   return { use, kind: `"${name.match(pattern)![0]}" in its name`, tag: "name" };
 }
 
-export { parseHeight } from "@/lib/buildingHeight";
+export { parseHeight } from "../../lib/buildingHeight.js";
 
 /**
  * The building's height and how it is known: mapped, worked out from its
