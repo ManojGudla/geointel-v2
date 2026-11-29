@@ -59,6 +59,9 @@ export const COORD_PRECISION: Record<string, number> = {
   // about a district or a grid square, not a point, so a coarser grid is
   // honest and caches far better.
   "/api/population": 2,
+  // The newest Sentinel-2 photo of a spot. Each photo covers a 110 km tile,
+  // so a 1.1 km grid changes nothing about the answer.
+  "/api/satellite": 2,
   "/api/weather": 2,
   "/api/officials": 2,
   "/api/live": 2,

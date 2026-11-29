@@ -15,6 +15,7 @@ import population from "./population.js";
 import property from "./property.js";
 import reverseGeocode from "./reverse-geocode.js";
 import routeHandler from "./route.js";
+import satellite from "./satellite.js";
 import site from "./site.js";
 import status from "./status.js";
 import teamApply from "./team-apply.js";
@@ -63,6 +64,7 @@ export const ROUTES: Record<string, ApiHandler> = {
   property,
   "reverse-geocode": reverseGeocode,
   route: routeHandler,
+  satellite,
   site,
   status,
   "team-apply": teamApply,

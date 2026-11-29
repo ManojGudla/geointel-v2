@@ -64,6 +64,8 @@ const MUST_CACHE = [
   "imagery.ts",
   // The public list of past satellite map versions; identical for everyone.
   "imagery-versions.ts",
+  // When a satellite last photographed a 1 km square; identical for everyone there.
+  "satellite.ts",
   "live.ts",
   "nearby.ts",
   "news.ts",
