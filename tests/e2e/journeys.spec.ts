@@ -75,3 +75,59 @@ test("Fly maNOWj: crashing shows the angry face on the game-over card", async ({
   await expect(face).toBeVisible({ timeout: 20_000 });
   expect(await face.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(360);
 });
+
+/*
+  Added 30 November 2026, after the owner tapped through Site plans to
+  OpenStreetMap and found nothing about the plot. MOCK: the site and satellite
+  answers below are fixtures with the shape of the real ones.
+*/
+test("site plans: a record opens in the app, the satellite photo links to its day, and no plan link opens the bare OpenStreetMap site", async ({ page }) => {
+  await page.route("**/api/site?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        roads: [{ name: "Madhapur Main Road", kind: "secondary", segments: 4 }],
+        features: [{ kind: "building-site", name: "Tower B", osm: "way/11", lat: HITEC.lat + 0.0004, lon: HITEC.lon + 0.0003, updatedAt: "2026-10-02T08:15:00Z" }],
+        counts: { roads: 1, underConstruction: 1, awaitingDevelopment: 0 },
+        radiusMeters: 600,
+        fetchedAt: AT_NOW(),
+      }),
+    })
+  );
+  await page.route("**/api/satellite?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        latest: { date: "2026-11-28", takenAt: "2026-11-28T05:11:49.024Z", cloudCover: 18.4, satellite: "Sentinel-2B" },
+        latestClear: { date: "2026-11-28", takenAt: "2026-11-28T05:11:49.024Z", cloudCover: 18.4, satellite: "Sentinel-2B" },
+        clearBelowPercent: 20,
+        checkedAt: AT_NOW(),
+        source: "Copernicus Sentinel-2 (European Space Agency)",
+      }),
+    })
+  );
+
+  await page.goto(`/?lat=${HITEC.lat}&lon=${HITEC.lon}&s=place`);
+  await page.getByRole("button", { name: /Site plans/ }).first().click();
+
+  const record = page.getByRole("button", { name: /Tower B/ });
+  await record.click();
+  await expect(record).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("link", { name: /TG-RERA project search/ }).first()).toHaveAttribute("href", "https://rerait.telangana.gov.in/SearchList/Search");
+  await expect(page.getByRole("link", { name: /volunteer map entry for Tower B/ })).toBeVisible();
+
+  const photo = page.getByRole("link", { name: /Latest photo: 28 Nov 2026/ });
+  await expect(photo).toHaveAttribute("href", /datasetId=S2_L2A_CDAS.*fromTime=2026-11-28/);
+
+  const planLinks = await page.locator("a.site__portal").evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).href));
+  expect(planLinks.length).toBeGreaterThan(5);
+  expect(planLinks.filter((h) => h.includes("openstreetmap.org"))).toEqual([]);
+});
+
+function AT_NOW(): string {
+  return new Date().toISOString();
+}
