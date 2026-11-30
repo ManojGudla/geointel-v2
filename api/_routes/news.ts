@@ -70,12 +70,110 @@ export function newsFeeds(place: string, area?: string): Feed[] {
   return feeds;
 }
 
-export function feedUrl(query: string, days: number | null): string {
+/*
+  A live web search for the site plans panel (topic=site), asked for on 30
+  November 2026: "check with site plans at real time websearch". No search
+  engine indexes approved plans, but local news reports them as they happen:
+  a building permission granted, a RERA registration, a layout approved, a
+  flyover started, a project stalled. The words differ by language, so each
+  language has its own; a country's own Google News edition is searched, in
+  its own language, because local construction is written about locally.
+*/
+const SITE_WORDS: Record<string, { approvals: string; building: string; works: string }> = {
+  // Phrases only: a bare "approved" matched every kind of news ("holidays approved").
+  en: {
+    approvals: '("building permission" OR "building permit" OR "site plan" OR "layout approval" OR RERA OR "planning permission" OR "planning application" OR "master plan" OR rezoning)',
+    building: '(construction OR "under construction" OR "new project" OR redevelopment OR "foundation stone" OR "real estate")',
+    works: '(metro OR flyover OR highway OR "road widening" OR bridge OR infrastructure)',
+  },
+  es: {
+    approvals: '("licencia de construcción" OR "permiso de construcción" OR "uso de suelo" OR "plan parcial" OR "desarrollo urbano" OR zonificación)',
+    building: '(construcción OR obra OR "nuevo proyecto" OR fraccionamiento OR "desarrollo inmobiliario" OR edificio)',
+    works: '(carretera OR puente OR "obra pública" OR infraestructura OR metro)',
+  },
+  pt: {
+    approvals: '("alvará de construção" OR "licença de obra" OR "plano diretor" OR loteamento OR zoneamento)',
+    building: '(construção OR obra OR "novo empreendimento" OR empreendimento OR edifício)',
+    works: '(rodovia OR viaduto OR ponte OR infraestrutura OR metrô)',
+  },
+  fr: {
+    approvals: '("permis de construire" OR "plan local d\'urbanisme" OR PLU OR "permis d\'aménager" OR lotissement)',
+    building: '(construction OR chantier OR "nouveau projet" OR immeuble OR aménagement)',
+    works: '(tramway OR métro OR pont OR rocade OR infrastructure)',
+  },
+  de: {
+    approvals: "(Baugenehmigung OR Bebauungsplan OR Bauantrag OR Flächennutzungsplan OR Baugebiet)",
+    building: "(Baustelle OR Neubau OR Bauprojekt OR Wohnungsbau OR Bauarbeiten)",
+    works: "(Brücke OR Autobahn OR Straßenbau OR Infrastruktur OR U-Bahn)",
+  },
+};
+
+/** Google News editions: [language for the words, hl, gl, ceid]. Everything else reads the US English edition. */
+const EDITIONS: Record<string, [keyof typeof SITE_WORDS, string, string, string]> = {
+  in: ["en", "en-IN", "IN", "IN:en"],
+  us: ["en", "en-US", "US", "US:en"],
+  gb: ["en", "en-GB", "GB", "GB:en"],
+  ie: ["en", "en-IE", "IE", "IE:en"],
+  ca: ["en", "en-CA", "CA", "CA:en"],
+  au: ["en", "en-AU", "AU", "AU:en"],
+  nz: ["en", "en-NZ", "NZ", "NZ:en"],
+  sg: ["en", "en-SG", "SG", "SG:en"],
+  my: ["en", "en-MY", "MY", "MY:en"],
+  ph: ["en", "en-PH", "PH", "PH:en"],
+  pk: ["en", "en-PK", "PK", "PK:en"],
+  bd: ["en", "en-BD", "BD", "BD:en"],
+  ae: ["en", "en-AE", "AE", "AE:en"],
+  za: ["en", "en-ZA", "ZA", "ZA:en"],
+  ng: ["en", "en-NG", "NG", "NG:en"],
+  ke: ["en", "en-KE", "KE", "KE:en"],
+  mx: ["es", "es-419", "MX", "MX:es-419"],
+  ar: ["es", "es-419", "AR", "AR:es-419"],
+  co: ["es", "es-419", "CO", "CO:es-419"],
+  cl: ["es", "es-419", "CL", "CL:es-419"],
+  pe: ["es", "es-419", "PE", "PE:es-419"],
+  es: ["es", "es", "ES", "ES:es"],
+  br: ["pt", "pt-BR", "BR", "BR:pt-419"],
+  pt: ["pt", "pt-PT", "PT", "PT:pt-150"],
+  fr: ["fr", "fr", "FR", "FR:fr"],
+  be: ["fr", "fr", "BE", "BE:fr"],
+  de: ["de", "de", "DE", "DE:de"],
+  at: ["de", "de", "AT", "AT:de"],
+  ch: ["de", "de", "CH", "CH:de"],
+};
+
+export interface Edition {
+  words: (typeof SITE_WORDS)[string];
+  hl: string;
+  gl: string;
+  ceid: string;
+}
+
+export function editionFor(country?: string): Edition {
+  const [lang, hl, gl, ceid] = EDITIONS[(country ?? "").trim().toLowerCase()] ?? EDITIONS.us!;
+  return { words: SITE_WORDS[lang]!, hl, gl, ceid };
+}
+
+/** The site plans search: approvals, building, and public works, at the place and (when given) the neighbourhood. */
+export function siteFeeds(place: string, area: string | undefined, edition: Edition): Feed[] {
+  const p = quoted(place);
+  const feeds: Feed[] = [];
+  if (area && area.toLowerCase() !== place.toLowerCase()) {
+    feeds.push({ category: "Nearby", query: `${quoted(area)} ${p} ${edition.words.building}`, days: 180 });
+  }
+  feeds.push(
+    { category: "Approvals", query: `${p} ${edition.words.approvals}`, days: 120 },
+    { category: "Construction", query: `${p} ${edition.words.building}`, days: 60 },
+    { category: "Public works", query: `${p} ${edition.words.works}`, days: 60 }
+  );
+  return feeds;
+}
+
+export function feedUrl(query: string, days: number | null, edition: Pick<Edition, "hl" | "gl" | "ceid"> = { hl: "en-IN", gl: "IN", ceid: "IN:en" }): string {
   const url = new URL("https://news.google.com/rss/search");
   url.searchParams.set("q", days ? `${query} when:${days}d` : query);
-  url.searchParams.set("hl", "en-IN");
-  url.searchParams.set("gl", "IN");
-  url.searchParams.set("ceid", "IN:en");
+  url.searchParams.set("hl", edition.hl);
+  url.searchParams.set("gl", edition.gl);
+  url.searchParams.set("ceid", edition.ceid);
   return url.toString();
 }
 
@@ -128,8 +226,8 @@ export function buildArticles(raw: Array<{ items: ParsedRssItem[]; category: str
     .slice(0, MAX_ARTICLES);
 }
 
-async function readFeed(feed: Feed, days: number | null): Promise<{ items: ParsedRssItem[]; category: string }> {
-  const response = await fetchWithTimeout(feedUrl(feed.query, days), { headers: { "User-Agent": "maNOWj-GeoIntel/2.0 news reader" } }, 8000);
+async function readFeed(feed: Feed, days: number | null, edition?: Edition): Promise<{ items: ParsedRssItem[]; category: string }> {
+  const response = await fetchWithTimeout(feedUrl(feed.query, days, edition), { headers: { "User-Agent": "maNOWj-GeoIntel/2.0 news reader" } }, 8000);
   if (!response.ok) throw new Error(`Google News returned HTTP ${response.status}`);
   return { items: parseRssItems(await response.text()), category: feed.category };
 }
@@ -142,23 +240,27 @@ const handler: ApiHandler = async (req, res) => {
   const place = getQueryParam(req, "place")?.trim().slice(0, 80);
   if (!place) return err(res, 400, "Query parameter 'place' is required.");
   const area = getQueryParam(req, "area")?.trim().slice(0, 80) || undefined;
+  // topic=site: the construction and approvals search for the site plans panel.
+  const site = getQueryParam(req, "topic") === "site";
+  const country = (getQueryParam(req, "country") ?? "").trim().toLowerCase();
+  const edition = site ? editionFor(/^[a-z]{2}$/.test(country) ? country : undefined) : undefined;
 
   const ip = getClientIp(req);
   const rate = limiter.check(ip);
   if (!rate.allowed) return err(res, 429, "Too many news requests. Please slow down.", "RATE_LIMITED");
 
-  const cacheKey = `${place.toLowerCase()}|${(area ?? "").toLowerCase()}`;
+  const cacheKey = `${site ? `site:${edition!.ceid}|` : ""}${place.toLowerCase()}|${(area ?? "").toLowerCase()}`;
   const cached = cache.get(cacheKey);
   if (cached) return ok(res, { ...cached, source: "Google News RSS", place, area });
 
   try {
-    const feeds = newsFeeds(place, area);
-    let raw = fulfilledOnly(await Promise.allSettled(feeds.map((f) => readFeed(f, f.days))));
+    const feeds = site ? siteFeeds(place, area, edition!) : newsFeeds(place, area);
+    let raw = fulfilledOnly(await Promise.allSettled(feeds.map((f) => readFeed(f, f.days, edition))));
     let articles = buildArticles(raw);
     let widened = false;
     if (!articles.length) {
       // A quiet place: nothing in the last few weeks. Ask again with no time limit.
-      raw = fulfilledOnly(await Promise.allSettled(feeds.map((f) => readFeed(f, null))));
+      raw = fulfilledOnly(await Promise.allSettled(feeds.map((f) => readFeed(f, null, edition))));
       articles = buildArticles(raw);
       widened = articles.length > 0;
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { fakeReqRes } from "./testUtils";
-import handler, { buildArticles, cleanTitle, feedUrl, newsFeeds } from "../../api/_routes/news";
+import handler, { buildArticles, cleanTitle, editionFor, feedUrl, newsFeeds, siteFeeds } from "../../api/_routes/news";
 import { newsArea, timeAgo } from "../../src/features/news/NewsPanel";
 
 const SAMPLE_RSS = `<?xml version="1.0"?><rss><channel>
@@ -169,3 +169,87 @@ describe("api/news with no recent stories (MOCK feed)", () => {
   });
 });
 
+
+describe("the site plans web search", () => {
+  it("reads each country's own Google News edition, in its own language", () => {
+    const mx = editionFor("mx");
+    expect([mx.hl, mx.gl, mx.ceid]).toEqual(["es-419", "MX", "MX:es-419"]);
+    expect(mx.words.approvals).toContain('"licencia de construcción"');
+    expect(editionFor("IN").ceid).toBe("IN:en");
+    expect(editionFor("de").words.approvals).toContain("Baugenehmigung");
+    // A country without its own entry reads the US English edition, not India's.
+    expect(editionFor("zz").ceid).toBe("US:en");
+    expect(editionFor(undefined).ceid).toBe("US:en");
+  });
+
+  it("asks about approvals, construction and public works at the place, with phrases rather than bare words", () => {
+    const feeds = siteFeeds("Hyderabad", "Gachibowli", editionFor("in"));
+    expect(feeds.map((f) => f.category)).toEqual(["Nearby", "Approvals", "Construction", "Public works"]);
+    const approvals = feeds.find((f) => f.category === "Approvals")!.query;
+    expect(approvals.startsWith('"Hyderabad" (')).toBe(true);
+    expect(approvals).toContain('"building permission"');
+    expect(approvals).toContain("RERA");
+    // A bare "approved" matched every kind of news.
+    expect(approvals).not.toMatch(/OR approved\b/);
+    expect(feeds[0]!.query.startsWith('"Gachibowli" "Hyderabad"')).toBe(true);
+    expect(siteFeeds("Hyderabad", "hyderabad", editionFor("in")).some((f) => f.category === "Nearby")).toBe(false);
+  });
+
+  it("puts the edition in the feed address", () => {
+    const url = new URL(feedUrl('"León"', 60, editionFor("mx")));
+    expect(url.searchParams.get("gl")).toBe("MX");
+    expect(url.searchParams.get("hl")).toBe("es-419");
+    expect(url.searchParams.get("ceid")).toBe("MX:es-419");
+    expect(url.searchParams.get("q")).toBe('"León" when:60d');
+  });
+});
+
+describe("api/news topic=site (MOCK feed)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("searches the country's edition for building news, and keeps it apart from the general news", async () => {
+    vi.resetModules();
+    const asked: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        asked.push(new URL(String(url)));
+        return { ok: true, status: 200, text: async () => SAMPLE_RSS };
+      })
+    );
+    const { default: fresh } = await import("../../api/_routes/news");
+    const site = fakeReqRes({ place: "Tepatitlán", topic: "site", country: "MX" });
+    await fresh(site.req, site.res);
+    expect(site.statusCode).toBe(200);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((u) => u.searchParams.get("gl") === "MX")).toBe(true);
+    expect(asked.some((u) => (u.searchParams.get("q") ?? "").includes("licencia de construcción"))).toBe(true);
+
+    // The general news for the same place is a different search, not the cached site one.
+    const before = asked.length;
+    const general = fakeReqRes({ place: "Tepatitlán" });
+    await fresh(general.req, general.res);
+    expect(general.statusCode).toBe(200);
+    expect(asked.length).toBeGreaterThan(before);
+    expect(asked.slice(before).every((u) => u.searchParams.get("gl") === "IN")).toBe(true);
+    vi.resetModules();
+  });
+
+  it("ignores a country that is not a two-letter code", async () => {
+    vi.resetModules();
+    const asked: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        asked.push(new URL(String(url)));
+        return { ok: true, status: 200, text: async () => SAMPLE_RSS };
+      })
+    );
+    const { default: fresh } = await import("../../api/_routes/news");
+    const r = fakeReqRes({ place: "Springfield", topic: "site", country: "U$A" });
+    await fresh(r.req, r.res);
+    expect(r.statusCode).toBe(200);
+    expect(asked.every((u) => u.searchParams.get("gl") === "US")).toBe(true);
+    vi.resetModules();
+  });
+});
