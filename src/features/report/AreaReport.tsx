@@ -177,11 +177,8 @@ export function AreaReport() {
             <section className="report__section">
               <h2>Property classification</h2>
               <p className="report__headline">
-                {property.basis === "no-building"
-                  ? "No building at this point"
-                  : property.basis === "none"
-                    ? "Not checked"
-                    : `${property.classification}${property.trust === "unavailable" ? " · confidence unavailable" : ` · confidence ${property.confidence}%`}`}
+                {property.classification}
+                {property.trust === "unavailable" ? " · confidence unavailable" : ` · confidence ${property.confidence}%`}
               </p>
               <p>{property.reasoning}</p>
               <ul>

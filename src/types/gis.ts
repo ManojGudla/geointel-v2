@@ -194,7 +194,7 @@ export interface BuildingFacts {
  * "area" is only for the old fallback when the building could not be
  * checked at all.
  */
-export type PropertyBasis = "building" | "inside" | "attached" | "land" | "name" | "area" | "default" | "none" | "no-building";
+export type PropertyBasis = "building" | "inside" | "attached" | "land" | "name" | "area" | "default" | "none";
 
 export interface PropertyAnalysis {
   classification: PropertyClassification;
