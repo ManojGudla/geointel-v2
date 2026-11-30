@@ -2,6 +2,7 @@ import type { ApiRequest } from "../http.js";
 import type { AgentAnchor, AgentKind, AgentStep, EvidenceItem } from "../../../src/types/ai.js";
 import type { GISEvidence, PropertySite } from "../../../src/types/gis.js";
 import { analyzeProperty } from "../../../src/features/property/propertyAnalyzer.js";
+import { surfaceAt } from "../waterTile.js";
 import { sanitizeField } from "../untrusted.js";
 import { callRoute, type RouteAnswer } from "./internalCall.js";
 import reverseGeocodeRoute from "../../_routes/reverse-geocode.js";
@@ -252,9 +253,27 @@ const property: Tool = async (ctx) => {
     ctx.book.add({ label: "Property classification", value: "Unavailable", kind: "unavailable", source: "maNOWj property analyzer", note: failureReason(siteAnswer) });
     return { status: "failed", problem: "There is no mapped evidence to classify from." };
   }
-  const analysis = analyzeProperty(evidence ?? null, site ?? null);
+  /*
+    No building mapped at the point: read the map to see whether it is on
+    water before giving a type (30 November 2026: the sea was being called
+    Residential). The same tile and rule the app uses, src/lib/water.ts.
+  */
+  const surface = site?.building ? "land" : await surfaceAt(ctx.anchor.lat, ctx.anchor.lon);
+  const analysis = analyzeProperty(evidence ?? null, site ?? null, surface);
   const at = site?.fetchedAt ?? evidence!.fetchedAt;
   const osm = "OpenStreetMap via Overpass";
+
+  if (analysis.basis === "water") {
+    ctx.book.add({
+      label: "Property classification",
+      value: "None: this point is on water",
+      kind: "computed",
+      source: "OpenStreetMap standard map",
+      retrievedAt: at,
+      note: "The map shows water (the sea, a lake or a river) at this point and no building on it, so there is no property and no property type.",
+    });
+    return { status: "ok" };
+  }
 
   // The building at the exact point: what it is, how tall, and where to check it.
   const b = analysis.building;

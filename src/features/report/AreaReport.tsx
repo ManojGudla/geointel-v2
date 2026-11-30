@@ -6,6 +6,7 @@ import { useAnalysisStore } from "@/stores/analysisStore";
 import { useGisEvidence } from "@/features/gis/useGisEvidence";
 import { analyzeProperty } from "@/features/property/propertyAnalyzer";
 import { usePropertySite } from "@/features/property/usePropertySite";
+import { useSurface } from "@/features/property/useSurface";
 import { fetchWeather } from "@/services/intel";
 import { aqiBand, useAirQuality } from "@/features/live/useLiveLayers";
 import { formatCoordinateLabel, formatDms } from "@/features/search/coordinateSearch";
@@ -59,7 +60,8 @@ export function AreaReport() {
   if (!isOpen || !location) return null;
 
   // The same answer as the Property panel: the building at the exact point first.
-  const property = site.data || evidence.data ? analyzeProperty(evidence.data ?? null, site.data ?? null) : null;
+  const surface = useSurface();
+  const property = site.data || evidence.data ? analyzeProperty(evidence.data ?? null, site.data ?? null, surface.data) : null;
   const building = property?.building;
   const counts = evidence.data?.counts;
   const band = aqiBand(air.data?.europeanAqi ?? null);
@@ -177,8 +179,9 @@ export function AreaReport() {
             <section className="report__section">
               <h2>Property classification</h2>
               <p className="report__headline">
-                {property.classification}
-                {property.trust === "unavailable" ? " · confidence unavailable" : ` · confidence ${property.confidence}%`}
+                {property.basis === "water"
+                  ? "None: this point is on water"
+                  : `${property.classification}${property.trust === "unavailable" ? " · confidence unavailable" : ` · confidence ${property.confidence}%`}`}
               </p>
               <p>{property.reasoning}</p>
               <ul>

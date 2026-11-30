@@ -32,6 +32,14 @@ vi.mock("../../api/_routes/nearby", () => stand("nearby"));
 vi.mock("../../api/_routes/route", () => stand("route"));
 vi.mock("../../api/_routes/geocode", () => stand("geocode"));
 vi.mock("../../api/_routes/population", () => stand("population"));
+// The map tile read for water (api/_lib/waterTile.ts): land unless a test says otherwise. MOCK.
+const water = vi.hoisted(() => ({ surface: "land" as "water" | "land" | null, calls: 0 }));
+vi.mock("../../api/_lib/waterTile", () => ({
+  surfaceAt: async () => {
+    water.calls++;
+    return water.surface;
+  },
+}));
 
 import { gatherForAgent, SOURCE_TIMEOUT_MS } from "../../api/_lib/evidence/gather";
 
@@ -163,6 +171,51 @@ describe("evidence the agents gather themselves (mock providers)", () => {
     expect(g.items.find((i) => i.label === "Property classification")!.value).toBe("Commercial");
     expect(g.items.find((i) => i.label === "Classification confidence")!.value).toBe("90%");
     expect(g.outcomes.find((o) => o.tool === "property")!.status).toBe("ok");
+  });
+
+  /*
+    Added 30 November 2026: the sea was called Residential. With no building
+    mapped at the point, the agents read the map for water first, the same
+    way the app does. MOCK: the tile read is replaced.
+  */
+  it("gives no property type on water, and says why", async () => {
+    water.surface = "water";
+    routes.answers = {
+      "reverse-geocode": PLACE,
+      gis: GIS,
+      property: { status: 200, body: { ok: true, site: { lat: 19.412347, lon: 59.613338, building: null, inside: [], areas: [], source: "OpenStreetMap / Overpass", dataAsOf: null, fetchedAt: "2026-11-30T06:00:00.000Z" } } },
+    };
+    const g = await gatherForAgent("property", BANJARA, request());
+    expect(g.items.find((i) => i.label === "Property classification")).toMatchObject({ value: "None: this point is on water", kind: "computed" });
+    expect(g.items.some((i) => /Residential/.test(i.value))).toBe(false);
+    expect(g.items.some((i) => i.label === "Classification confidence")).toBe(false);
+    water.surface = "land";
+  });
+
+  it("does not read the map for water when a building is mapped at the point", async () => {
+    water.calls = 0;
+    routes.answers = {
+      "reverse-geocode": PLACE,
+      gis: GIS,
+      property: {
+        status: 200,
+        body: {
+          ok: true,
+          site: {
+            lat: 17.4197,
+            lon: 78.3475,
+            building: { osmType: "way", id: 1, url: "https://www.openstreetmap.org/way/1", tags: { building: "yes" }, containsPoint: true, distanceMeters: 0, footprintM2: 120 },
+            inside: [],
+            areas: [],
+            source: "OpenStreetMap / Overpass",
+            dataAsOf: null,
+            fetchedAt: "2026-11-30T06:00:00.000Z",
+          },
+        },
+      },
+    };
+    await gatherForAgent("property", BANJARA, request());
+    expect(water.calls).toBe(0);
   });
 
   it("says an Overpass answer cut short may be low, and calls it partial", async () => {

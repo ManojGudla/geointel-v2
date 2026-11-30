@@ -3,6 +3,7 @@ import { useGisEvidence } from "@/features/gis/useGisEvidence";
 import { useLocationStore } from "@/stores/locationStore";
 import { analyzeProperty } from "./propertyAnalyzer";
 import { usePropertySite } from "./usePropertySite";
+import { useSurface } from "./useSurface";
 import type { PropertyAnalysis } from "@/types/gis";
 import "./PropertyIntelligencePanel.css";
 
@@ -17,6 +18,7 @@ export function PropertyIntelligencePanel() {
   const location = useLocationStore((s) => s.selectedLocation);
   const site = usePropertySite();
   const area = useGisEvidence();
+  const surface = useSurface();
 
   if (!location) {
     return (
@@ -38,6 +40,39 @@ export function PropertyIntelligencePanel() {
     );
   }
 
+  /*
+    No building mapped here: wait the moment it takes to read the map tile
+    (usually already in the browser's cache) before answering, so the sea
+    never flashes up as Residential and then changes its mind.
+  */
+  if (!site.data?.building && surface.isPending) {
+    return (
+      <div className="property-panel">
+        <h2>Property Intelligence</h2>
+        <p className="property-panel__status" role="status">
+          <span className="async-panel__spinner" aria-hidden="true" /> Checking this point on the map…
+        </p>
+      </div>
+    );
+  }
+
+  /*
+    On water, with no building mapped on it: no property, so no type
+    (30 November 2026, "how ocean will be residential"). Everywhere on land a
+    type is still given, because buildings are not drawn in many towns.
+  */
+  if (!site.data?.building && surface.data === "water") {
+    return (
+      <div className="property-panel">
+        <h2>Property Intelligence</h2>
+        <p className="property-panel__status property-panel__water">
+          This point is on water: the sea, a lake or a river. There is no property here, so there is no property type. Tap on land or on
+          a building to see one.
+        </p>
+      </div>
+    );
+  }
+
   // The building lookup failed: read the area, said as such, with a way to try again.
   const siteFailed = site.isError;
   if (siteFailed && !area.data) {
@@ -54,7 +89,7 @@ export function PropertyIntelligencePanel() {
     );
   }
 
-  const analysis = analyzeProperty(area.data ?? null, site.data ?? null);
+  const analysis = analyzeProperty(area.data ?? null, site.data ?? null, surface.data);
   return (
     <div className="property-panel">
       <h2>Property Intelligence</h2>
