@@ -257,9 +257,9 @@ function FeatureRow({ f, distance, checks }: { f: SiteFeature; distance: number 
  * outcomes, each said plainly: nearer sites to try, nothing mapped at all, or
  * the wider search itself failed.
  */
-function WiderSearch({ at, searchedMeters, checks }: { at: Point; searchedMeters: number; checks: Portal[] }) {
+function WiderSearch({ at, searchedMeters, checks, startStep = 0 }: { at: Point; searchedMeters: number; checks: Portal[]; startStep?: number }) {
   // 2 km first; 5 km only if that is empty too. See WIDE_SEARCH_STEPS.
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(startStep);
   const radius = WIDE_SEARCH_STEPS[step]!;
   const wide = useQuery({
     queryKey: ["site-wide", at.lat, at.lon, radius],
@@ -319,6 +319,31 @@ function WiderSearch({ at, searchedMeters, checks }: { at: Point; searchedMeters
         ))}
       </ul>
     </>
+  );
+}
+
+/**
+ * Nothing at all within the radius: no roads, no construction.
+ *
+ * That is the open sea, a desert, or land nobody has mapped. Searching 2 km
+ * and then 5 km automatically took about 26 seconds of spinners there on 30
+ * November 2026 (the Arabian Sea, two Overpass queries of about 13 s each)
+ * and found nothing, so here the wider search waits to be asked for.
+ */
+function EmptyArea({ at, searchedMeters, checks }: { at: Point; searchedMeters: number; checks: Portal[] }) {
+  const [asked, setAsked] = useState(false);
+  if (asked) return <WiderSearch at={at} searchedMeters={searchedMeters} checks={checks} startStep={WIDE_SEARCH_STEPS.length - 1} />;
+  const km = WIDE_SEARCH_STEPS[WIDE_SEARCH_STEPS.length - 1]! / 1000;
+  return (
+    <div className="site__wider" role="status">
+      <p>
+        Nothing at all is mapped within {searchedMeters} m of this point: no roads and no construction. This may be open water,
+        or land nobody has mapped yet; the satellite views above show which.
+      </p>
+      <button type="button" className="site__more" onClick={() => setAsked(true)}>
+        Search {km} km around
+      </button>
+    </div>
   );
 }
 
@@ -402,7 +427,7 @@ function SatelliteBlock({ at }: { at: Point }) {
       ) : !latest ? (
         <p className="site__wider" role="status">
           No Sentinel-2 photo covers this exact spot. These satellites photograph land and coastal water, so the open ocean
-          and the far polar interior have none. The map views below still open here.
+          and the far polar interior have none. The map views above still open here.
         </p>
       ) : (
         <ul className="site__portals">
@@ -472,6 +497,61 @@ export function SitePanel() {
 
   return (
     <div className="site">
+      {/*
+        Order changed 30 November 2026. The button says "Site plans", so the
+        official sources come first and appear at once (they need no network);
+        then the satellite photo (one quick catalogue lookup); then the
+        volunteer-mapped construction, whose map server can take 10 seconds
+        or more and used to hold everything below it back.
+      */}
+      {groups.length > 0 && (
+        <section className="site__block">
+          <h3 className="site__title">Site plans, approvals and land records</h3>
+          {/*
+            The honesty paragraph, and it earns its place.
+
+            Without it this section reads as "here are your site plans", and
+            the first person to click through and land on a dropdown asking for
+            their tehsil will conclude the app is broken. Saying what the links
+            are up front costs three lines and turns a broken promise into a
+            useful signpost.
+          */}
+          <p className="site__caution">
+            Approved site plans, building permits and plot boundaries are not in any free map dataset, anywhere in the
+            world. They are held by each country&apos;s land registry and planning authorities. These links open the right
+            official portal for this place, but they ask you to search by address, parcel, survey number or district rather
+            than accepting coordinates, so they open at the front door and not at this plot.
+          </p>
+          {note && (
+            <p className="site__notice" role="note">
+              {note}
+            </p>
+          )}
+
+          {groups.map((group) => (
+            <div key={group.title} className="site__group">
+              <h4 className="site__subtitle">{group.title}</h4>
+              <p className="site__blurb">{group.blurb}</p>
+              <ul className="site__portals">
+                {group.portals.map((p) => (
+                  <li key={p.url}>
+                    <PortalLink p={p} group={group.title} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+
+          <p className="site__source">
+            Telangana&apos;s links and the ones outside India were opened and checked on 30 November 2026; India&apos;s other
+            state portals were checked in September and November 2026. Some government sites refuse connections from outside
+            their own country, so a link that fails abroad may work on a local connection.
+          </p>
+        </section>
+      )}
+
+      {location && <SatelliteBlock at={{ lat: location.lat, lon: location.lon }} />}
+
       <section className="site__block">
         <div className="site__head">
           <h3 className="site__title">Construction and development nearby</h3>
@@ -534,7 +614,11 @@ export function SitePanel() {
                     ))}
                   </ul>
                 ) : (
-                  <WiderSearch at={{ lat: location!.lat, lon: location!.lon }} searchedMeters={data.radiusMeters} checks={checks} />
+                  data.roads.length === 0 ? (
+                    <EmptyArea at={{ lat: location!.lat, lon: location!.lon }} searchedMeters={data.radiusMeters} checks={checks} />
+                  ) : (
+                    <WiderSearch at={{ lat: location!.lat, lon: location!.lon }} searchedMeters={data.radiusMeters} checks={checks} />
+                  )
                 )}
 
                 {data.roads.length > 0 && (
@@ -578,54 +662,6 @@ export function SitePanel() {
           }}
         </AsyncPanel>
       </section>
-
-      {location && <SatelliteBlock at={{ lat: location.lat, lon: location.lon }} />}
-
-      {groups.length > 0 && (
-        <section className="site__block">
-          <h3 className="site__title">Site plans, approvals and land records</h3>
-          {/*
-            The honesty paragraph, and it earns its place.
-
-            Without it this section reads as "here are your site plans", and
-            the first person to click through and land on a dropdown asking for
-            their tehsil will conclude the app is broken. Saying what the links
-            are up front costs three lines and turns a broken promise into a
-            useful signpost.
-          */}
-          <p className="site__caution">
-            Approved site plans, building permits and plot boundaries are not in any free map dataset, anywhere in the
-            world. They are held by each country&apos;s land registry and planning authorities. These links open the right
-            official portal for this place, but they ask you to search by address, parcel, survey number or district rather
-            than accepting coordinates, so they open at the front door and not at this plot.
-          </p>
-          {note && (
-            <p className="site__notice" role="note">
-              {note}
-            </p>
-          )}
-
-          {groups.map((group) => (
-            <div key={group.title} className="site__group">
-              <h4 className="site__subtitle">{group.title}</h4>
-              <p className="site__blurb">{group.blurb}</p>
-              <ul className="site__portals">
-                {group.portals.map((p) => (
-                  <li key={p.url}>
-                    <PortalLink p={p} group={group.title} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-
-          <p className="site__source">
-            Telangana&apos;s links and the ones outside India were opened and checked on 30 November 2026; India&apos;s other
-            state portals were checked in September and November 2026. Some government sites refuse connections from outside
-            their own country, so a link that fails abroad may work on a local connection.
-          </p>
-        </section>
-      )}
     </div>
   );
 }
