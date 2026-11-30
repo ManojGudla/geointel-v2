@@ -93,7 +93,70 @@ export function waterShareAround(pixel: (x: number, y: number) => readonly [numb
   return total === 0 ? 0 : water / total;
 }
 
-/** "water" when most of the patch around the point is water, otherwise "land". */
-export function surfaceFromPixels(pixel: (x: number, y: number) => readonly [number, number, number], px: number, py: number): "water" | "land" {
-  return waterShareAround(pixel, px, py) >= WATER_SHARE ? "water" : "land";
+/*
+  Built-up land, read from the same tile (30 November 2026, for an accuracy
+  review). A tap in a desert, a forest or on a mountain, with nothing mapped
+  at the point, fell through to "Residential". The map draws every building
+  and every street of a settlement in a few colours of its own, so a patch
+  with none of them for about 100 m around is open land, whatever is or is
+  not tagged there. OpenStreetMap Carto's colours: building fill #d9d0c9;
+  minor roads (residential, service, unclassified, tertiary) #ffffff; living
+  streets #ededed; pedestrian streets #dddde8; residential land #e0dfdf;
+  commercial #f2dad9; retail #ffd6d1; industrial #ebdbe8. Major roads,
+  tracks and paths are left out on purpose: a highway or a farm track
+  through open country does not make it built up.
+*/
+export const BUILT_UP_RGB: ReadonlyArray<readonly [number, number, number]> = [
+  [217, 208, 201],
+  [255, 255, 255],
+  [237, 237, 237],
+  [221, 221, 232],
+  [224, 223, 223],
+  [242, 218, 217],
+  [255, 214, 209],
+  [235, 219, 232],
+];
+/** Half the width of the square searched for built-up colours: 40 px, about 95 m at the equator at level 16. */
+export const BUILT_UP_RADIUS = 40;
+/** This many built-up pixels or more mean the place is built up: fewer is stray anti-aliasing. */
+export const BUILT_UP_MIN_PIXELS = 8;
+
+const isBuiltUpColour = (r: number, g: number, b: number) =>
+  BUILT_UP_RGB.some(([br, bg, bb]) => Math.abs(r - br) <= 2 && Math.abs(g - bg) <= 2 && Math.abs(b - bb) <= 2);
+
+/**
+ * Whether the map draws nothing built (no building, no street of a
+ * settlement, no built-up land) within BUILT_UP_RADIUS pixels of the point.
+ * Null when too little of that square lies inside this tile to say.
+ */
+export function openAround(pixel: (x: number, y: number) => readonly [number, number, number], px: number, py: number, radius = BUILT_UP_RADIUS): boolean | null {
+  const x0 = Math.max(0, px - radius);
+  const x1 = Math.min(255, px + radius);
+  const y0 = Math.max(0, py - radius);
+  const y1 = Math.min(255, py + radius);
+  const seen = (x1 - x0 + 1) * (y1 - y0 + 1);
+  if (seen < 0.5 * (2 * radius + 1) ** 2) return null;
+  let built = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const [r, g, b] = pixel(x, y);
+      if (isBuiltUpColour(r, g, b) && ++built >= BUILT_UP_MIN_PIXELS) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * "water" when most of the patch around the point is water, otherwise
+ * "land". With `readCover`, land with nothing built drawn around it is
+ * "open" (see openAround); the waves only ask about water and skip that.
+ */
+export function surfaceFromPixels(
+  pixel: (x: number, y: number) => readonly [number, number, number],
+  px: number,
+  py: number,
+  readCover = false
+): "water" | "land" | "open" {
+  if (waterShareAround(pixel, px, py) >= WATER_SHARE) return "water";
+  return readCover && openAround(pixel, px, py) === true ? "open" : "land";
 }

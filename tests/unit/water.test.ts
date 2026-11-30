@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deflateSync } from "node:zlib";
-import { isWaterColour, surfaceFromPixels, tilePixelAt, tileUrl, waterShareAround, OSM_WATER_RGB } from "../../src/lib/water";
+import { isWaterColour, openAround, surfaceFromPixels, tilePixelAt, tileUrl, waterShareAround, BUILT_UP_RADIUS, OSM_WATER_RGB } from "../../src/lib/water";
 import { decodePng } from "../../api/_lib/png";
 import { surfaceAt, resetWaterTiles } from "../../api/_lib/waterTile";
 
@@ -120,6 +120,49 @@ describe("reading water from the colours", () => {
   });
 });
 
+describe("reading built-up land from the colours", () => {
+  const BACKGROUND = [242, 239, 233] as const;
+  const tile = (paint: (x: number, y: number) => readonly [number, number, number] | null) => (x: number, y: number) => paint(x, y) ?? BACKGROUND;
+
+  it("calls land open when nothing built is drawn for about 100 m around the point", () => {
+    const pixel = tile(() => null);
+    expect(openAround(pixel, 128, 128)).toBe(true);
+    expect(surfaceFromPixels(pixel, 128, 128, true)).toBe("open");
+    // Without readCover (the waves) the answer is only water or land.
+    expect(surfaceFromPixels(pixel, 128, 128)).toBe("land");
+  });
+
+  it("calls it built up when a building or a street of a settlement is drawn within reach", () => {
+    const building = tile((x, y) => (x >= 150 && x < 156 && y >= 150 && y < 156 ? [217, 208, 201] : null));
+    expect(openAround(building, 128, 128)).toBe(false);
+    const street = tile((x) => (x === 160 || x === 161 ? [255, 255, 255] : null));
+    expect(openAround(street, 128, 128)).toBe(false);
+    const zone = tile((x, y) => (x < 20 && y < 20 ? null : [224, 223, 223]));
+    expect(surfaceFromPixels(zone, 128, 128, true)).toBe("land");
+  });
+
+  it("ignores a highway, a track or a path through open country, and anything beyond reach", () => {
+    const highway = tile((x) => (x >= 126 && x < 134 ? [252, 214, 164] : null));
+    expect(openAround(highway, 128, 128)).toBe(true);
+    const track = tile((x) => (x === 130 ? [153, 102, 0] : null));
+    expect(openAround(track, 128, 128)).toBe(true);
+    const farHouse = tile((x, y) => (x > 128 + BUILT_UP_RADIUS + 2 && y === 128 ? [217, 208, 201] : null));
+    expect(openAround(farHouse, 128, 128)).toBe(true);
+    // A few stray pixels of anti-aliasing are not a building.
+    const stray = tile((x, y) => (x === 140 && y < 3 ? [255, 255, 255] : null));
+    expect(openAround(stray, 140, 10)).toBe(true);
+  });
+
+  it("will not say open when too little of the area around the point is on this tile", () => {
+    expect(openAround(tile(() => null), 0, 0)).toBeNull();
+    expect(surfaceFromPixels(tile(() => null), 0, 0, true)).toBe("land");
+  });
+
+  it("reads water before anything else", () => {
+    expect(surfaceFromPixels(() => OSM_WATER_RGB, 128, 128, true)).toBe("water");
+  });
+});
+
 describe("decoding PNG tiles on the server", () => {
   it("reads the real 1-bit tile of open sea as water everywhere", () => {
     const image = decodePng(bytes(SEA_Z16));
@@ -173,13 +216,23 @@ describe("the server's water check (MOCK: the tile server is stubbed with the re
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe("https://tile.openstreetmap.org/16/43620/29164.png");
   });
 
-  it("says land for a land tile, and asks for each tile only once", async () => {
-    const land = encodePng(256, 256, 2, Array.from({ length: 256 }, () => Array.from({ length: 256 }, () => [242, 239, 233]).flat()));
+  it("says land for a built-up tile, and asks for each tile only once", async () => {
+    // Plain land (#f2efe9) with a white residential street across the middle and a building beside it.
+    const rows = Array.from({ length: 256 }, (_, y) =>
+      Array.from({ length: 256 }, (_, x) => (y >= 120 && y < 127 ? [255, 255, 255] : y >= 130 && y < 140 && x >= 100 && x < 120 ? [217, 208, 201] : [242, 239, 233])).flat()
+    );
+    const land = encodePng(256, 256, 2, rows);
     const fetchMock = vi.fn(async () => new Response(land, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     expect(await surfaceAt(20.81561, -102.761753)).toBe("land");
     expect(await surfaceAt(20.81562, -102.761752)).toBe("land");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says open for land with nothing built drawn on it (desert, forest, mountain)", async () => {
+    const empty = encodePng(256, 256, 2, Array.from({ length: 256 }, () => Array.from({ length: 256 }, () => [242, 239, 233]).flat()));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(empty, { status: 200 })));
+    expect(await surfaceAt(23.4162, 25.6628)).toBe("open");
   });
 
   it("says nothing (null) when the tile cannot be fetched or read", async () => {

@@ -611,3 +611,168 @@ describe("no building drawn at the point", () => {
     expect(analyzeProperty(null, site([], BAR)).basis).toBe("default");
   });
 });
+
+/*
+  Accuracy review, 30 November 2026 ("property type must be accurate: the
+  Apple spec team will review this"). Points that used to fall through to
+  the residential default: a road, a railway, a forest, the desert, a car
+  park, a power substation, a multi-storey car park, a barn.
+*/
+describe("roads and railways at the point", () => {
+  const P = { lat: 17.4, lon: 78.5 };
+  const east = (m: number) => m / (111_320 * Math.cos((P.lat * Math.PI) / 180));
+  const north = (m: number) => m / 111_320;
+  /** A straight way running north-south through a point `offset` metres east of P. */
+  const line = (id: number, tags: Record<string, string>, offset = 0): OverpassElement => ({
+    type: "way",
+    id,
+    tags,
+    geometry: [
+      { lat: P.lat - north(60), lon: P.lon + east(offset) },
+      { lat: P.lat + north(60), lon: P.lon + east(offset) },
+    ],
+  });
+
+  it("finds the road the point is on, within its width of the centre line", () => {
+    const s = site([line(11, { highway: "primary", name: "Tank Bund Road" }, 3)], P);
+    expect(s.road?.id).toBe(11);
+    expect(s.road?.distanceMeters).toBeCloseTo(3, 0);
+    expect(s.road?.halfWidthMeters).toBe(7.5);
+    // 10 m from a residential street's centre line is beside it, not on it.
+    expect(site([line(12, { highway: "residential" }, 10)], P).road).toBeUndefined();
+  });
+
+  it("uses the mapped width or lanes when there are any, and ignores tunnels and footpaths", () => {
+    expect(site([line(13, { highway: "residential", width: "20" }, 9)], P).road?.halfWidthMeters).toBe(10);
+    expect(site([line(14, { highway: "secondary", lanes: "6" }, 9)], P).road?.halfWidthMeters).toBe(10.5);
+    expect(site([line(15, { highway: "primary", tunnel: "yes" }, 0)], P).road).toBeUndefined();
+    expect(site([line(16, { highway: "footway" }, 0)], P).road).toBeUndefined();
+    expect(site([line(17, { railway: "rail" }, 1)], P).road?.id).toBe(17);
+  });
+
+  it("reads a point on a road as Transport, naming the road", () => {
+    const a = analyzeProperty(AREA_EVIDENCE, site([line(11, { highway: "primary", name: "Tank Bund Road" }, 2)], P), "land");
+    expect(a.classification).toBe("Transport");
+    expect(a.basis).toBe("road");
+    expect(a.confidence).toBe(70);
+    expect(a.reasoning).toContain("Tank Bund Road, a primary road (highway=primary)");
+    expect(a.links?.[0]?.url).toBe("https://www.openstreetmap.org/way/11");
+  });
+
+  it("reads a railway line as Transport", () => {
+    const a = analyzeProperty(null, site([line(17, { railway: "rail" }, 1)], P));
+    expect(a.classification).toBe("Transport");
+    expect(a.reasoning).toContain("a railway line (railway=rail)");
+  });
+
+  it("a tap in the middle of a street is the street, not the house beside it", () => {
+    // The house's wall is 6 m east of the point; the street's centre line 1 m west.
+    const house = way(21, { building: "house" }, square(P.lat, P.lon + east(11), 5));
+    const a = analyzeProperty(null, site([house, line(22, { highway: "residential", name: "Lane 4" }, -1)], P));
+    expect(a.classification).toBe("Transport");
+    expect(a.evidence.join(" ")).toContain("Nearest building: 6 m away");
+  });
+
+  it("a tap at a wall, nearer the building than the road's centre, is still the building", () => {
+    const house = way(21, { building: "house" }, square(P.lat, P.lon + east(7), 5));
+    const a = analyzeProperty(null, site([house, line(22, { highway: "residential" }, -1.5)], P));
+    expect(a.classification).toBe("Residential");
+    expect(a.basis).toBe("building");
+  });
+
+  it("a place mapped within 5 m still wins over the road it is drawn on", () => {
+    const shop = node(31, P.lat, P.lon + east(2), { shop: "bakery", name: "Karachi Bakery" });
+    const a = analyzeProperty(null, site([shop, line(11, { highway: "primary" }, 0)], P));
+    expect(a.classification).toBe("Commercial");
+    expect(a.basis).toBe("point");
+  });
+
+  it("a campus keeps its own service roads", () => {
+    const campus = way(41, { amenity: "university", name: "University of Hyderabad" }, square(P.lat, P.lon, 200));
+    const a = analyzeProperty(null, site([campus, line(42, { highway: "service" }, 0)], P));
+    expect(a.classification).toBe("Institutional");
+    expect(a.basis).toBe("land");
+  });
+});
+
+describe("land that is not built on", () => {
+  const P = { lat: 23.4162, lon: 25.6628 };
+
+  it("reads woods, desert, rock and ice as Open Space, by name", () => {
+    for (const [natural, kind] of [
+      ["wood", "woodland"],
+      ["sand", "sand"],
+      ["bare_rock", "bare rock"],
+      ["glacier", "glacier"],
+      ["wetland", "wetland"],
+    ]) {
+      const a = analyzeProperty(null, site([way(51, { natural: natural! }, square(P.lat, P.lon, 50))], P));
+      expect(a.classification).toBe("Open Space");
+      expect(a.reasoning).toContain(kind!);
+    }
+  });
+
+  it("asks the server for natural land outlines, by value, never coastlines", () => {
+    const q = buildPropertySiteQuery(P.lat, P.lon);
+    expect(q).toMatch(/way\(around:150,[^)]*\)\[natural~"\^\(wood\|/);
+    expect(q).not.toContain("coastline");
+    expect(q).toMatch(/way\(around:25,[^)]*\)\[highway~/);
+  });
+
+  it("a zone mapped as homes beats the woods drawn inside it", () => {
+    const a = analyzeProperty(null, site([way(52, { natural: "wood" }, square(P.lat, P.lon, 30)), way(53, { landuse: "residential" }, square(P.lat, P.lon, 200))], P));
+    expect(a.classification).toBe("Residential");
+  });
+
+  it("reads open country, with nothing built mapped or drawn around it, as Open Space, not Residential", () => {
+    const a = analyzeProperty(null, site([], P), "open");
+    expect(a.classification).toBe("Open Space");
+    expect(a.basis).toBe("open");
+    expect(a.confidence).toBe(45);
+    expect(a.reasoning).toContain("not a home");
+  });
+
+  it("keeps the residential default where the map draws streets or buildings around the point", () => {
+    const a = analyzeProperty(null, site([], P), "land");
+    expect(a.classification).toBe("Residential");
+    expect(a.basis).toBe("default");
+  });
+
+  it("does not call it open land when a building or a business is mapped nearby, or the answer was cut short", () => {
+    const shed = way(54, { building: "yes" }, square(P.lat + 60 / 111_320, P.lon, 4));
+    expect(analyzeProperty(null, site([shed], P), "open").classification).toBe("Residential");
+    const kiosk = node(55, P.lat + 50 / 111_320, P.lon, { shop: "kiosk" });
+    expect(analyzeProperty(null, site([kiosk], P), "open").classification).toBe("Residential");
+    expect(analyzeProperty(null, { ...site([], P), incomplete: true }, "open").classification).toBe("Residential");
+  });
+});
+
+describe("uses the map spells out, that used to fall to the default", () => {
+  const P = { lat: 17.4, lon: 78.5 };
+  it("reads a car park, a substation, a quarry and a stadium by what they are", () => {
+    const read = (tags: Record<string, string>) => analyzeProperty(null, site([way(61, tags, square(P.lat, P.lon, 40))], P)).classification;
+    expect(read({ amenity: "parking" })).toBe("Transport");
+    expect(read({ power: "substation" })).toBe("Industrial");
+    expect(read({ landuse: "quarry" })).toBe("Industrial");
+    expect(read({ leisure: "stadium" })).toBe("Commercial");
+    expect(read({ landuse: "brownfield" })).toBe("Open Space");
+    expect(read({ landuse: "construction", construction: "residential" })).toBe("Residential");
+  });
+
+  it("reads a multi-storey car park, a barn and a greenhouse from the building's own type", () => {
+    const read = (tags: Record<string, string>) => analyzeProperty(null, site([way(62, tags, square(P.lat, P.lon, 10))], P));
+    expect(read({ building: "parking" }).classification).toBe("Transport");
+    expect(read({ building: "barn" }).classification).toBe("Agricultural");
+    expect(read({ building: "greenhouse" }).classification).toBe("Agricultural");
+    expect(read({ building: "parking" }).trust).toBe("verified");
+  });
+
+  it("water inside a hotel's own grounds is the hotel's pool, not the sea", () => {
+    const hotel = way(63, { tourism: "hotel", name: "Taj Krishna" }, square(P.lat, P.lon, 80));
+    const pool = analyzeProperty(null, site([hotel], P), "water");
+    expect(pool.classification).toBe("Commercial");
+    expect(pool.basis).toBe("land");
+    // The sea, with no grounds around it, has no property type.
+    expect(analyzeProperty(null, site([], P), "water").basis).toBe("water");
+  });
+});

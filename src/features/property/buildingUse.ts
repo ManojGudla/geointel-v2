@@ -73,9 +73,26 @@ const BUILDING_TYPES: Record<string, [Use, string]> = {
   shrine: ["Institutional", "shrine"],
   monastery: ["Institutional", "monastery"],
   religious: ["Institutional", "religious building"],
+  ger: ["Residential", "ger (yurt)"],
+  annexe: ["Residential", "annexe"],
   // Transport
   train_station: ["Transport", "train station"],
   transportation: ["Transport", "transport building"],
+  // Added 30 November 2026 (accuracy review): these name a use, so they were wrongly left to the residential default.
+  parking: ["Transport", "multi-storey car park"],
+  hangar: ["Transport", "aircraft hangar"],
+  // Farming
+  barn: ["Agricultural", "barn"],
+  greenhouse: ["Agricultural", "greenhouse"],
+  farm_auxiliary: ["Agricultural", "farm building"],
+  cowshed: ["Agricultural", "cowshed"],
+  stable: ["Agricultural", "stable"],
+  sty: ["Agricultural", "pigsty"],
+  silo: ["Agricultural", "silo"],
+  // Venues and utilities
+  stadium: ["Commercial", "stadium"],
+  transformer_tower: ["Industrial", "transformer tower"],
+  water_tower: ["Industrial", "water tower"],
 };
 
 /**
@@ -96,9 +113,6 @@ const STRUCTURE_ONLY: Record<string, string> = {
   ruins: "ruin",
   service: "service building",
   container: "container",
-  greenhouse: "greenhouse",
-  barn: "barn",
-  stadium: "stadium",
   sports_hall: "sports hall",
 };
 
@@ -125,7 +139,7 @@ const PUBLIC_AMENITIES = new Set([
   "townhall", "courthouse", "fire_station", "library", "community_centre", "social_facility",
   "prison", "post_office", "public_building", "arts_centre",
 ]);
-const LODGING = new Set(["hotel", "hostel", "guest_house", "motel", "apartment", "chalet"]);
+const LODGING = new Set(["hotel", "hostel", "guest_house", "motel", "apartment", "chalet", "camp_site", "caravan_site"]);
 const VISITOR_SITES = new Set(["museum", "gallery", "attraction", "theme_park", "zoo", "aquarium"]);
 const LANDMARK_HISTORIC = new Set(["castle", "fort", "palace", "monument", "memorial", "ruins", "archaeological_site", "city_gate", "tower"]);
 
@@ -180,6 +194,15 @@ export function readArea(tags: Record<string, string>): (UseReading & { campus: 
   const business = readBusiness(tags);
   // A school or hospital mapped as an area is its campus: more specific than a zone.
   if (business) return { ...business, kind: `${business.kind} site`, campus: true };
+  // Sites with a use of their own that no business tag carries (30 November 2026).
+  if (tags.amenity === "parking") return { use: "Transport", kind: "car park", tag: "amenity=parking", campus: true };
+  if (tags.amenity === "ferry_terminal") return { use: "Transport", kind: "ferry terminal", tag: "amenity=ferry_terminal", campus: true };
+  if (tags.leisure === "stadium") return { use: "Commercial", kind: "stadium", tag: "leisure=stadium", campus: true };
+  if (tags.power && POWER_SITES[tags.power]) return { use: "Industrial", kind: POWER_SITES[tags.power]!, tag: `power=${tags.power}`, campus: true };
+  if (tags.man_made && WORKS[tags.man_made]) return { use: "Industrial", kind: WORKS[tags.man_made]!, tag: `man_made=${tags.man_made}`, campus: true };
+  if (tags.man_made === "pier") return { use: "Transport", kind: "pier", tag: "man_made=pier", campus: true };
+  if (tags.railway === "platform") return { use: "Transport", kind: "railway platform", tag: "railway=platform", campus: true };
+  if (tags.aeroway && AIRFIELD[tags.aeroway]) return { use: "Transport", kind: AIRFIELD[tags.aeroway]!, tag: `aeroway=${tags.aeroway}`, campus: true };
   switch (tags.landuse) {
     case "residential":
       return { use: "Residential", kind: "residential land", tag: "landuse=residential", campus: false };
@@ -198,6 +221,20 @@ export function readArea(tags: Record<string, string>): (UseReading & { campus: 
       return { use: "Transport", kind: "railway land", tag: "landuse=railway", campus: false };
     case "cemetery":
       return { use: "Institutional", kind: "cemetery", tag: "landuse=cemetery", campus: false };
+    case "quarry":
+    case "landfill":
+    case "depot":
+      return { use: "Industrial", kind: tags.landuse, tag: `landuse=${tags.landuse}`, campus: false };
+    case "brownfield":
+    case "greenfield":
+      // Land with nothing on it now: cleared of old buildings, or set aside for new ones.
+      return { use: "Open Space", kind: `vacant land (${tags.landuse})`, tag: `landuse=${tags.landuse}`, campus: false };
+    case "construction": {
+      // A building site says what it will be only when the mapper said so (construction=residential ...).
+      const becoming = tags.construction ? CONSTRUCTION_USE[tags.construction] : undefined;
+      if (becoming) return { use: becoming, kind: `land being built on for ${tags.construction} use`, tag: `landuse=construction, construction=${tags.construction}`, campus: false };
+      break;
+    }
   }
   if (tags.landuse && AGRICULTURAL_LANDUSE.has(tags.landuse)) {
     return { use: "Agricultural", kind: words(tags.landuse), tag: `landuse=${tags.landuse}`, campus: false };
@@ -210,8 +247,49 @@ export function readArea(tags: Record<string, string>): (UseReading & { campus: 
   }
   if (tags.aeroway === "aerodrome") return { use: "Transport", kind: "airport", tag: "aeroway=aerodrome", campus: true };
   if (tags.military) return { use: "Institutional", kind: "military area", tag: `military=${tags.military}`, campus: true };
+  /*
+    Natural land: woods, desert, rock, ice, wetland. Added 30 November 2026,
+    for an accuracy review: none of these were read, so a tap in a mapped
+    forest or desert with no land use on it fell through to "Residential".
+  */
+  if (tags.natural && NATURAL_LAND[tags.natural]) {
+    return { use: "Open Space", kind: NATURAL_LAND[tags.natural]!, tag: `natural=${tags.natural}`, campus: false };
+  }
   return null;
 }
+
+/** Natural land cover, in plain words. Water is read from the map's colour instead (src/lib/water.ts). */
+export const NATURAL_LAND: Record<string, string> = {
+  wood: "woodland",
+  scrub: "scrubland",
+  heath: "heathland",
+  grassland: "grassland",
+  fell: "open upland (fell)",
+  tundra: "tundra",
+  sand: "sand",
+  beach: "beach",
+  dune: "sand dunes",
+  desert: "desert",
+  bare_rock: "bare rock",
+  scree: "scree",
+  shingle: "shingle",
+  glacier: "glacier",
+  wetland: "wetland",
+  mud: "mudflat",
+};
+
+const POWER_SITES: Record<string, string> = { plant: "power station", substation: "electricity substation", generator: "power generator site" };
+const WORKS: Record<string, string> = { wastewater_plant: "wastewater treatment plant", water_works: "water works", works: "works (factory site)" };
+const AIRFIELD: Record<string, string> = { runway: "airport runway", taxiway: "airport taxiway", apron: "airport apron", helipad: "helipad", terminal: "airport terminal" };
+const CONSTRUCTION_USE: Record<string, Use> = {
+  residential: "Residential",
+  apartments: "Residential",
+  house: "Residential",
+  commercial: "Commercial",
+  retail: "Commercial",
+  office: "Commercial",
+  industrial: "Industrial",
+};
 
 /*
   Land with no buildings to speak of. Without these, a tap on a park or a
@@ -220,7 +298,7 @@ export function readArea(tags: Record<string, string>): (UseReading & { campus: 
   Tracks and stadiums are left out: they are facilities, not open land.
 */
 const AGRICULTURAL_LANDUSE = new Set([
-  "farmland", "farmyard", "orchard", "vineyard", "meadow", "plant_nursery", "greenhouse_horticulture", "aquaculture", "animal_keeping",
+  "farmland", "farmyard", "orchard", "vineyard", "meadow", "plant_nursery", "greenhouse_horticulture", "aquaculture", "animal_keeping", "allotments",
 ]);
 const OPEN_LANDUSE = new Set(["recreation_ground", "village_green", "grass", "forest"]);
 const OPEN_LEISURE = new Set([

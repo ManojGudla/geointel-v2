@@ -1,4 +1,4 @@
-import type { BuildingFacts, GISEvidence, PropertyAnalysis, PropertyClassification, PropertySite, PropertySurface, SiteFeature } from "@/types/gis";
+import type { BuildingFacts, GISEvidence, PropertyAnalysis, PropertyClassification, PropertySite, PropertySurface, SiteBuilding, SiteFeature } from "@/types/gis";
 import { addressFromTags, article, heightFromTags, readArea, readBuildingType, readBusiness, readName, structureKind, type Use, type UseReading } from "./buildingUse.js";
 
 /*
@@ -28,10 +28,22 @@ const EMPTY_SCORES: GISEvidence["scores"] = { commercial: 0, residential: 0, ind
  *
  * With no building drawn at the point (common where buildings have not been
  * digitised), the answer comes from:
- *   a. water at the point, read from the map:    no property, no type,
- *   b. a business or place mapped at the point,  INFERRED, 60% (50% if 5-15 m away),
- *   c. the land use mapped around the point,     INFERRED, 40-50%,
- *   d. otherwise Residential, as a default:      INFERRED, 10%.
+ *   a. water at the point, read from the map:    no property, no type
+ *      (unless it lies inside a property's own grounds: a hotel's pool),
+ *   b. a business or place mapped within 5 m,    INFERRED, 60%,
+ *   c. a road or railway at the point, within
+ *      its width of its centre line:             Transport, INFERRED, 70%,
+ *   d. a business or place mapped 5-15 m away,   INFERRED, 50%,
+ *   e. the land use, site or natural land
+ *      (woods, desert, rock, ice) it is in:      INFERRED, 40-70%,
+ *   f. nothing built anywhere around it, on the
+ *      data or on the drawn map, for ~100 m:     Open Space, INFERRED, 45%,
+ *   g. otherwise Residential, as a default:      INFERRED, 10%.
+ *
+ * c, e (natural land) and f were added on 30 November 2026 for an accuracy
+ * review: a highway, a forest and the desert all used to read Residential.
+ * A tap in the middle of a road, twice as near the road's centre line as
+ * the nearest building's wall, is the road, not that building.
  *
  * Only evidence about THIS building or the land it stands on decides the
  * answer. The owner's rule (28 November 2026): property type must be
@@ -52,10 +64,17 @@ const EMPTY_SCORES: GISEvidence["scores"] = { commercial: 0, residential: 0, ind
  * in many towns and a type must still be given there.
  */
 export function analyzeProperty(evidence: GISEvidence | null | undefined, site?: PropertySite | null, surface?: PropertySurface): PropertyAnalysis {
+  // A tap in the middle of a road is the road, not the building beside it.
+  const beside = site && onRoadNotBuilding(site) ? site.building : null;
+  const at = site && beside ? { ...site, building: null, inside: [], attached: undefined } : site;
   // A building mapped at the point wins even over water (a pier, a houseboat, a stilt house).
-  if (site?.building) return analyzeSite(site, evidence ?? null);
-  if (surface === "water") return onWater(site ?? null, evidence ?? null);
-  if (site) return analyzeSite(site, evidence ?? null);
+  if (at?.building) return analyzeSite(at, evidence ?? null, surface);
+  if (surface === "water") {
+    // Water inside a property's own grounds (a hotel's pool, a school's pond) is part of that property.
+    const grounds = at?.areas.map((a) => readArea(a.tags)).find((r) => r?.campus && GROUNDS.has(r.use));
+    if (!at || !grounds) return onWater(at ?? null, evidence ?? null);
+  }
+  if (at) return analyzeSite(at, evidence ?? null, surface, beside);
   if (evidence) {
     const surroundings = surroundingsLine(evidence);
     return {
@@ -152,7 +171,41 @@ function nearbyLine(site: PropertySite): string | undefined {
   return `Nearest mapped places: ${places.map((p) => `${label(p.tags)}, ${p.distanceMeters} m`).join("; ")}.`;
 }
 
-function analyzeSite(site: PropertySite, evidence: GISEvidence | null): PropertyAnalysis {
+/** Grounds whose water (a pool, a pond) belongs to the property, not to the sea or a lake. */
+const GROUNDS = new Set<PropertyClassification>(["Commercial", "Institutional", "Landmark", "Residential"]);
+
+/** A point plainly on a road: in its width, and at most half as far from its centre line as from the building "next to" it. */
+function onRoadNotBuilding(site: PropertySite): boolean {
+  const b = site.building;
+  return Boolean(b && !b.containsPoint && site.road && site.road.distanceMeters * 2 < b.distanceMeters);
+}
+
+const ROAD_KIND: Record<string, string> = {
+  motorway: "motorway",
+  trunk: "trunk road",
+  primary: "primary road",
+  secondary: "secondary road",
+  tertiary: "tertiary road",
+  unclassified: "minor road",
+  residential: "residential street",
+  living_street: "living street",
+  service: "service road",
+  pedestrian: "pedestrian street",
+  busway: "busway",
+  road: "road",
+};
+const RAIL_KIND: Record<string, string> = {
+  rail: "railway line",
+  light_rail: "light rail line",
+  subway: "metro line",
+  tram: "tram line",
+  narrow_gauge: "narrow-gauge railway",
+  monorail: "monorail",
+  funicular: "funicular",
+};
+const MINOR_ROADS = new Set(["service", "pedestrian", "living_street"]);
+
+function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?: PropertySurface, besideRoad?: SiteBuilding | null): PropertyAnalysis {
   const b = site.building;
   const facts = buildingFacts(site);
   const links: Array<{ label: string; url: string }> = [];
@@ -353,6 +406,39 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null): Property
     .filter((f) => f.distanceMeters <= AT_POINT_M)
     .map((feature) => ({ feature, reading: readBusiness(feature.tags) }))
     .find((x): x is { feature: SiteFeature & { distanceMeters: number }; reading: UseReading } => x.reading !== null);
+
+  /*
+    A road or railway at the point. A place within 5 m still wins (its icon
+    is what was tapped, and shops are often drawn at the road's edge), and
+    the grounds of a campus win over their own service roads and paths.
+  */
+  const road = site.road;
+  const campusRoad = road && !road.tags.railway && MINOR_ROADS.has(road.tags.highway ?? "") && landReading?.reading?.campus;
+  if (road && !campusRoad && !(atPoint && atPoint.feature.distanceMeters <= AT_POINT_CLOSE_M)) {
+    const t = road.tags;
+    const rail = Boolean(t.railway);
+    const highway = t.highway ?? "road";
+    const kind = rail ? (RAIL_KIND[t.railway!] ?? "railway line") : highway.endsWith("_link") ? "slip road" : (ROAD_KIND[highway] ?? "road");
+    const tag = rail ? `railway=${t.railway}` : `highway=${highway}`;
+    const name = t.name ?? t["name:en"] ?? t.ref;
+    const what = rail ? "railway" : "road";
+    const width = Math.round(road.halfWidthMeters * 2);
+    const widthFrom = t.width ? "as mapped" : t.lanes ? `for ${t.lanes} lanes` : `the usual width of ${article(kind)} ${kind}`;
+    lines.push(
+      `At the point: ${name ? `${name}, ` : ""}${kind} (OpenStreetMap way ${road.id}, ${tag})${t.bridge === "yes" ? " on a bridge" : ""}, ${road.distanceMeters} m from its centre line`
+    );
+    links.push({ label: `${name ?? capitalise(kind)} on OpenStreetMap`, url: road.url });
+    if (besideRoad) lines.push(`Nearest building: ${besideRoad.distanceMeters} m away, beside the ${what}, not at the point`);
+    limitations.push(`The ${what}'s edge is approximate: its width is ${t.width ? "the mapped width" : "the usual width for its class"}, and map data and imagery can be a few metres apart.`);
+    return done(
+      "Transport",
+      "inferred",
+      70,
+      `This point is on ${name ? `${name}, ` : ""}${article(kind)} ${kind} (${tag}): ${road.distanceMeters} m from its centre line, within its width (about ${width} m, ${widthFrom}). A ${what} is land for traffic, not a building plot, so it reads as transport.${besideRoad ? ` The nearest building is ${besideRoad.distanceMeters} m away; tap inside it to read that building.` : ""}${cutShort}`,
+      "road"
+    );
+  }
+
   if (atPoint) {
     const { feature, reading } = atPoint;
     const what = feature.tags.name ? `"${feature.tags.name}"` : capitalise(`${article(reading.kind)} ${reading.kind}`);
@@ -382,6 +468,26 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null): Property
     );
   }
 
+  /*
+    Nothing built anywhere near: no building or business within 100 m in the
+    data, no land use, no road at the point, and the drawn map shows no
+    building, street or built-up land for about 100 m (src/lib/water.ts).
+    Two sources agree, so a map server that answered with nothing by mistake
+    cannot turn a town into open country. The residential default is for
+    built-up land with nothing mapped on it, not for the desert.
+  */
+  if (surface === "open" && !site.incomplete && site.buildingsNearby === 0 && !site.nearby?.length) {
+    lines.push("Nothing built is mapped around this point: no building or business within 100 m, and no building, street or built-up land drawn on the map for about 100 m.");
+    limitations.push("Open land is read from the absence of anything built on OpenStreetMap's map, so a settlement nobody has mapped yet would read as open land.");
+    return done(
+      "Open Space",
+      "inferred",
+      45,
+      "Nothing is mapped at this exact point, and nothing built is mapped around it either: no building or business within 100 m, no land use, and the map draws no building, street or built-up land for about 100 m in any direction. That is open, undeveloped land (countryside, desert, forest, mountain or similar), not a home. If buildings here have not been mapped yet, this can be wrong: tap on a building to read it.",
+      "open"
+    );
+  }
+
   lines.push("No building, business or land use is mapped at this point.");
   return done(
     "Residential",
@@ -398,6 +504,8 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null): Property
  * tap on a point's icon lands within a few metres of it at street zoom.
  */
 export const AT_POINT_M = 15;
+/** A place this close is the thing that was tapped, even on a road: shops are often drawn at the road's edge. */
+export const AT_POINT_CLOSE_M = 5;
 
 /** The answer on water: no property, no type, and why. */
 function onWater(site: PropertySite | null, evidence: GISEvidence | null): PropertyAnalysis {

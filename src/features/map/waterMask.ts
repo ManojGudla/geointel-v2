@@ -66,22 +66,27 @@ function loadTile(z: number, x: number, y: number): Promise<Pixels | null> {
   return job;
 }
 
-function judge(pixels: Pixels, px: number, py: number): "water" | "land" {
+function judge(pixels: Pixels, px: number, py: number, readCover = false): "water" | "land" | "open" {
   return surfaceFromPixels(
     (x, y) => {
       const i = (y * 256 + x) * 4;
       return [pixels.data[i]!, pixels.data[i + 1]!, pixels.data[i + 2]!];
     },
     px,
-    py
+    py,
+    readCover
   );
 }
 
-/** Water or land at the point, or null when the map tile could not be read. */
-export async function surfaceAt(lat: number, lon: number, z = WATER_TILE_ZOOM): Promise<"water" | "land" | null> {
+/**
+ * Water, built-up land ("land") or open land with nothing built drawn
+ * around it ("open") at the point, or null when the map tile could not be
+ * read. The property panel asks this.
+ */
+export async function surfaceAt(lat: number, lon: number, z = WATER_TILE_ZOOM): Promise<"water" | "land" | "open" | null> {
   const t = tilePixelAt(lat, lon, z);
   const pixels = await loadTile(t.z, t.x, t.y);
-  return pixels ? judge(pixels, t.px, t.py) : null;
+  return pixels ? judge(pixels, t.px, t.py, z === WATER_TILE_ZOOM) : null;
 }
 
 /**
@@ -89,7 +94,7 @@ export async function surfaceAt(lat: number, lon: number, z = WATER_TILE_ZOOM): 
  * loading (the load is started), so a cursor moving every few milliseconds
  * never waits on the network.
  */
-export function surfaceAtNow(lat: number, lon: number, z: number): "water" | "land" | null | undefined {
+export function surfaceAtNow(lat: number, lon: number, z: number): "water" | "land" | "open" | null | undefined {
   const t = tilePixelAt(lat, lon, z);
   const key = `${t.z}/${t.x}/${t.y}`;
   if (!ready.has(key)) {
