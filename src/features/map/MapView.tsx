@@ -3,6 +3,7 @@ import maplibregl, { Map as MapLibreMap, Marker, NavigationControl, FullscreenCo
 import "maplibre-gl/dist/maplibre-gl.css";
 import { buildBasemapStyle, OSM_CREDIT } from "./basemaps";
 import { ensureTileFallbackProtocol, withTileFallback } from "./tileFallback";
+import { WaterRipples } from "./WaterRipples";
 import { areaView, circlePolygon, wrapLongitude } from "./geo";
 import { useMapStore } from "@/stores/mapStore";
 import { useLocationStore } from "@/stores/locationStore";
@@ -1440,6 +1441,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
   return (
     <div className="map-view">
       <div ref={containerRef} className="map-view__canvas" role="application" aria-label="Interactive map" />
+      <WaterRipples mapRef={mapRef} ready={loadPhase === "ready"} />
       <MapLoadState phase={loadPhase} onRetry={() => setRetryToken((t) => t + 1)} />
     </div>
   );
