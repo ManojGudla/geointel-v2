@@ -32,6 +32,14 @@ vi.mock("../../api/_routes/nearby", () => stand("nearby"));
 vi.mock("../../api/_routes/route", () => stand("route"));
 vi.mock("../../api/_routes/geocode", () => stand("geocode"));
 vi.mock("../../api/_routes/population", () => stand("population"));
+// The map tile read for water (api/_lib/waterTile.ts): land unless a test says otherwise. MOCK.
+const water = vi.hoisted(() => ({ surface: "land" as "water" | "land" | null, calls: 0 }));
+vi.mock("../../api/_lib/waterTile", () => ({
+  surfaceAt: async () => {
+    water.calls++;
+    return water.surface;
+  },
+}));
 
 import { gatherForAgent, SOURCE_TIMEOUT_MS } from "../../api/_lib/evidence/gather";
 
@@ -76,30 +84,6 @@ function request(ip = "203.0.113.7") {
   (req.headers as Record<string, string>)["x-forwarded-for"] = ip;
   return req;
 }
-
-/** A building at the point (the Wave Rock office tower), for the Property agent. MOCK. */
-const OFFICE_SITE = {
-  status: 200,
-  body: {
-    ok: true,
-    site: {
-      lat: 17.4197,
-      lon: 78.3475,
-      building: { osmType: "way", id: 630847222, url: "https://www.openstreetmap.org/way/630847222", tags: { building: "office", "building:levels": "9", name: "Wave Rock Tower 2.3" }, containsPoint: true, distanceMeters: 0, footprintM2: 3400 },
-      inside: [],
-      areas: [],
-      source: "OpenStreetMap / Overpass",
-      dataAsOf: null,
-      fetchedAt: "2026-11-25T17:30:00.000Z",
-    },
-  },
-};
-
-/** Nothing at the point at all: the open sea, or an empty field. MOCK. */
-const EMPTY_SITE = {
-  status: 200,
-  body: { ok: true, site: { lat: 19.412, lon: 59.613, building: null, inside: [], areas: [], source: "OpenStreetMap / Overpass", dataAsOf: null, fetchedAt: "2026-11-30T02:10:00.000Z" } },
-};
 
 describe("evidence the agents gather themselves (mock providers)", () => {
   beforeEach(() => {
@@ -147,34 +131,13 @@ describe("evidence the agents gather themselves (mock providers)", () => {
   });
 
   it("asks Overpass once when GIS and Property both need it", async () => {
-    routes.answers = { "reverse-geocode": PLACE, gis: GIS, property: OFFICE_SITE };
+    routes.answers = { "reverse-geocode": PLACE, gis: GIS };
     const g = await gatherForAgent("property", BANJARA, request());
     expect(routes.calls.gis).toHaveLength(1);
     expect(g.items.find((i) => i.label === "Mapped shops within 250 m")!.value).toBe("12");
     const classification = g.items.find((i) => i.label === "Property classification")!;
     expect(classification.kind).toBe("computed");
     expect(classification.note).toMatch(/Not a land record/);
-  });
-
-  /*
-    The owner's rule of 30 November 2026: a property type only for a
-    building. The agents used to report the Residential default for a point
-    with nothing on it, which put a home in the Arabian Sea.
-  */
-  it("gives no property type for a point with no building, and says why", async () => {
-    routes.answers = { "reverse-geocode": PLACE, gis: GIS, property: EMPTY_SITE };
-    const g = await gatherForAgent("property", BANJARA, request());
-    expect(g.items.find((i) => i.label === "Property classification")).toMatchObject({ value: "None: no building is mapped at this point", kind: "computed" });
-    expect(g.items.some((i) => /Residential/.test(i.value))).toBe(false);
-    expect(g.items.some((i) => i.label === "Classification confidence")).toBe(false);
-    expect(g.outcomes.find((o) => o.tool === "property")!.status).toBe("ok");
-  });
-
-  it("says the building was not checked, and gives no type, when the building lookup fails", async () => {
-    routes.answers = { "reverse-geocode": PLACE, gis: GIS };
-    const g = await gatherForAgent("property", BANJARA, request());
-    expect(g.items.find((i) => i.label === "Property classification")).toMatchObject({ value: "Not checked", kind: "unavailable" });
-    expect(g.outcomes.find((o) => o.tool === "property")!.status).toBe("failed");
   });
 
   it("classifies the building at the exact point, with its height and a link to check it", async () => {
@@ -208,6 +171,51 @@ describe("evidence the agents gather themselves (mock providers)", () => {
     expect(g.items.find((i) => i.label === "Property classification")!.value).toBe("Commercial");
     expect(g.items.find((i) => i.label === "Classification confidence")!.value).toBe("90%");
     expect(g.outcomes.find((o) => o.tool === "property")!.status).toBe("ok");
+  });
+
+  /*
+    Added 30 November 2026: the sea was called Residential. With no building
+    mapped at the point, the agents read the map for water first, the same
+    way the app does. MOCK: the tile read is replaced.
+  */
+  it("gives no property type on water, and says why", async () => {
+    water.surface = "water";
+    routes.answers = {
+      "reverse-geocode": PLACE,
+      gis: GIS,
+      property: { status: 200, body: { ok: true, site: { lat: 19.412347, lon: 59.613338, building: null, inside: [], areas: [], source: "OpenStreetMap / Overpass", dataAsOf: null, fetchedAt: "2026-11-30T06:00:00.000Z" } } },
+    };
+    const g = await gatherForAgent("property", BANJARA, request());
+    expect(g.items.find((i) => i.label === "Property classification")).toMatchObject({ value: "None: this point is on water", kind: "computed" });
+    expect(g.items.some((i) => /Residential/.test(i.value))).toBe(false);
+    expect(g.items.some((i) => i.label === "Classification confidence")).toBe(false);
+    water.surface = "land";
+  });
+
+  it("does not read the map for water when a building is mapped at the point", async () => {
+    water.calls = 0;
+    routes.answers = {
+      "reverse-geocode": PLACE,
+      gis: GIS,
+      property: {
+        status: 200,
+        body: {
+          ok: true,
+          site: {
+            lat: 17.4197,
+            lon: 78.3475,
+            building: { osmType: "way", id: 1, url: "https://www.openstreetmap.org/way/1", tags: { building: "yes" }, containsPoint: true, distanceMeters: 0, footprintM2: 120 },
+            inside: [],
+            areas: [],
+            source: "OpenStreetMap / Overpass",
+            dataAsOf: null,
+            fetchedAt: "2026-11-30T06:00:00.000Z",
+          },
+        },
+      },
+    };
+    await gatherForAgent("property", BANJARA, request());
+    expect(water.calls).toBe(0);
   });
 
   it("says an Overpass answer cut short may be low, and calls it partial", async () => {

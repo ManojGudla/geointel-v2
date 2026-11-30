@@ -31,25 +31,19 @@ describe("analyzeProperty without the building check", () => {
     scores: { commercial: 95, residential: 4, institutional: 3, industrial: 0, landmark: 0, transport: 0 },
   });
 
-  /*
-    Changed 30 November 2026 (owner's rule: a property type only for a
-    building). Without the building check nobody knows whether a building is
-    there, so there is no type: not the area's reading, and not the default.
-  */
-  it("never classifies from the area, however one-sided it is: no type until the building is checked", () => {
+  it("never classifies from the area, however one-sided it is: the Residential default, said as such", () => {
     const result = analyzeProperty(commercialArea);
-    expect(result.classification).toBe("Unknown");
-    expect(result.trust).toBe("unavailable");
-    expect(result.basis).toBe("none");
-    expect(result.confidence).toBe(0);
+    expect(result.classification).toBe("Residential");
+    expect(result.basis).toBe("default");
+    expect(result.confidence).toBe(10);
     expect(result.reasoning).toContain("could not be checked just now");
-    expect(result.reasoning).toContain("Try again");
+    expect(result.reasoning).toContain("This is a default, not a finding.");
   });
 
   it("is never VERIFIED, even with a feature mapped near the spot", () => {
     const result = analyzeProperty({ ...commercialArea, subject: { name: "Wave Rock Tower 2.3", kind: "office building", category: "commercial", distanceMeters: 3 } });
-    expect(result.trust).toBe("unavailable");
-    expect(result.classification).toBe("Unknown");
+    expect(result.trust).toBe("inferred");
+    expect(result.classification).toBe("Residential");
   });
 
   it("keeps what is around as context, and cites its source", () => {

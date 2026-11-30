@@ -203,34 +203,19 @@ describe("what a building's type cannot settle", () => {
     expect(a.reasoning).toContain("this point is 5 m from its outline");
   });
 
-  /*
-    Changed 30 November 2026, owner's rule: "while clicking on the building
-    only it need to show the property type, otherwise it should not show".
-    These two used to answer the Residential default and the land use; the
-    first put a home in the Arabian Sea (19.41 N, 59.61 E).
-  */
-  it("with no building at the point, gives no property type at all, and asks for a tap on a building", () => {
+  it("with no building and no land use, gives the default at its lowest, and says to tap a building", () => {
     const a = analyzeProperty(AREA_EVIDENCE, site([], CENTRE));
-    expect(a.classification).toBe("Unknown");
-    expect(a.trust).toBe("unavailable");
-    expect(a.basis).toBe("no-building");
-    expect(a.confidence).toBe(0);
-    expect(a.reasoning).toContain("No building is mapped at this point, so no property type is given");
-    expect(a.reasoning).toContain("Tap a building on the map");
-    expect(a.reasoning).not.toMatch(/residential/i);
-  });
-
-  it("gives no type for open land either, even land mapped as residential", () => {
-    const a = analyzeProperty(null, site([area(903, { landuse: "residential" })], CENTRE));
-    expect(a.classification).toBe("Unknown");
-    expect(a.basis).toBe("no-building");
-  });
-
-  it("still reads a building a tap lands just beside, as the building at the point", () => {
-    const tap = { lat: CENTRE.lat + 20 / 111_320, lon: CENTRE.lon }; // 5 m beyond the wall
-    const a = analyzeProperty(null, site([way(7, { building: "yes" }, FOOT)], tap));
-    expect(a.basis).toBe("default");
     expect(a.classification).toBe("Residential");
+    expect(a.basis).toBe("default");
+    expect(a.confidence).toBe(10);
+    expect(a.reasoning).toContain("Tap directly on a building");
+  });
+
+  it("open land mapped as residential is read as land, not as a building", () => {
+    const a = analyzeProperty(null, site([area(903, { landuse: "residential" })], CENTRE));
+    expect(a.classification).toBe("Residential");
+    expect(a.basis).toBe("land");
+    expect(a.confidence).toBe(50);
   });
 });
 
@@ -299,20 +284,21 @@ describe("land read from its outline", () => {
     expect(a.reasoning).not.toContain("whole neighbourhood");
   });
 
-  it("finds the farmland the tap near Malakpet is on, but gives no property type there: no building", () => {
+  it("reads the tap near Malakpet as farmland: Agricultural, inferred", () => {
     const s = site([way(1124088497, { landuse: "farmland" }, MALAKPET_FARMLAND)], MALAKPET);
     expect(s.building).toBeNull();
     expect(s.areas.map((a) => a.id)).toEqual([1124088497]);
-    // Since 30 November 2026 a property type is given only for a building.
     const a = analyzeProperty(null, s);
-    expect(a.classification).toBe("Unknown");
-    expect(a.basis).toBe("no-building");
+    expect(a.classification).toBe("Agricultural");
+    expect(a.trust).toBe("inferred");
+    expect(a.confidence).toBe(50);
+    expect(a.reasoning).toBe("No building is mapped at this exact point. The land here is mapped as farmland (one area of 1,120 m²).");
   });
 
-  it("gives no property type in a park, where there is no building", () => {
+  it("reads a park as Open Space", () => {
     const a = analyzeProperty(null, site([way(281519628, { leisure: "park" }, square(ABIDS.lat, ABIDS.lon, 20))], ABIDS));
-    expect(a.classification).toBe("Unknown");
-    expect(a.basis).toBe("no-building");
+    expect(a.classification).toBe("Open Space");
+    expect(a.basis).toBe("land");
   });
 
   it("ignores land the point is not inside, and lines that never close", () => {
@@ -558,5 +544,70 @@ describe("researching the building itself before the residential default", () =>
     const a = analyzeProperty(null, site([way(1, { building: "commercial" }, FOOT), node(55, metresNorth(12), CENTRE.lon, { shop: "bakery" })], CENTRE));
     expect(a.classification).toBe("Commercial");
     expect(a.trust).toBe("verified");
+  });
+});
+
+/*
+  Added 30 November 2026. The owner asked for a property type everywhere on
+  land again ("in some countries buildings were not digitised"), and for
+  none in the sea ("how ocean will be residential"). His example: a search
+  for a bar in Tepatitlán, Mexico, where no building outline is drawn, put
+  the pin on the bar. MOCK: Overpass answers built here from fixtures.
+*/
+describe("no building drawn at the point", () => {
+  const BAR = { lat: 20.81561, lon: -102.761753 };
+
+  it("reads the bar mapped at the point when no building outline is drawn: Commercial, inferred", () => {
+    const s = site([node(901, BAR.lat, BAR.lon, { amenity: "bar", name: "Bar" })], BAR);
+    expect(s.building).toBeNull();
+    const a = analyzeProperty(null, s, "land");
+    expect(a.classification).toBe("Commercial");
+    expect(a.trust).toBe("inferred");
+    expect(a.confidence).toBe(60);
+    expect(a.basis).toBe("point");
+    expect(a.reasoning).toContain('"Bar" is mapped at this point as a bar (amenity=bar)');
+    expect(a.reasoning).toContain("No building outline is drawn here");
+    expect(a.links?.[0]?.url).toBe("https://www.openstreetmap.org/node/901");
+  });
+
+  it("counts a place 5 to 15 m away a little less, and one further away not at all", () => {
+    const ten = site([node(902, BAR.lat + 10 / 111_320, BAR.lon, { shop: "bakery", name: "Panadería" })], BAR);
+    expect(analyzeProperty(null, ten, "land")).toMatchObject({ basis: "point", confidence: 50, classification: "Commercial" });
+    const thirty = site([node(903, BAR.lat + 30 / 111_320, BAR.lon, { shop: "bakery", name: "Panadería" })], BAR);
+    expect(analyzeProperty(null, thirty, "land")).toMatchObject({ basis: "default", classification: "Residential", confidence: 10 });
+  });
+
+  it("still uses the land use, then the Residential default, when nothing is mapped at the point", () => {
+    const fields = site([way(904, { landuse: "farmland" }, square(BAR.lat, BAR.lon, 60))], BAR);
+    expect(analyzeProperty(null, fields, "land")).toMatchObject({ basis: "land", classification: "Agricultural" });
+    const empty = site([], BAR);
+    const a = analyzeProperty(null, empty, "land");
+    expect(a).toMatchObject({ basis: "default", classification: "Residential", confidence: 10 });
+    expect(a.reasoning).toContain("default, not a finding");
+  });
+
+  it("gives no type at all on water, and says why", () => {
+    const sea = site([], { lat: 19.412347, lon: 59.613338 });
+    const a = analyzeProperty(null, sea, "water");
+    expect(a.classification).toBe("Unknown");
+    expect(a.trust).toBe("unavailable");
+    expect(a.confidence).toBe(0);
+    expect(a.basis).toBe("water");
+    expect(a.reasoning).toContain("This point is on water");
+    expect(a.reasoning).not.toMatch(/residential/i);
+  });
+
+  it("says water even when the building lookup failed, since the map itself shows the sea", () => {
+    expect(analyzeProperty(AREA_EVIDENCE, null, "water").basis).toBe("water");
+  });
+
+  it("lets a building mapped at the point win over water (a pier, a stilt house)", () => {
+    const pier = site([way(905, { building: "house" }, square(BAR.lat, BAR.lon, 6))], BAR);
+    expect(analyzeProperty(null, pier, "water")).toMatchObject({ basis: "building", classification: "Residential" });
+  });
+
+  it("goes on as on land when nobody knows whether it is water", () => {
+    expect(analyzeProperty(null, site([], BAR), null).basis).toBe("default");
+    expect(analyzeProperty(null, site([], BAR)).basis).toBe("default");
   });
 });

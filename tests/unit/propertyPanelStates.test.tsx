@@ -10,9 +10,11 @@ import type { PropertySite } from "../../src/types/gis";
 const state = vi.hoisted(() => ({
   site: { data: undefined as PropertySite | undefined, isPending: false, isError: false, refetch: vi.fn() },
   area: { data: null as unknown, isError: false },
+  surface: { data: "land" as "water" | "land" | null | undefined, isPending: false },
 }));
 
 vi.mock("../../src/features/property/usePropertySite", () => ({ usePropertySite: () => state.site }));
+vi.mock("../../src/features/property/useSurface", () => ({ useSurface: () => state.surface }));
 vi.mock("../../src/features/gis/useGisEvidence", () => ({ useGisEvidence: () => state.area }));
 vi.mock("../../src/stores/locationStore", () => ({
   useLocationStore: (pick: (s: { selectedLocation: { lat: number; lon: number; name: string } }) => unknown) =>
@@ -43,6 +45,7 @@ const SITE: PropertySite = {
 beforeEach(() => {
   state.site = { data: SITE, isPending: false, isError: false, refetch: vi.fn() };
   state.area = { data: null, isError: false };
+  state.surface = { data: "land", isPending: false };
 });
 afterEach(cleanup);
 
@@ -66,43 +69,48 @@ describe("the Property panel around the lookup", () => {
 
 /*
   Added 30 November 2026. The owner tapped the Arabian Sea and was told
-  RESIDENTIAL: "how ocean will be residential ... while clicking on the
-  building only it need to show the property type, otherwise it should not
-  show". MOCK: the hooks are replaced.
+  RESIDENTIAL ("how ocean will be residential"), then asked for a type
+  everywhere on land again, because buildings are not drawn in many towns.
+  MOCK: the hooks are replaced.
 */
-describe("a point with no building", () => {
+describe("water and undrawn buildings", () => {
   const NOTHING: PropertySite = { ...SITE, lat: 19.412347, lon: 59.613338, building: null };
 
-  it("shows no property type, no badge and no confidence, and asks for a tap on a building", () => {
+  it("gives no property type on water, and says why", () => {
     state.site.data = NOTHING;
+    state.surface = { data: "water", isPending: false };
     const { container } = render(<PropertyIntelligencePanel />);
-    expect(container.textContent).toMatch(/No building at this point, so there is no property type to show\. Tap a building on the map/);
-    expect(container.querySelector(".property-panel__classification")).toBeNull();
+    expect(container.textContent).toMatch(/This point is on water: the sea, a lake or a river\. There is no property here, so there is no property type\./);
     expect(container.textContent).not.toMatch(/RESIDENTIAL|Residential|INFERRED|Confidence/);
   });
 
-  it("shows no type for farmland or a residential zone either, when there is no building on it", () => {
-    state.site.data = {
-      ...NOTHING,
-      areas: [{ osmType: "way", id: 903, url: "https://www.openstreetmap.org/way/903", tags: { landuse: "residential" }, areaM2: 40000 }],
-    } as PropertySite;
+  it("waits for the map check before answering where no building is mapped, so the sea never flashes up as Residential", () => {
+    state.site.data = NOTHING;
+    state.surface = { data: undefined, isPending: true };
     const { container } = render(<PropertyIntelligencePanel />);
-    expect(container.querySelector(".property-panel__classification")).toBeNull();
-    expect(container.textContent).not.toMatch(/RESIDENTIAL/);
+    expect(container.textContent).toMatch(/Checking this point on the map/);
+    expect(container.textContent).not.toMatch(/Residential/i);
   });
 
-  it("shows no type, and offers to try again, when the building lookup failed", () => {
-    state.site = { data: undefined, isPending: false, isError: true, refetch: vi.fn() };
-    state.area = { data: { counts: {}, scores: {}, radiusMeters: 250, fetchedAt: "2026-11-30T00:00:00Z" }, isError: false };
+  it("still gives a type on land with no building drawn: the default, said as such", () => {
+    state.site.data = NOTHING;
+    state.surface = { data: "land", isPending: false };
     const { container } = render(<PropertyIntelligencePanel />);
-    expect(container.textContent).toMatch(/could not be checked just now, so no property type is shown yet/);
-    expect(container.querySelector(".property-panel__classification")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(state.site.refetch).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".property-panel__classification")?.textContent).toMatch(/Residential/i);
+    expect(container.textContent).toMatch(/default, not a finding/);
   });
 
-  it("still shows the type for a building, Residential when nothing says otherwise", () => {
-    render(<PropertyIntelligencePanel />);
-    expect(screen.getByText("RESIDENTIAL")).toBeTruthy();
+  it("does not wait for the map check when a building is mapped at the point", () => {
+    state.surface = { data: undefined, isPending: true };
+    const { container } = render(<PropertyIntelligencePanel />);
+    expect(container.textContent).not.toMatch(/Checking this point on the map/);
+    expect(container.querySelector(".property-panel__classification")).not.toBeNull();
+  });
+
+  it("goes on as on land when the map check could not be read", () => {
+    state.site.data = NOTHING;
+    state.surface = { data: null, isPending: false };
+    const { container } = render(<PropertyIntelligencePanel />);
+    expect(container.querySelector(".property-panel__classification")?.textContent).toMatch(/Residential/i);
   });
 });

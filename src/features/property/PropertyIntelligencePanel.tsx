@@ -3,6 +3,7 @@ import { useGisEvidence } from "@/features/gis/useGisEvidence";
 import { useLocationStore } from "@/stores/locationStore";
 import { analyzeProperty } from "./propertyAnalyzer";
 import { usePropertySite } from "./usePropertySite";
+import { useSurface } from "./useSurface";
 import type { PropertyAnalysis } from "@/types/gis";
 import "./PropertyIntelligencePanel.css";
 
@@ -17,6 +18,7 @@ export function PropertyIntelligencePanel() {
   const location = useLocationStore((s) => s.selectedLocation);
   const site = usePropertySite();
   const area = useGisEvidence();
+  const surface = useSurface();
 
   if (!location) {
     return (
@@ -39,17 +41,46 @@ export function PropertyIntelligencePanel() {
   }
 
   /*
-    The building lookup failed. Whether a building is here at all is not
-    known, and a property type is given only for a building (owner's rule,
-    30 November 2026), so there is no type, only a way to try again. This
-    used to show the Residential default.
+    No building mapped here: wait the moment it takes to read the map tile
+    (usually already in the browser's cache) before answering, so the sea
+    never flashes up as Residential and then changes its mind.
   */
-  if (site.isError) {
+  if (!site.data?.building && surface.isPending) {
+    return (
+      <div className="property-panel">
+        <h2>Property Intelligence</h2>
+        <p className="property-panel__status" role="status">
+          <span className="async-panel__spinner" aria-hidden="true" /> Checking this point on the map…
+        </p>
+      </div>
+    );
+  }
+
+  /*
+    On water, with no building mapped on it: no property, so no type
+    (30 November 2026, "how ocean will be residential"). Everywhere on land a
+    type is still given, because buildings are not drawn in many towns.
+  */
+  if (!site.data?.building && surface.data === "water") {
+    return (
+      <div className="property-panel">
+        <h2>Property Intelligence</h2>
+        <p className="property-panel__status property-panel__water">
+          This point is on water: the sea, a lake or a river. There is no property here, so there is no property type. Tap on land or on
+          a building to see one.
+        </p>
+      </div>
+    );
+  }
+
+  // The building lookup failed: read the area, said as such, with a way to try again.
+  const siteFailed = site.isError;
+  if (siteFailed && !area.data) {
     return (
       <div className="property-panel">
         <h2>Property Intelligence</h2>
         <p className="property-panel__status" role="alert">
-          The building at this point could not be checked just now, so no property type is shown yet.
+          The building at this point could not be checked just now{area.isError ? ", and neither could the area around it" : ""}.
         </p>
         <button type="button" className="property-panel__retry" onClick={() => void site.refetch()}>
           Try again
@@ -58,38 +89,19 @@ export function PropertyIntelligencePanel() {
     );
   }
 
-  const analysis = analyzeProperty(area.data ?? null, site.data ?? null);
-
-  /*
-    No building at this point: the sea, a field, a road, the middle of a
-    country found by search. Property type is only for a building, so none
-    is shown, not even a default (owner's rule, 30 November 2026: "while
-    clicking on the building only it need to show the property type,
-    otherwise it should not show").
-  */
-  if (analysis.basis === "no-building") {
-    return (
-      <div className="property-panel">
-        <h2>Property Intelligence</h2>
-        <p className="property-panel__status property-panel__no-building">
-          No building at this point, so there is no property type to show. Tap a building on the map to see what it is.
-        </p>
-        {site.data?.incomplete && (
-          <p className="property-panel__notice" role="status">
-            The map server&apos;s answer was cut short, so a building here may have been missed.{" "}
-            <button type="button" className="property-panel__link-button" onClick={() => void site.refetch()}>
-              Try again
-            </button>
-          </p>
-        )}
-      </div>
-    );
-  }
-
+  const analysis = analyzeProperty(area.data ?? null, site.data ?? null, surface.data);
   return (
     <div className="property-panel">
       <h2>Property Intelligence</h2>
-      {site.data?.incomplete && (
+      {siteFailed && (
+        <p className="property-panel__notice" role="status">
+          The building at this exact point could not be checked just now, so this shows the default until it is.{" "}
+          <button type="button" className="property-panel__link-button" onClick={() => void site.refetch()}>
+            Try again
+          </button>
+        </p>
+      )}
+      {!siteFailed && site.data?.incomplete && (
         <p className="property-panel__notice" role="status">
           The map server's answer was cut short, so something mapped here may be missing.{" "}
           <button type="button" className="property-panel__link-button" onClick={() => void site.refetch()}>

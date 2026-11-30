@@ -1,4 +1,4 @@
-import type { BuildingFacts, GISEvidence, PropertyAnalysis, PropertyClassification, PropertySite, SiteFeature } from "@/types/gis";
+import type { BuildingFacts, GISEvidence, PropertyAnalysis, PropertyClassification, PropertySite, PropertySurface, SiteFeature } from "@/types/gis";
 import { addressFromTags, article, heightFromTags, readArea, readBuildingType, readBusiness, readName, structureKind, type Use, type UseReading } from "./buildingUse.js";
 
 /*
@@ -26,6 +26,13 @@ const EMPTY_SCORES: GISEvidence["scores"] = { commercial: 0, residential: 0, ind
  *   5. a telling word in its name,               INFERRED, 45%
  *   6. otherwise Residential, as a default:      INFERRED, 10-30% by size.
  *
+ * With no building drawn at the point (common where buildings have not been
+ * digitised), the answer comes from:
+ *   a. water at the point, read from the map:    no property, no type,
+ *   b. a business or place mapped at the point,  INFERRED, 60% (50% if 5-15 m away),
+ *   c. the land use mapped around the point,     INFERRED, 40-50%,
+ *   d. otherwise Residential, as a default:      INFERRED, 10%.
+ *
  * Only evidence about THIS building or the land it stands on decides the
  * answer. The owner's rule (28 November 2026): property type must be
  * accurate, never wrong, and when nothing is available it is Residential.
@@ -33,33 +40,36 @@ const EMPTY_SCORES: GISEvidence["scores"] = { commercial: 0, residential: 0, ind
  * commercial") were wrong for exactly the buildings people tap, so the
  * surroundings are shown as context only and never change the answer.
  *
- * The owner's rule of 30 November 2026: a property type is given only for a
- * building. A point with no building at it or within NEXT_TO_M of it (the
- * sea, a field, a road, the middle of a country found by search) gets none,
- * basis "no-building", and the panel asks for a tap on a building instead.
- * It used to answer "Residential, by default" there, which put a home in
- * the Arabian Sea.
+ * Without `site` (an older page, or the building lookup failed) the
+ * building was not checked, so the answer is the default, said as such.
  *
- * Without `site` (the building lookup failed) nobody knows whether a
- * building is there at all, so there is no type either, basis "none", and
- * the panel offers to try again.
+ * Water (30 November 2026). A point in the sea was called Residential: the
+ * sea is not an object in OpenStreetMap's data, so asking "what is mapped
+ * here?" there gets nothing, and nothing meant the default. `surface` says
+ * whether the map shows water at the point (src/lib/water.ts). On water,
+ * with no building mapped on it, there is no property and no type. The
+ * owner kept the default everywhere else, because buildings are not drawn
+ * in many towns and a type must still be given there.
  */
-export function analyzeProperty(evidence: GISEvidence | null | undefined, site?: PropertySite | null): PropertyAnalysis {
+export function analyzeProperty(evidence: GISEvidence | null | undefined, site?: PropertySite | null, surface?: PropertySurface): PropertyAnalysis {
+  // A building mapped at the point wins even over water (a pier, a houseboat, a stilt house).
+  if (site?.building) return analyzeSite(site, evidence ?? null);
+  if (surface === "water") return onWater(site ?? null, evidence ?? null);
   if (site) return analyzeSite(site, evidence ?? null);
   if (evidence) {
     const surroundings = surroundingsLine(evidence);
     return {
-      classification: "Unknown",
-      confidence: 0,
-      trust: "unavailable",
+      classification: "Residential",
+      confidence: 10,
+      trust: "inferred",
       evidence: surroundings ? [surroundings] : [],
       reasoning:
-        "The building at this point could not be checked just now, so no property type is shown: it is given only for a building, and whether one is here is not known yet. Try again.",
+        "The building at this point could not be checked just now, so it is shown as residential by default: most buildings are homes. This is a default, not a finding. Try again to read the building itself.",
       scores: evidence.scores,
       sources: ["OpenStreetMap / Overpass"],
       retrievedAt: evidence.fetchedAt,
-      limitations: [OSM_IS_NOT_LEGAL_USE, "The building at this point could not be checked."],
-      basis: "none",
+      limitations: [OSM_IS_NOT_LEGAL_USE, "The building at this point could not be checked, so this is the default rather than a reading of it."],
+      basis: "default",
       surroundings,
     };
   }
@@ -329,20 +339,81 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null): Property
     );
   }
 
+  // No building at or next to the point.
+  limitations.push("No building is mapped at this exact point, so this is not a reading of a building.");
+
   /*
-    No building at or next to the point: no property type (owner's rule, 30
-    November 2026). Not the land use, not the default. Land use described a
-    field or a zone, and the default put a home in the sea.
+    A place mapped at the point itself, with no outline drawn around it.
+    Added 30 November 2026: in many towns buildings are not drawn on the map
+    at all (the owner's example: Tepatitlán, Mexico, where a search for a
+    bar put the pin on the bar), but the shop, bar or clinic is, as a single
+    point. That place is the best evidence there is of what the property is.
   */
-  lines.push("No building is mapped at this point or within 10 m of it.");
-  limitations.push("No building is mapped at this point, so there is no property to describe.");
+  const atPoint = (site.nearby ?? [])
+    .filter((f) => f.distanceMeters <= AT_POINT_M)
+    .map((feature) => ({ feature, reading: readBusiness(feature.tags) }))
+    .find((x): x is { feature: SiteFeature & { distanceMeters: number }; reading: UseReading } => x.reading !== null);
+  if (atPoint) {
+    const { feature, reading } = atPoint;
+    const what = feature.tags.name ? `"${feature.tags.name}"` : capitalise(`${article(reading.kind)} ${reading.kind}`);
+    const away = feature.distanceMeters > 0 ? `, ${feature.distanceMeters} m from the point` : "";
+    lines.push(`At the point: ${feature.tags.name ? `${feature.tags.name}, ` : ""}${reading.kind} (OpenStreetMap ${feature.osmType} ${feature.id}, ${reading.tag})${away}`);
+    links.push({ label: `${feature.tags.name ?? capitalise(reading.kind)} on OpenStreetMap`, url: feature.url });
+    limitations.push("No building outline is drawn here, so the place mapped at the point is read as the property's use.");
+    return done(
+      reading.use,
+      "inferred",
+      feature.distanceMeters <= 5 ? 60 : 50,
+      `${what} is mapped at this point as ${article(reading.kind)} ${reading.kind} (${reading.tag})${away}. No building outline is drawn here, which is common where buildings have not been digitised, so the property is read from that place: ${reading.use.toLowerCase()}.${cutShort}`,
+      "point"
+    );
+  }
+
+  if (landReading) {
+    lines.push(`No building is mapped at this point. Land: ${landLine(landReading)}`);
+    links.push({ label: `${landReading.area.tags.name ?? capitalise(landReading.reading!.kind)} on OpenStreetMap`, url: landReading.area.url });
+    const open = landReading.reading!.use === "Agricultural" || landReading.reading!.use === "Open Space";
+    return done(
+      landReading.reading!.use,
+      "inferred",
+      isLargeZone(landReading) ? 40 : 50,
+      `No building is mapped at this exact point. The land here is mapped as ${landText(landReading)}${landSize(landReading) ? ` (one area of ${landSize(landReading)})` : ""}.${open ? "" : " Tap directly on a building to read that building."}`,
+      "land"
+    );
+  }
+
+  lines.push("No building, business or land use is mapped at this point.");
   return done(
-    "Unknown",
-    "unavailable",
-    0,
-    `No building is mapped at this point, so no property type is given: it is given only for a building. Tap a building on the map to see what it is.${cutShort}`,
-    "no-building"
+    "Residential",
+    "inferred",
+    10,
+    `Nothing is mapped at this exact point: no building, no business and no land use. It is shown as residential by default, since most built-up land is homes; treat it as a default, not a finding. Tap directly on a building to read that building.${cutShort}`,
+    "default"
   );
+}
+
+/**
+ * How near a mapped place must be to count as "at the point" when no
+ * building is drawn: a search result sits on the place itself (0 m), and a
+ * tap on a point's icon lands within a few metres of it at street zoom.
+ */
+export const AT_POINT_M = 15;
+
+/** The answer on water: no property, no type, and why. */
+function onWater(site: PropertySite | null, evidence: GISEvidence | null): PropertyAnalysis {
+  return {
+    classification: "Unknown",
+    confidence: 0,
+    trust: "unavailable",
+    evidence: ["The map shows water at this point (the sea, a lake or a river), and no building is mapped on it."],
+    reasoning:
+      "This point is on water: the sea, a lake or a river, as OpenStreetMap's map draws it. There is no property here, so no property type is given. Tap on land or on a building to see one.",
+    scores: evidence?.scores ?? EMPTY_SCORES,
+    sources: ["OpenStreetMap"],
+    retrievedAt: site?.fetchedAt ?? evidence?.fetchedAt ?? new Date().toISOString(),
+    limitations: ["Water is read from the colour OpenStreetMap's standard map paints it, in a patch about 17 m across around the point."],
+    basis: "water",
+  };
 }
 
 /** How much a residential default is worth, by the size of the building's footprint. */

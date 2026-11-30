@@ -2,6 +2,7 @@ import type { ApiRequest } from "../http.js";
 import type { AgentAnchor, AgentKind, AgentStep, EvidenceItem } from "../../../src/types/ai.js";
 import type { GISEvidence, PropertySite } from "../../../src/types/gis.js";
 import { analyzeProperty } from "../../../src/features/property/propertyAnalyzer.js";
+import { surfaceAt } from "../waterTile.js";
 import { sanitizeField } from "../untrusted.js";
 import { callRoute, type RouteAnswer } from "./internalCall.js";
 import reverseGeocodeRoute from "../../_routes/reverse-geocode.js";
@@ -252,9 +253,27 @@ const property: Tool = async (ctx) => {
     ctx.book.add({ label: "Property classification", value: "Unavailable", kind: "unavailable", source: "maNOWj property analyzer", note: failureReason(siteAnswer) });
     return { status: "failed", problem: "There is no mapped evidence to classify from." };
   }
-  const analysis = analyzeProperty(evidence ?? null, site ?? null);
+  /*
+    No building mapped at the point: read the map to see whether it is on
+    water before giving a type (30 November 2026: the sea was being called
+    Residential). The same tile and rule the app uses, src/lib/water.ts.
+  */
+  const surface = site?.building ? "land" : await surfaceAt(ctx.anchor.lat, ctx.anchor.lon);
+  const analysis = analyzeProperty(evidence ?? null, site ?? null, surface);
   const at = site?.fetchedAt ?? evidence!.fetchedAt;
   const osm = "OpenStreetMap via Overpass";
+
+  if (analysis.basis === "water") {
+    ctx.book.add({
+      label: "Property classification",
+      value: "None: this point is on water",
+      kind: "computed",
+      source: "OpenStreetMap standard map",
+      retrievedAt: at,
+      note: "The map shows water (the sea, a lake or a river) at this point and no building on it, so there is no property and no property type.",
+    });
+    return { status: "ok" };
+  }
 
   // The building at the exact point: what it is, how tall, and where to check it.
   const b = analysis.building;
@@ -289,34 +308,9 @@ const property: Tool = async (ctx) => {
     ctx.book.add({ label: "Building at the point", value: "None mapped at this exact point", kind: "retrieved", source: osm, retrievedAt: at });
   }
 
-  /*
-    A property type is given only for a building (owner's rule, 30 November
-    2026). With no building at the point the agents say exactly that, rather
-    than "not enough evidence", and never a default.
-  */
-  if (analysis.basis === "no-building") {
-    ctx.book.add({
-      label: "Property classification",
-      value: "None: no building is mapped at this point",
-      kind: "computed",
-      source: "maNOWj property analyzer",
-      retrievedAt: at,
-      note: "A property type is given only for a building. Nothing is mapped within 10 m of the point.",
-    });
-    return { status: "ok" };
-  }
-  if (!site) {
-    ctx.book.add({
-      label: "Property classification",
-      value: "Not checked",
-      kind: "unavailable",
-      source: "maNOWj property analyzer",
-      note: `The building at the point could not be checked, and a property type is given only for a building. ${failureReason(siteAnswer)}`.trim(),
-    });
-    return { status: "failed", problem: "The building at the point could not be checked." };
-  }
-
-  const method = "From the OpenStreetMap tags of the building at the exact point: its type, any business mapped in it, and the land it stands on. Not a land record, zoning or ownership check.";
+  const method = site
+    ? "From the OpenStreetMap tags of the building at the exact point: its type, any business mapped in it, and the land it stands on. Not a land record, zoning or ownership check."
+    : "From the share of distance-weighted OpenStreetMap features around the point, because the building at the point could not be checked. Not a land record, zoning or ownership check.";
   if (analysis.trust === "unavailable") {
     ctx.book.add({ label: "Property classification", value: "Not enough mapped evidence to classify", kind: "unavailable", source: "maNOWj property analyzer", retrievedAt: at, note: `${method} ${sanitizeField(analysis.reasoning, 300)}`.trim() });
     return { status: "failed", problem: "Nothing mapped here says what this property is used for." };
@@ -337,6 +331,7 @@ const property: Tool = async (ctx) => {
     retrievedAt: at,
     note: analysis.limitations.join(" "),
   });
+  if (!site) return { status: "partial", problem: "The building at the point could not be checked, so this reads the area." };
   return evidence?.incomplete ? { status: "partial", problem: "Overpass stopped part-way, so the surrounding counts may be low." } : { status: "ok" };
 };
 

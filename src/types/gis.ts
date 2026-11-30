@@ -194,7 +194,10 @@ export interface BuildingFacts {
  * "area" is only for the old fallback when the building could not be
  * checked at all.
  */
-export type PropertyBasis = "building" | "inside" | "attached" | "land" | "name" | "area" | "default" | "none" | "no-building";
+export type PropertyBasis = "building" | "inside" | "attached" | "point" | "land" | "name" | "area" | "default" | "water" | "none";
+
+/** Whether the point is on water, read from the map (src/lib/water.ts); null or absent when not known. */
+export type PropertySurface = "water" | "land" | null | undefined;
 
 export interface PropertyAnalysis {
   classification: PropertyClassification;
