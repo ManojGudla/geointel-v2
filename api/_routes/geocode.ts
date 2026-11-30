@@ -51,9 +51,25 @@ export interface SearchResultDto {
   importance?: number;
   /** Kilometres from the map centre, when one was supplied. */
   distanceKm?: number;
+  /**
+   * [west, south, east, north] of the place, so the app can show a whole
+   * country or city rather than a street at its centre (added 30 November
+   * 2026, after a search for "Mexico" stayed at street level in a field).
+   */
+  bbox?: [number, number, number, number];
+}
+
+/** Nominatim's [south, north, west, east] strings as [west, south, east, north] numbers, or undefined. */
+export function bboxFromNominatim(box: string[] | undefined): [number, number, number, number] | undefined {
+  if (!Array.isArray(box) || box.length !== 4) return undefined;
+  const [south, north, west, east] = box.map(Number) as [number, number, number, number];
+  if (![south, north, west, east].every(Number.isFinite)) return undefined;
+  if (south < -90 || north > 90 || south > north || west < -180 || east > 180) return undefined;
+  return [west, south, east, north];
 }
 
 function toDto(r: NominatimResult): SearchResultDto {
+  const bbox = bboxFromNominatim(r.boundingbox);
   return {
     displayName: r.display_name,
     name: r.name || r.address?.city || r.address?.town || r.display_name.split(",")[0]!.trim(),
@@ -61,6 +77,7 @@ function toDto(r: NominatimResult): SearchResultDto {
     lon: Number(r.lon),
     type: r.type,
     importance: r.importance,
+    ...(bbox ? { bbox } : {}),
   };
 }
 

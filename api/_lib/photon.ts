@@ -26,6 +26,8 @@ interface PhotonFeature {
     postcode?: string;
     osm_value?: string;
     type?: string;
+    /** [west, north, east, south]: Photon's extent of an area. */
+    extent?: number[];
   };
 }
 
@@ -35,6 +37,8 @@ export interface PhotonResult {
   lat: number;
   lon: number;
   type?: string;
+  /** [west, south, east, north] of an area, when Photon gives its extent. */
+  bbox?: [number, number, number, number];
 }
 
 export async function photonSearch(query: string, origin: { lat: number; lon: number } | null, limit = 8): Promise<PhotonResult[]> {
@@ -60,6 +64,9 @@ export async function photonSearch(query: string, origin: { lat: number; lon: nu
         lat,
         lon,
         type: p.osm_value || p.type,
+        ...(Array.isArray(p.extent) && p.extent.length === 4 && p.extent.every(Number.isFinite)
+          ? { bbox: [p.extent[0]!, p.extent[3]!, p.extent[2]!, p.extent[1]!] as [number, number, number, number] }
+          : {}),
       };
     })
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && r.displayName);

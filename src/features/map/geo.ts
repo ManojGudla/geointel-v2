@@ -82,3 +82,29 @@ export function formatArea(squareMeters: number, units: "metric" | "imperial" = 
   if (squareMeters >= 10_000) return `${(squareMeters / 10_000).toFixed(2)} ha`;
   return `${Math.round(squareMeters)} m²`;
 }
+
+/**
+ * How to show a searched area: fit its box, or (for a box that wraps most of
+ * the world, like the United States with its Pacific islands) a world-scale
+ * view of its centre. Null for a box too small to be an area (a building or
+ * a street), which keeps the usual street-level view of the point.
+ *
+ * Added 30 November 2026: a search for "Mexico" kept the zoom of the last
+ * place (street level) at the centre of the country, a field in Zacatecas,
+ * where the satellite photos run out.
+ */
+export function areaView(
+  box: readonly [number, number, number, number] | undefined,
+  point: { lat: number; lon: number }
+): { kind: "fit"; bounds: [[number, number], [number, number]] } | { kind: "wide"; center: [number, number]; zoom: number } | null {
+  if (!box || box.length !== 4 || !box.every(Number.isFinite)) return null;
+  const [west, south, east, north] = box;
+  if (west > east || south > north) return null;
+  // About 500 m: anything smaller is a building, a plot or a street.
+  if (east - west < 0.005 && north - south < 0.005) return null;
+  // The box of a country with islands across the 180th meridian runs from
+  // -180 to 180, and its middle is somewhere else entirely (the United
+  // States' would be in Africa), so centre on the place's own point instead.
+  if (east - west > 180) return { kind: "wide", center: [point.lon, point.lat], zoom: 3 };
+  return { kind: "fit", bounds: [[west, south], [east, north]] };
+}

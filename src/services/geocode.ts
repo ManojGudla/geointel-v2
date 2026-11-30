@@ -10,6 +10,8 @@ interface SearchResultDto {
   importance?: number;
   /** Kilometres from where the user was looking, when that was sent. */
   distanceKm?: number;
+  /** [west, south, east, north] of an area result, when the geocoder gave one. */
+  bbox?: [number, number, number, number];
 }
 
 interface LocationDto {
@@ -51,6 +53,7 @@ export async function searchLocations(
     type: r.type,
     importance: r.importance,
     distanceKm: r.distanceKm,
+    ...(r.bbox ? { bbox: r.bbox } : {}),
   }));
 }
 

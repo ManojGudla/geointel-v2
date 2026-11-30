@@ -3,7 +3,7 @@ import maplibregl, { Map as MapLibreMap, Marker, NavigationControl, FullscreenCo
 import "maplibre-gl/dist/maplibre-gl.css";
 import { buildBasemapStyle, OSM_CREDIT } from "./basemaps";
 import { ensureTileFallbackProtocol, withTileFallback } from "./tileFallback";
-import { circlePolygon, wrapLongitude } from "./geo";
+import { areaView, circlePolygon, wrapLongitude } from "./geo";
 import { useMapStore } from "@/stores/mapStore";
 import { useLocationStore } from "@/stores/locationStore";
 import { useGisEvidence } from "@/features/gis/useGisEvidence";
@@ -1422,7 +1422,16 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
       lastCameraKey.current = cameraKey;
     } else if (lastCameraKey.current !== cameraKey) {
       lastCameraKey.current = cameraKey;
-      map.easeTo({ center: [selectedLocation.lon, selectedLocation.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 });
+      // A searched country, state or city is shown whole rather than at street
+      // level at its centre point (see areaView).
+      const area = areaView(selectedLocation.bbox, selectedLocation);
+      if (area?.kind === "fit") {
+        map.fitBounds(area.bounds, { padding: 60, maxZoom: 16, duration: 700 });
+      } else if (area?.kind === "wide") {
+        map.easeTo({ center: area.center, zoom: area.zoom, duration: 700 });
+      } else {
+        map.easeTo({ center: [selectedLocation.lon, selectedLocation.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 });
+      }
     }
 
     whenSourceReady(map, MARKER_SOURCE, () => syncOverlay(map, selectedLocation, radiusMeters));

@@ -49,6 +49,8 @@ export async function selectSuggestion(
     name: suggestion.name,
     address: {},
     source: "OpenStreetMap / Nominatim",
+    // A country or a city is shown whole (see areaView); a building or a street is not affected.
+    ...(suggestion.bbox ? { bbox: suggestion.bbox } : {}),
   };
   setSelectedLocation(chosen);
 
