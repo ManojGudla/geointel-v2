@@ -55,6 +55,8 @@ export interface NominatimResult {
   type?: string;
   importance?: number;
   address?: Record<string, string>;
+  /** [south, north, west, east], as strings: Nominatim's jsonv2 extent of the place. */
+  boundingbox?: string[];
 }
 
 /**

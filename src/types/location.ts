@@ -34,6 +34,11 @@ export interface Location extends Coordinates {
   */
   /** Data source label for transparency, e.g. "OpenStreetMap / Nominatim". */
   source: string;
+  /**
+   * [west, south, east, north] of a searched area (a country, a state, a
+   * city), so the map can show it whole. Absent for a point or a building.
+   */
+  bbox?: [number, number, number, number];
 }
 
 export interface SearchSuggestion extends Coordinates {
@@ -43,4 +48,6 @@ export interface SearchSuggestion extends Coordinates {
   importance?: number;
   /** Kilometres from where the user was looking, when that was sent. */
   distanceKm?: number;
+  /** [west, south, east, north] of an area result (a country, a city), when the geocoder gave one. */
+  bbox?: [number, number, number, number];
 }

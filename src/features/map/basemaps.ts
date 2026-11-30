@@ -1,5 +1,6 @@
 import type { StyleSpecification } from "maplibre-gl";
 import type { Basemap } from "@/stores/mapStore";
+import { withTileFallback } from "./tileFallback";
 
 /**
  * All raster, no API key required. Trade-off, made explicit in the audit
@@ -33,7 +34,8 @@ const RASTER_ATTRIBUTION: Record<Basemap, string> = {
 // ArcGIS Online tier already used for the satellite basemap below.
 const RASTER_TILES: Record<Basemap, string[]> = {
   standard: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-  satellite: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+  // blankTile=false and the deepest:// loader: see SATELLITE_NO_PLACEHOLDER below.
+  satellite: [withTileFallback("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false")],
   dark: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
   terrain: ["https://a.tile.opentopomap.org/{z}/{x}/{y}.png", "https://b.tile.opentopomap.org/{z}/{x}/{y}.png"],
 };
@@ -54,6 +56,24 @@ const DARK_LABELS_TILES = ["https://server.arcgisonline.com/ArcGIS/rest/services
 // the lower cap - MapLibre then correctly over-zooms (upscales) the last
 // real z16 tile instead of requesting tiles that don't exist.
 const RASTER_MAXZOOM: Record<Basemap, number> = { standard: 19, satellite: 19, dark: 16, terrain: 17 };
+
+/*
+  SATELLITE_NO_PLACEHOLDER. World_Imagery is z19 in cities but not
+  everywhere. Where it has no tile at a level, it answers with a grey
+  "Map data not yet available" image instead of an error, and MapLibre
+  paints that over the map. Reported 30 November 2026 at the centre of
+  Mexico (23.66 N, 102.01 W) at zoom 18.2, which MapLibre draws with z19
+  tiles.
+
+  Checked from a browser in India that day: the z18 tile there is a real
+  16 KB photo, the z19 tile a 2.5 KB placeholder, and the same z19 tile with
+  blankTile=false is refused, with no CORS headers, so the browser sees only a
+  failed request; z18 still loads. MapLibre does not fill a tile refused that
+  way from the level above (tested, see tileFallback.ts), so the tiles go
+  through the deepest:// loader, which does: a slightly soft photo where Esri
+  has no z19, instead of a grey card.
+*/
+export const SATELLITE_NO_PLACEHOLDER = "blankTile=false";
 
 export function buildBasemapStyle(basemap: Basemap): StyleSpecification {
   const sources: StyleSpecification["sources"] = {

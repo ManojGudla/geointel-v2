@@ -115,6 +115,26 @@ describe("api/ai/agent", () => {
 
   it("sends the shared grounding rules with the evidence", async () => {
     const { GROUNDING_RULES } = await import("../../api/_lib/aiGrounding");
+    // A building at the point: since 30 November 2026 a property type is given only for one. MOCK.
+    state.answers = {
+      ...state.answers,
+      property: {
+        status: 200,
+        body: {
+          ok: true,
+          site: {
+            lat: EIFFEL.lat,
+            lon: EIFFEL.lon,
+            building: { osmType: "way", id: 5013364, url: "https://www.openstreetmap.org/way/5013364", tags: { building: "yes", name: "Tour Eiffel", tourism: "attraction" }, containsPoint: true, distanceMeters: 0, footprintM2: 15000 },
+            inside: [],
+            areas: [],
+            source: "OpenStreetMap / Overpass",
+            dataAsOf: null,
+            fetchedAt: "2026-11-25T07:30:00.000Z",
+          },
+        },
+      },
+    };
     await post({ kind: "property", anchor: EIFFEL });
     expect(state.prompt).toContain(GROUNDING_RULES);
     expect(state.prompt).toContain("Property classification |");

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fakeReqRes } from "./testUtils";
-import handler from "../../api/_routes/geocode";
+import handler, { bboxFromNominatim } from "../../api/_routes/geocode";
 
 function mockFetchOnce(status: number, body: unknown) {
   vi.stubGlobal(
@@ -57,5 +57,36 @@ describe("api/geocode handler", () => {
     const parsed = result.body as { ok: boolean; code: string };
     expect(parsed.ok).toBe(false);
     expect(parsed.code).toBe("PROVIDER_UNAVAILABLE");
+  });
+});
+
+/*
+  Added 30 November 2026, after a search for "Mexico" stayed at street level
+  at the centre of the country. MOCK: Nominatim and Photon answers are stubbed
+  in the shapes their documentation and live answers use.
+*/
+describe("the area box of a search result", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("turns Nominatim's [south, north, west, east] strings into [west, south, east, north]", () => {
+    expect(bboxFromNominatim(["14.3886243", "32.7186553", "-118.6523001", "-86.4936021"])).toEqual([-118.6523001, 14.3886243, -86.4936021, 32.7186553]);
+  });
+
+  it("refuses a box that is missing, short, not numbers or off the globe", () => {
+    expect(bboxFromNominatim(undefined)).toBeUndefined();
+    expect(bboxFromNominatim(["1", "2", "3"])).toBeUndefined();
+    expect(bboxFromNominatim(["a", "2", "3", "4"])).toBeUndefined();
+    expect(bboxFromNominatim(["10", "5", "0", "1"])).toBeUndefined();
+    expect(bboxFromNominatim(["-95", "5", "0", "1"])).toBeUndefined();
+  });
+
+  it("passes Nominatim's box through to the app with the result", async () => {
+    mockFetchOnce(200, [
+      { lat: "23.6585116", lon: "-102.0077097", display_name: "Mexico", name: "Mexico", type: "administrative", boundingbox: ["14.3886243", "32.7186553", "-118.6523001", "-86.4936021"] },
+    ]);
+    const result = fakeReqRes({ q: "Mexico area box test" });
+    await handler(result.req, result.res);
+    const parsed = result.body as { results: Array<{ bbox?: number[] }> };
+    expect(parsed.results[0]?.bbox).toEqual([-118.6523001, 14.3886243, -86.4936021, 32.7186553]);
   });
 });

@@ -133,6 +133,25 @@ function fixtures() {
       },
     },
     route: { status: 200, body: { ok: true, route: { mode: "car", distanceMeters: 1900, durationSeconds: 300, alternatives: 0, source: "OSRM" } } },
+    // The office tower the HITEC City point is in. Since 30 November 2026 a
+    // property type is given only for a building, so the property agent needs one.
+    property: {
+      status: 200,
+      body: {
+        ok: true,
+        site: {
+          lat: 17.4474,
+          lon: 78.3762,
+          // Next to the point rather than around it, so its confidence (75%) shares no number with the claim the checks below must remove.
+          building: { osmType: "way", id: 101, url: "https://www.openstreetmap.org/way/101", tags: { building: "office", "building:levels": "12", name: "Cyber Towers" }, containsPoint: false, distanceMeters: 4, footprintM2: 5200 },
+          inside: [],
+          areas: [],
+          source: "OpenStreetMap / Overpass",
+          dataAsOf: null,
+          fetchedAt: AT,
+        },
+      },
+    },
   };
 }
 

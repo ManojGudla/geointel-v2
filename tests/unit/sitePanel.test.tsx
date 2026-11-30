@@ -399,6 +399,42 @@ describe("places outside India", () => {
     expect(screen.getByRole("link", { name: /Apple Maps/ })).toBeTruthy();
   });
 
+  /*
+    Added 30 November 2026: in the Arabian Sea the automatic 2 km and 5 km
+    searches took about 26 seconds of spinners to find nothing. Where not
+    even a road is mapped, the wider search now waits to be asked for.
+  */
+  it("does not search wider by itself where nothing at all is mapped, and searches 5 km at once when asked", async () => {
+    setPlace(19.412347, 59.613338, {});
+    fetchSite.mockResolvedValue({ ...RESULT, roads: [], features: [], counts: { roads: 0, underConstruction: 0, awaitingDevelopment: 0 } });
+    fetchConstructionNearby.mockResolvedValue({ roads: [], features: [], counts: { roads: 0, underConstruction: 0, awaitingDevelopment: 0 }, radiusMeters: 5000 });
+    await renderPanel();
+    await waitFor(() => expect(document.body.textContent).toMatch(/Nothing at all is mapped within 600 m of this point/));
+    expect(fetchConstructionNearby).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Search 5 km around" }));
+    await waitFor(() => expect(document.body.textContent).toMatch(/No construction or development is mapped within 5 km/));
+    expect(fetchConstructionNearby.mock.calls.map((c) => c[2])).toEqual([5000]);
+  });
+
+  it("puts the official sources first, before the satellite photo and the mapped construction", async () => {
+    setLocation();
+    fetchSite.mockResolvedValue(RESULT);
+    await renderPanel();
+    const titles = [...document.querySelectorAll(".site__title")].map((n) => n.textContent);
+    expect(titles).toEqual(["Site plans, approvals and land records", "Latest satellite photo of this spot", "Construction and development nearby"]);
+  });
+
+  it("lists Mexico's national land register in Mexico, and no link that failed to load when checked", async () => {
+    setPlace(19.4326, -99.1332, { city: "Ciudad de México", state: "Ciudad de México", country: "México", countryCode: "MX" });
+    fetchSite.mockResolvedValue(RESULT);
+    await renderPanel();
+    const hrefs = [...document.querySelectorAll<HTMLAnchorElement>("a.site__portal")].map((a) => a.href);
+    expect(hrefs).toContain("https://www.gob.mx/ran");
+    // Mexico City's SIG did not load on 30 November 2026, even from India, so it is not offered.
+    expect(hrefs.some((h) => h.includes("sig.cdmx.gob.mx"))).toBe(false);
+    expect(document.querySelector(".site__notice[role=note]")).toBeNull();
+  });
+
   it("opens no site plan link on the bare OpenStreetMap website, anywhere", async () => {
     for (const address of [
       { state: "Telangana", country: "India", countryCode: "IN" },

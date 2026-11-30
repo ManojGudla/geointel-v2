@@ -1,5 +1,47 @@
 # Changelog
 
+## v3.7.4
+
+Reported 30 November 2026 with two screenshots: a point in the Arabian Sea
+was called RESIDENTIAL; a search for "Mexico" opened at street level in a
+field with grey "Map data not yet available" squares over the satellite
+map; and site plans did not seem to work there.
+
+### Changed
+- A property type is given only for a building. With no building at or
+  next to the point (the sea, a field, a road, the centre of a searched
+  country) the panel says so and asks for a tap on a building; the report
+  and the AI agents say the same. The Residential default still applies to
+  a building whose use nobody has mapped. If the building lookup fails,
+  no type is shown until it is tried again.
+- Searching a country, state or city shows it whole instead of keeping the
+  last zoom at its centre point.
+- Site plans: the official sources come first and appear at once, then
+  the satellite photo, then the mapped construction. Where nothing at all
+  is mapped (open water, unmapped land) the wider construction search waits
+  to be asked for, instead of about 26 seconds of automatic spinners.
+- Official sources added for Mexico, Brazil, British Columbia, Flanders
+  and Austria, each page opened first. Mexico City's land use map was left
+  out because it did not load.
+
+### Fixed
+- Deep zoom on the satellite map: where Esri has no photo at the deepest
+  level it used to send a grey placeholder card. Tiles are now asked for
+  with blankTile=false and drawn through a small loader that, when a tile
+  is refused, scales up the sharpest real photo above it. The same loader
+  fills the gaps in older Time travel photos.
+
+### Verified, and not
+- From a browser in India: Esri's z18 tile at the centre of Mexico is a
+  real photo, z19 a placeholder, and z19 with blankTile=false is refused
+  without CORS headers. MapLibre 4.7.1 fills a refused tile from the level
+  above only when the refusal carries CORS headers (100% vs 0% of the map
+  in a local test), which is why the loader is needed. The built app with
+  Esri simulated that way showed the photo over 84% of the map canvas
+  (the rest is the app's own buttons), against 98% grey placeholder for
+  the version before this change.
+- Not verified: the deployed site. Check after the next deploy.
+
 ## v3.7.3
 
 Reported 30 November 2026: tapping through Site plans led to the

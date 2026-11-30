@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import maplibregl, { Map as MapLibreMap, Marker, NavigationControl, FullscreenControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { buildBasemapStyle, OSM_CREDIT } from "./basemaps";
-import { circlePolygon, wrapLongitude } from "./geo";
+import { ensureTileFallbackProtocol, withTileFallback } from "./tileFallback";
+import { areaView, circlePolygon, wrapLongitude } from "./geo";
 import { useMapStore } from "@/stores/mapStore";
 import { useLocationStore } from "@/stores/locationStore";
 import { useGisEvidence } from "@/features/gis/useGisEvidence";
@@ -617,7 +618,8 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     ? null
     : historySharp
       ? historyRelease !== null
-        ? waybackTileUrl(historyRelease)
+        ? // Older versions lack the deepest levels in many places; the loader fills from the level above.
+          withTileFallback(waybackTileUrl(historyRelease))
         : null
       : buildGibsTileUrl(historyLayer, historyDate);
   const historyMaxZoom = historySharp ? WAYBACK_MAX_ZOOM : historyLayer.maxZoom;
@@ -701,6 +703,8 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     const container = containerRef.current;
     setLoadPhase("loading");
 
+    // Satellite and past-imagery tiles load through deepest:// (tileFallback.ts).
+    ensureTileFallbackProtocol(maplibregl.addProtocol);
     const map = new maplibregl.Map({
       container,
       style: buildBasemapStyle(basemap),
@@ -1418,7 +1422,16 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
       lastCameraKey.current = cameraKey;
     } else if (lastCameraKey.current !== cameraKey) {
       lastCameraKey.current = cameraKey;
-      map.easeTo({ center: [selectedLocation.lon, selectedLocation.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 });
+      // A searched country, state or city is shown whole rather than at street
+      // level at its centre point (see areaView).
+      const area = areaView(selectedLocation.bbox, selectedLocation);
+      if (area?.kind === "fit") {
+        map.fitBounds(area.bounds, { padding: 60, maxZoom: 16, duration: 700 });
+      } else if (area?.kind === "wide") {
+        map.easeTo({ center: area.center, zoom: area.zoom, duration: 700 });
+      } else {
+        map.easeTo({ center: [selectedLocation.lon, selectedLocation.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 });
+      }
     }
 
     whenSourceReady(map, MARKER_SOURCE, () => syncOverlay(map, selectedLocation, radiusMeters));

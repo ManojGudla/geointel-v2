@@ -63,3 +63,46 @@ describe("the Property panel around the lookup", () => {
     expect(screen.queryByText(/cut short/)).toBeNull();
   });
 });
+
+/*
+  Added 30 November 2026. The owner tapped the Arabian Sea and was told
+  RESIDENTIAL: "how ocean will be residential ... while clicking on the
+  building only it need to show the property type, otherwise it should not
+  show". MOCK: the hooks are replaced.
+*/
+describe("a point with no building", () => {
+  const NOTHING: PropertySite = { ...SITE, lat: 19.412347, lon: 59.613338, building: null };
+
+  it("shows no property type, no badge and no confidence, and asks for a tap on a building", () => {
+    state.site.data = NOTHING;
+    const { container } = render(<PropertyIntelligencePanel />);
+    expect(container.textContent).toMatch(/No building at this point, so there is no property type to show\. Tap a building on the map/);
+    expect(container.querySelector(".property-panel__classification")).toBeNull();
+    expect(container.textContent).not.toMatch(/RESIDENTIAL|Residential|INFERRED|Confidence/);
+  });
+
+  it("shows no type for farmland or a residential zone either, when there is no building on it", () => {
+    state.site.data = {
+      ...NOTHING,
+      areas: [{ osmType: "way", id: 903, url: "https://www.openstreetmap.org/way/903", tags: { landuse: "residential" }, areaM2: 40000 }],
+    } as PropertySite;
+    const { container } = render(<PropertyIntelligencePanel />);
+    expect(container.querySelector(".property-panel__classification")).toBeNull();
+    expect(container.textContent).not.toMatch(/RESIDENTIAL/);
+  });
+
+  it("shows no type, and offers to try again, when the building lookup failed", () => {
+    state.site = { data: undefined, isPending: false, isError: true, refetch: vi.fn() };
+    state.area = { data: { counts: {}, scores: {}, radiusMeters: 250, fetchedAt: "2026-11-30T00:00:00Z" }, isError: false };
+    const { container } = render(<PropertyIntelligencePanel />);
+    expect(container.textContent).toMatch(/could not be checked just now, so no property type is shown yet/);
+    expect(container.querySelector(".property-panel__classification")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(state.site.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("still shows the type for a building, Residential when nothing says otherwise", () => {
+    render(<PropertyIntelligencePanel />);
+    expect(screen.getByText("RESIDENTIAL")).toBeTruthy();
+  });
+});

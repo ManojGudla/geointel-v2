@@ -17,6 +17,14 @@ import type { Portal } from "./portalTypes";
  * opens at its front door and the visitor searches by address, postcode,
  * parcel or title number. The notes say what to search by.
  *
+ * Added later the same day, after the owner tested the centre of Mexico, and
+ * each page opened before it went in: Mexico's Registro Agrario Nacional
+ * (gob.mx), Brazil's INCRA geoportal and SIGEF (SIGEF's public searches now
+ * need a gov.br login, which its note says), British Columbia's LTSA (whose
+ * ParcelMap BC has a free guest search), and the titles of Flanders' Geopunt
+ * and Austria's BEV cadastre. Mexico City's SIG (sig.cdmx.gob.mx) was left
+ * out: it did not load, even from a browser in India.
+ *
  * Checked, and deliberately left out for now:
  *  - INSPIRE Geoportal (EU): its address now redirects to data.europa.eu.
  *  - Portugal SNIT, Turkey TKGM, Dubai Municipality GeoDubai, Saudi Balady:
@@ -235,6 +243,76 @@ export const WORLD_PORTALS: Record<string, CountryEntry> = {
         label: "Eiendomsregisteret (Kartverket)",
         url: "https://eiendomsregisteret.kartverket.no/",
         note: "Kartverket's property lookup, which replaced Se eiendom.",
+      },
+    ],
+  },
+  mx: {
+    name: "Mexico",
+    portals: [
+      {
+        kind: "records",
+        label: "Registro Agrario Nacional",
+        url: "https://www.gob.mx/ran",
+        note: "The national register of ejido and communal land, the social property that covers much of rural Mexico. Private property is registered by each state.",
+      },
+    ],
+  },
+  br: {
+    name: "Brazil",
+    portals: [
+      {
+        kind: "records",
+        label: "SIGEF (INCRA)",
+        url: "https://sigef.incra.gov.br/",
+        note: "INCRA's land management system, which holds the georeferenced boundaries of Brazil's rural properties. Urban property is registered by each municipality.",
+        caveat: "Its public searches need a gov.br account (silver or gold level).",
+      },
+      {
+        kind: "records",
+        label: "INCRA Geoportal",
+        url: "https://geoportal.incra.gov.br/",
+        note: "INCRA's open platform for sharing its geospatial data on rural land.",
+      },
+    ],
+  },
+  ca: {
+    name: "Canada",
+    portals: [],
+    regions: [
+      {
+        aliases: ["british columbia"],
+        name: "British Columbia",
+        portals: [
+          {
+            kind: "records",
+            label: "ParcelMap BC (LTSA)",
+            url: "https://ltsa.ca/",
+            note: "The Land Title and Survey Authority of British Columbia. Its ParcelMap BC map covers every titled parcel in the province, with a free guest search of basic land information.",
+          },
+        ],
+      },
+    ],
+  },
+  be: {
+    name: "Belgium",
+    portals: [],
+    regions: [
+      {
+        // Nominatim names the region or, often, only the province.
+        aliases: ["vlaanderen", "flanders", "flemish region", "vlaams gewest", "antwerpen", "limburg", "vlaams brabant", "oost vlaanderen", "west vlaanderen"],
+        name: "Flanders",
+        portals: [{ kind: "plans", label: "Geopunt (Digitaal Vlaanderen)", url: "https://www.geopunt.be/", note: "The Flemish government's official map portal." }],
+      },
+    ],
+  },
+  at: {
+    name: "Austria",
+    portals: [
+      {
+        kind: "records",
+        label: "Österreichischer Kataster (BEV)",
+        url: "https://kataster.bev.gv.at/",
+        note: "The cadastre of Austria's Federal Office of Metrology and Surveying (BEV): parcels on the map.",
       },
     ],
   },
