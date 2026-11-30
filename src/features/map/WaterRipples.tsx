@@ -2,86 +2,205 @@ import { useEffect, useRef, type RefObject } from "react";
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import { useMotionPreference } from "@/hooks/useMotionPreference";
 import { surfaceAtNow } from "./waterMask";
+import { CELL_PX, WaveField } from "./waveField";
 import "./WaterRipples.css";
 
 /**
  * Waves under the cursor over water.
  *
  * Asked for on 30 November 2026: "is it possible to add wave animation to
- * the oceans ... while I move my cursor". When the mouse moves over the sea,
- * a lake or a river, small rings ripple out from it and fade, like a finger
- * drawn across water. Nothing happens over land.
+ * the oceans ... while I move my cursor", then "waves realistic". Moving the
+ * mouse over the sea, a lake or a river pushes the water surface down along
+ * its path; the dip spreads out as rings that cross, leave a wake behind a
+ * moving cursor, bounce off the shore and fade, lit like sunlight on water
+ * (waveField.ts). Nothing happens over land.
  *
  * Water is read from OpenStreetMap's standard map tile under the cursor
  * (waterMask.ts), at the level the Standard basemap is showing, so with that
  * basemap the tile is already in the browser's cache. With satellite on it
- * reads one tile per few hundred metres of cursor travel, never one per
- * movement, and never above level 15.
+ * reads one tile per few hundred metres of cursor travel, never above level
+ * 15. Which cells around the cursor are water is learnt as the cursor
+ * arrives, so waves stop at the coastline.
  *
- * Off when the person asks for less motion (the system setting, or the
- * app's own animation setting), and on touch screens, which have no cursor.
+ * Cheap by construction: a coarse grid, only the area the waves have
+ * reached, no work at all once the water is calm, and the waves are
+ * cleared whenever the map moves. Off when the person asks for less motion
+ * (the system setting, or the app's own animation setting), and on touch
+ * screens, which have no cursor.
  */
-
-/** A new ripple at most every this many pixels of cursor travel... */
-const SPACING_PX = 22;
-/** ...and at most this often. */
-const MIN_INTERVAL_MS = 70;
-/** Never more than this many on screen; older ones finish first. */
-const MAX_RIPPLES = 14;
-/** The ring animation's length; keep in step with WaterRipples.css. */
-const RIPPLE_MS = 1400;
 
 /** The tile level to read: the one the 256 px Standard tiles are drawn at, capped so satellite browsing stays cheap. */
 export function rippleTileZoom(mapZoom: number): number {
   return Math.max(0, Math.min(15, Math.round(mapZoom + 1)));
 }
 
+/** How far around the cursor (in cells) the water is mapped as it moves; beyond that, as the waves arrive. */
+export const RESOLVE_CELLS = 6;
+/** How deep a dip one step of cursor travel makes, at most and at least. */
+const MAX_PUSH = 2.2;
+const MIN_PUSH = 0.7;
+
+type Surface = (lat: number, lon: number, z: number) => "water" | "land" | "open" | null | undefined;
+
+export interface WaveDeps {
+  surface: Surface;
+  requestFrame: (cb: () => void) => number;
+  cancelFrame: (id: number) => void;
+}
+
+const browserDeps = (): WaveDeps => ({
+  surface: surfaceAtNow,
+  requestFrame: (cb) => window.requestAnimationFrame(cb),
+  cancelFrame: (id) => window.cancelAnimationFrame(id),
+});
+
+export interface Waves {
+  stop(): void;
+  /** For tests: the water surface being animated, once there is one. */
+  field(): WaveField | null;
+}
+
+/** Runs the waves on a canvas laid over the map, until stop(). */
+export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: WaveDeps = browserDeps()): Waves {
+  const ctx = canvas.getContext("2d");
+  const buffer = document.createElement("canvas");
+  const bctx = buffer.getContext("2d");
+  let field: WaveField | null = null;
+  let image: ImageData | null = null;
+  let frame = 0;
+  let moving = false;
+  let last: { x: number; y: number } | null = null;
+
+  const fit = () => {
+    const width = Math.max(1, Math.round(canvas.clientWidth || map.getContainer?.()?.clientWidth || 1));
+    const height = Math.max(1, Math.round(canvas.clientHeight || map.getContainer?.()?.clientHeight || 1));
+    canvas.width = width;
+    canvas.height = height;
+    field = new WaveField(Math.ceil(width / CELL_PX), Math.ceil(height / CELL_PX));
+    buffer.width = field.w;
+    buffer.height = field.h;
+    image = bctx ? bctx.createImageData(field.w, field.h) : null;
+    ctx?.clearRect(0, 0, width, height);
+  };
+
+  const clearAll = () => {
+    if (frame) deps.cancelFrame(frame);
+    frame = 0;
+    field?.reset();
+    image?.data.fill(0);
+    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const draw = (f: WaveField) => {
+    if (!ctx || !bctx || !image || !f.active) return;
+    f.shade(image.data);
+    const rx = f.minX - 1;
+    const ry = f.minY - 1;
+    const rw = f.maxX - f.minX + 3;
+    const rh = f.maxY - f.minY + 3;
+    bctx.putImageData(image, 0, 0, rx, ry, rw, rh);
+    ctx.clearRect(rx * CELL_PX, ry * CELL_PX, rw * CELL_PX, rh * CELL_PX);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(buffer, rx, ry, rw, rh, rx * CELL_PX, ry * CELL_PX, rw * CELL_PX, rh * CELL_PX);
+  };
+
+  const tick = () => {
+    frame = 0;
+    const f = field;
+    if (!f) return;
+    if (f.step(undefined, waterCell)) {
+      draw(f);
+      frame = deps.requestFrame(tick);
+    } else {
+      // Calm: nothing left to draw, and nothing runs until the cursor stirs the water again.
+      image?.data.fill(0);
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  };
+
+  const waterCell = (cx: number, cy: number): boolean | undefined => {
+    const at = map.unproject([cx * CELL_PX + CELL_PX / 2, cy * CELL_PX + CELL_PX / 2]);
+    const s = deps.surface(at.lat, at.lng, rippleTileZoom(map.getZoom()));
+    return s === undefined ? undefined : s === "water";
+  };
+
+  const onMove = (e: MapMouseEvent) => {
+    if (moving) return;
+    const { x, y } = e.point;
+    if (deps.surface(e.lngLat.lat, e.lngLat.lng, rippleTileZoom(map.getZoom())) !== "water") {
+      last = null;
+      return;
+    }
+    if (!field) fit();
+    const f = field!;
+    const cx = Math.floor(x / CELL_PX);
+    const cy = Math.floor(y / CELL_PX);
+    f.resolveAround(cx, cy, RESOLVE_CELLS, waterCell);
+    // Dips all along the path since the last move, so a quick sweep leaves an unbroken wake.
+    const from = last ?? { x, y };
+    const distance = Math.hypot(x - from.x, y - from.y);
+    const push = Math.min(MAX_PUSH, Math.max(MIN_PUSH, distance / 14));
+    // A dip every cell or less along the path: dips further apart set the grid ringing in stripes.
+    const stops = Math.max(1, Math.ceil(distance / CELL_PX));
+    for (let k = 1; k <= stops; k++) {
+      const px = from.x + ((x - from.x) * k) / stops;
+      const py = from.y + ((y - from.y) * k) / stops;
+      // A dip three and a half cells wide: smooth enough to make round waves, not the grid's own chequered ones.
+      f.disturb(px / CELL_PX, py / CELL_PX, push / Math.sqrt(stops), 3.5);
+    }
+    last = { x, y };
+    if (!frame) frame = deps.requestFrame(tick);
+  };
+
+  const onLeave = () => {
+    last = null;
+  };
+  // Waves belong to the water under them: when the map moves, they are cleared.
+  const onMoveStart = () => {
+    moving = true;
+    last = null;
+    clearAll();
+  };
+  const onMoveEnd = () => {
+    moving = false;
+  };
+  const onResize = () => {
+    clearAll();
+    fit();
+  };
+
+  map.on("mousemove", onMove);
+  map.on("mouseout", onLeave);
+  map.on("movestart", onMoveStart);
+  map.on("moveend", onMoveEnd);
+  map.on("resize", onResize);
+
+  return {
+    stop() {
+      map.off("mousemove", onMove);
+      map.off("mouseout", onLeave);
+      map.off("movestart", onMoveStart);
+      map.off("moveend", onMoveEnd);
+      map.off("resize", onResize);
+      clearAll();
+    },
+    field: () => field,
+  };
+}
+
 export function WaterRipples({ mapRef, ready }: { mapRef: RefObject<MapLibreMap | null>; ready: boolean }) {
-  const layerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const motion = useMotionPreference();
 
   useEffect(() => {
     const map = mapRef.current;
-    const layer = layerRef.current;
-    if (!ready || !map || !layer || !motion) return;
+    const canvas = canvasRef.current;
+    if (!ready || !map || !canvas || !motion) return;
     // A mouse or trackpad only: touch screens have no cursor to follow.
     if (!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
-
-    let last: { x: number; y: number; t: number } | null = null;
-
-    const spawn = (x: number, y: number) => {
-      while (layer.childElementCount >= MAX_RIPPLES) layer.firstElementChild?.remove();
-      const ripple = document.createElement("span");
-      ripple.className = "water-ripple";
-      ripple.style.left = `${x}px`;
-      ripple.style.top = `${y}px`;
-      layer.appendChild(ripple);
-      window.setTimeout(() => ripple.remove(), RIPPLE_MS + 100);
-    };
-
-    const onMove = (e: MapMouseEvent) => {
-      const { x, y } = e.point;
-      const now = performance.now();
-      if (last && now - last.t < MIN_INTERVAL_MS) return;
-      if (last && Math.hypot(x - last.x, y - last.y) < SPACING_PX) return;
-      const surface = surfaceAtNow(e.lngLat.lat, e.lngLat.lng, rippleTileZoom(map.getZoom()));
-      if (surface !== "water") return;
-      last = { x, y, t: now };
-      spawn(x, y);
-    };
-
-    const onLeave = () => {
-      last = null;
-    };
-
-    map.on("mousemove", onMove);
-    map.on("mouseout", onLeave);
-    return () => {
-      map.off("mousemove", onMove);
-      map.off("mouseout", onLeave);
-      layer.replaceChildren();
-    };
+    const waves = startWaves(map, canvas);
+    return () => waves.stop();
   }, [mapRef, ready, motion]);
 
-  return <div ref={layerRef} className="water-ripples" aria-hidden="true" />;
+  return <canvas ref={canvasRef} className="water-ripples" aria-hidden="true" />;
 }

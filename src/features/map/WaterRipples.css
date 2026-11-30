@@ -1,58 +1,14 @@
-/* Waves under the cursor over water (WaterRipples.tsx). Pure decoration:
-   it never takes a click. */
+/* Waves under the cursor over water (WaterRipples.tsx, waveField.ts). Pure
+   decoration: it never takes a click. The canvas holds one pixel per 3 x 3
+   screen pixels and the browser smooths it up, which is what makes the
+   ripples soft, like light on water rather than drawn lines. */
 .water-ripples {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 1;
-}
-
-/* Each ripple is a point at the cursor with two rings drawn around it, the
-   second a moment later, so it reads as a small wave spreading out rather
-   than one circle. Slightly wider than tall, as ripples look on water seen
-   at an angle. */
-.water-ripple {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-.water-ripple::before,
-.water-ripple::after {
-  content: "";
-  position: absolute;
-  left: -32px;
-  top: -26px;
-  width: 64px;
-  height: 52px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  box-shadow:
-    0 0 6px rgba(20, 90, 140, 0.35),
-    inset 0 0 6px rgba(20, 90, 140, 0.25);
-  opacity: 0;
-  transform: scale(0.15);
-  animation: water-ripple 1.4s cubic-bezier(0.2, 0.6, 0.35, 1) forwards;
-}
-
-.water-ripple::after {
-  border-width: 1.5px;
-  animation-delay: 0.22s;
-}
-
-@keyframes water-ripple {
-  0% {
-    opacity: 0;
-    transform: scale(0.15);
-  }
-  15% {
-    opacity: 0.9;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.6);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
