@@ -42,9 +42,23 @@ and more realistic waves.
 - The waves were checked on screen in headless Chrome with simulated water
   tiles: a sweep leaves a wake and rings that fade; 31 frames in 500 ms
   while running, worst frame 16.8 ms.
-- Not verified against live data before merging: the Overpass road, natural
-  land and open-country readings, and live Google News results for the
-  site search. The code paths are tested with real-shaped data only.
+- Checked against live data on 30 November 2026, from a browser in India:
+  - the new map-data query runs on a public Overpass server (HTTP 200,
+    valid answer, no warning) at Wave Rock, HITEC City, the Libyan desert
+    and the Amazon;
+  - a point on HITEC City–Madhapur Road, read by this code from the real
+    answer, is Transport 70%, "a secondary road", naming the road;
+  - the desert and the rainforest: the map server has nothing there, and
+    the real map tiles show no building or street (all desert colour; all
+    forest colour), so both read Open Space 45%, where they used to read
+    Residential 10%. The tiles at Wave Rock and HITEC City read built up;
+  - Google News, searched with the exact words this code uses, gave 65
+    stories for Hyderabad approvals (RERA approvals, master plan news) and
+    36 Spanish-language stories for Tepatitlán (a new railway station,
+    housing land).
+- Not checked: this branch's own server end to end. The Vercel test copy
+  asks for a Vercel sign-in, so the checks above ran the same query and
+  code outside it.
 
 ## v3.7.5
 
