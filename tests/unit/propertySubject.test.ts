@@ -124,28 +124,35 @@ describe("what the VERIFIED badge is allowed to mean", () => {
     // area lookup, is an inference. VERIFIED now needs the building at the
     // exact point, checked by footprint (see propertySite.test.ts).
     const onABuilding = analyzeProperty(asEvidence(classifyFeatures(waverock(), PIN, 250)));
-    expect(onABuilding.trust).toBe("inferred");
+    // Since 30 November 2026 the area lookup alone gives no type at all, so not even an inference.
+    expect(onABuilding.trust).toBe("unavailable");
 
     // The same neighbourhood, but the pin is on open ground between things.
     const emptySpot = analyzeProperty(
       asEvidence(classifyFeatures(waverock().filter((el) => el.tags.name !== "Wave Rock Tower 2.3"), PIN, 250))
     );
-    expect(emptySpot.trust).toBe("inferred");
+    expect(emptySpot.trust).toBe("unavailable");
   });
 
-  it("never lets the area decide: without the building check it is the default, whatever surrounds it", () => {
+  /*
+    Changed 30 November 2026: without the building check, nobody knows
+    whether a building is at the point, and a property type is given only
+    for a building. So there is no type, not the Residential default.
+  */
+  it("never lets the area decide: without the building check there is no type, whatever surrounds it", () => {
     const analysis = analyzeProperty(
       asEvidence(classifyFeatures(waverock().filter((el) => el.tags.name !== "Wave Rock Tower 2.3"), PIN, 250))
     );
-    expect(analysis.classification).toBe("Residential");
-    expect(analysis.basis).toBe("default");
-    expect(analysis.confidence).toBeLessThanOrEqual(30);
+    expect(analysis.classification).toBe("Unknown");
+    expect(analysis.trust).toBe("unavailable");
+    expect(analysis.basis).toBe("none");
+    expect(analysis.reasoning).toContain("could not be checked");
   });
 
-  it("gives the default, said as such, when nothing is mapped", () => {
+  it("gives no type, and says the building was not checked, when nothing is mapped", () => {
     const analysis = analyzeProperty(asEvidence(classifyFeatures([], PIN, 250)));
-    expect(analysis.classification).toBe("Residential");
-    expect(analysis.reasoning).toContain("This is a default, not a finding.");
+    expect(analysis.classification).toBe("Unknown");
+    expect(analysis.reasoning).toContain("given only for a building");
   });
 });
 

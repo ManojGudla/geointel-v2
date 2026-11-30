@@ -33,25 +33,33 @@ const EMPTY_SCORES: GISEvidence["scores"] = { commercial: 0, residential: 0, ind
  * commercial") were wrong for exactly the buildings people tap, so the
  * surroundings are shown as context only and never change the answer.
  *
- * Without `site` (an older page, or the building lookup failed) the
- * building was not checked, so the answer is the default, said as such.
+ * The owner's rule of 30 November 2026: a property type is given only for a
+ * building. A point with no building at it or within NEXT_TO_M of it (the
+ * sea, a field, a road, the middle of a country found by search) gets none,
+ * basis "no-building", and the panel asks for a tap on a building instead.
+ * It used to answer "Residential, by default" there, which put a home in
+ * the Arabian Sea.
+ *
+ * Without `site` (the building lookup failed) nobody knows whether a
+ * building is there at all, so there is no type either, basis "none", and
+ * the panel offers to try again.
  */
 export function analyzeProperty(evidence: GISEvidence | null | undefined, site?: PropertySite | null): PropertyAnalysis {
   if (site) return analyzeSite(site, evidence ?? null);
   if (evidence) {
     const surroundings = surroundingsLine(evidence);
     return {
-      classification: "Residential",
-      confidence: 10,
-      trust: "inferred",
+      classification: "Unknown",
+      confidence: 0,
+      trust: "unavailable",
       evidence: surroundings ? [surroundings] : [],
       reasoning:
-        "The building at this point could not be checked just now, so it is shown as residential by default: most buildings are homes. This is a default, not a finding. Try again to read the building itself.",
+        "The building at this point could not be checked just now, so no property type is shown: it is given only for a building, and whether one is here is not known yet. Try again.",
       scores: evidence.scores,
       sources: ["OpenStreetMap / Overpass"],
       retrievedAt: evidence.fetchedAt,
-      limitations: [OSM_IS_NOT_LEGAL_USE, "The building at this point could not be checked, so this is the default rather than a reading of it."],
-      basis: "default",
+      limitations: [OSM_IS_NOT_LEGAL_USE, "The building at this point could not be checked."],
+      basis: "none",
       surroundings,
     };
   }
@@ -321,28 +329,19 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null): Property
     );
   }
 
-  // No building at or next to the point.
-  limitations.push("No building is mapped at this exact point, so this is not a reading of a building.");
-  if (landReading) {
-    lines.push(`No building is mapped at this point. Land: ${landLine(landReading)}`);
-    links.push({ label: `${landReading.area.tags.name ?? capitalise(landReading.reading!.kind)} on OpenStreetMap`, url: landReading.area.url });
-    const open = landReading.reading!.use === "Agricultural" || landReading.reading!.use === "Open Space";
-    return done(
-      landReading.reading!.use,
-      "inferred",
-      isLargeZone(landReading) ? 40 : 50,
-      `No building is mapped at this exact point. The land here is mapped as ${landText(landReading)}${landSize(landReading) ? ` (one area of ${landSize(landReading)})` : ""}.${open ? "" : " Tap directly on a building to read that building."}`,
-      "land"
-    );
-  }
-
-  lines.push("No building, business or land use is mapped at this point.");
+  /*
+    No building at or next to the point: no property type (owner's rule, 30
+    November 2026). Not the land use, not the default. Land use described a
+    field or a zone, and the default put a home in the sea.
+  */
+  lines.push("No building is mapped at this point or within 10 m of it.");
+  limitations.push("No building is mapped at this point, so there is no property to describe.");
   return done(
-    "Residential",
-    "inferred",
-    10,
-    `Nothing is mapped at this exact point: no building, no business and no land use. It is shown as residential by default, since most built-up land is homes; treat it as a default, not a finding. Tap directly on a building to read that building.${cutShort}`,
-    "default"
+    "Unknown",
+    "unavailable",
+    0,
+    `No building is mapped at this point, so no property type is given: it is given only for a building. Tap a building on the map to see what it is.${cutShort}`,
+    "no-building"
   );
 }
 
