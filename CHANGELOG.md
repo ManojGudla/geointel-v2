@@ -1,5 +1,65 @@
 # Changelog
 
+## v3.7.6
+
+Asked for on 30 November 2026, before a review by the Apple Maps spec team:
+"property type must be accurate", a real-time web search in Site plans,
+and more realistic waves.
+
+### Changed
+- Property type reads what is actually at the point where it used to fall
+  to the Residential default:
+  - a road or railway (the point within its mapped or usual width of the
+    centre line) is Transport, naming the road; a tap in the middle of a
+    street is the street, not the house beside it;
+  - natural land (woods, scrub, sand, desert, beach, rock, scree, glacier,
+    wetland) is Open Space, by name;
+  - open country with nothing built mapped or drawn for about 100 m is
+    Open Space ("open, undeveloped land"), not Residential. Both the map
+    data and the drawn map tile must agree;
+  - car parks, stadiums, power stations, substations, works, quarries,
+    landfill, vacant land, piers, runways, multi-storey car parks, barns,
+    greenhouses and other farm buildings are read for what they are;
+  - water inside a hotel's, school's or hospital's grounds is that
+    property's pool or pond, not the sea.
+  The Residential default stays for built-up land with nothing mapped on it.
+- Waves are now a simulated water surface: the cursor leaves a wake, rings
+  spread, cross, reflect off the shore and fade in about two seconds, lit
+  like sunlight on water. Cleared when the map moves; off for reduced
+  motion and on touch screens.
+
+### Added
+- Site plans: "Live web search: building and approvals in the news". A
+  Google News search, run when the panel opens, for building permissions,
+  RERA and planning approvals, construction and public works at the place,
+  in the country's own edition and language. Each headline opens the
+  publisher; the block says a news report is not an official record.
+
+### Verified, and not
+- Unit tests (1,942), type check, build, end-to-end tests (12) and the
+  colour-contrast check pass. Tests that stub the news feed, the map or the
+  canvas are labelled MOCK.
+- The waves were checked on screen in headless Chrome with simulated water
+  tiles: a sweep leaves a wake and rings that fade; 31 frames in 500 ms
+  while running, worst frame 16.8 ms.
+- Checked against live data on 30 November 2026, from a browser in India:
+  - the new map-data query runs on a public Overpass server (HTTP 200,
+    valid answer, no warning) at Wave Rock, HITEC City, the Libyan desert
+    and the Amazon;
+  - a point on HITEC City–Madhapur Road, read by this code from the real
+    answer, is Transport 70%, "a secondary road", naming the road;
+  - the desert and the rainforest: the map server has nothing there, and
+    the real map tiles show no building or street (all desert colour; all
+    forest colour), so both read Open Space 45%, where they used to read
+    Residential 10%. The tiles at Wave Rock and HITEC City read built up;
+  - Google News, searched with the exact words this code uses, gave 65
+    stories for Hyderabad approvals (RERA approvals, master plan news) and
+    36 Spanish-language stories for Tepatitlán (a new railway station,
+    housing land).
+- Not checked: this branch's own server end to end. The Vercel test copy
+  asks for a Vercel sign-in, so the checks above ran the same query and
+  code outside it.
+
 ## v3.7.5
 
 Asked for on 30 November 2026, after v3.7.4 went live: property types on

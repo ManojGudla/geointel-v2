@@ -3,10 +3,11 @@ import { useLocationStore } from "@/stores/locationStore";
 import { surfaceAt } from "@/features/map/waterMask";
 
 /**
- * Whether the selected point is on water, read from the map (see
- * src/lib/water.ts). Shared by the Property panel and the report. "water",
- * "land", or null when the map tile could not be read, which counts as not
- * known: the property answer then goes on as it would on land.
+ * What the map draws at the selected point (see src/lib/water.ts): "water",
+ * built-up "land", "open" land with nothing built drawn around it, or null
+ * when the map tile could not be read, which counts as not known: the
+ * property answer then goes on as it would on built-up land. Shared by the
+ * Property panel and the report.
  */
 export function useSurface() {
   const location = useLocationStore((s) => s.selectedLocation);

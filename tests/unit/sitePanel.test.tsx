@@ -25,6 +25,8 @@ const fetchConstructionNearby = vi.hoisted(() => vi.fn());
 const fetchSatellitePasses = vi.hoisted(() => vi.fn());
 vi.mock("../../src/services/site", () => ({ fetchSite, fetchConstructionNearby, WIDE_SEARCH_STEPS: [2000, 5000] }));
 vi.mock("../../src/services/satellite", () => ({ fetchSatellitePasses }));
+const fetchSiteNews = vi.hoisted(() => vi.fn());
+vi.mock("../../src/services/intel", () => ({ fetchSiteNews, fetchNews: vi.fn() }));
 
 const RESULT: SiteResult = {
   roads: [
@@ -68,6 +70,8 @@ beforeEach(() => {
   fetchSatellitePasses.mockReset();
   // A pending catalogue by default, so tests about other parts of the panel are not affected by it.
   fetchSatellitePasses.mockReturnValue(new Promise(() => {}));
+  fetchSiteNews.mockReset();
+  fetchSiteNews.mockReturnValue(new Promise(() => {}));
   useLocationStore.setState({ selectedLocation: null });
 });
 afterEach(cleanup);
@@ -416,12 +420,17 @@ describe("places outside India", () => {
     expect(fetchConstructionNearby.mock.calls.map((c) => c[2])).toEqual([5000]);
   });
 
-  it("puts the official sources first, before the satellite photo and the mapped construction", async () => {
+  it("puts the official sources first, then the live news search, the satellite photo and the mapped construction", async () => {
     setLocation();
     fetchSite.mockResolvedValue(RESULT);
     await renderPanel();
     const titles = [...document.querySelectorAll(".site__title")].map((n) => n.textContent);
-    expect(titles).toEqual(["Site plans, approvals and land records", "Latest satellite photo of this spot", "Construction and development nearby"]);
+    expect(titles).toEqual([
+      "Site plans, approvals and land records",
+      "Live web search: building and approvals in the news",
+      "Latest satellite photo of this spot",
+      "Construction and development nearby",
+    ]);
   });
 
   it("lists Mexico's national land register in Mexico, and no link that failed to load when checked", async () => {
@@ -449,5 +458,60 @@ describe("places outside India", () => {
       expect(hrefs.length).toBeGreaterThan(5);
       expect(hrefs.some((h) => h.includes("openstreetmap.org"))).toBe(false);
     }
+  });
+});
+
+describe("the live web search (MOCK search results)", () => {
+  const ARTICLES = [
+    {
+      title: "HMDA approves layout for 40-acre venture near Shamshabad",
+      source: "The Hindu",
+      category: "Approvals",
+      url: "https://example.com/hmda-layout",
+      publishedAt: "29 Nov 2026",
+      publishedIso: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    },
+    {
+      title: "Flyover work begins on Tank Bund Road",
+      source: "Deccan Chronicle",
+      category: "Public works",
+      url: "https://example.com/flyover",
+      publishedAt: "20 Nov 2026",
+    },
+  ];
+
+  it("searches the news for this place, in this country, and links each headline to the publisher", async () => {
+    fetchSite.mockResolvedValue(RESULT);
+    fetchSiteNews.mockResolvedValue({ articles: ARTICLES });
+    setLocation();
+    await renderPanel();
+    const link = await screen.findByRole("link", { name: /HMDA approves layout/ });
+    expect(link.getAttribute("href")).toBe("https://example.com/hmda-layout");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(link.closest("li")!.textContent).toContain("The Hindu · Approvals · 3 hours ago");
+    expect(fetchSiteNews).toHaveBeenCalledWith("Hyderabad", undefined, "IN", expect.anything());
+    // A news story is not an approval, and the block says so.
+    expect(screen.getByText(/A news report is not an\s+official record/)).toBeTruthy();
+  });
+
+  it("says plainly when the news has nothing about building here", async () => {
+    fetchSite.mockResolvedValue(RESULT);
+    fetchSiteNews.mockResolvedValue({ articles: [] });
+    setLocation();
+    await renderPanel();
+    expect(await screen.findByText(/No news about building permissions, approvals or construction in Hyderabad was found/)).toBeTruthy();
+  });
+
+  it("offers to try again when the search cannot be reached", async () => {
+    fetchSite.mockResolvedValue(RESULT);
+    // Two failures: the block asks once more by itself before saying it could not reach the search.
+    fetchSiteNews.mockRejectedValueOnce(new Error("down")).mockRejectedValueOnce(new Error("down")).mockResolvedValue({ articles: ARTICLES });
+    setLocation();
+    await renderPanel();
+    const web = (await screen.findByText("Live web search: building and approvals in the news")).closest("section")!;
+    await waitFor(() => expect(web.textContent).toContain("could not be reached"), { timeout: 4000 });
+    fireEvent.click([...web.querySelectorAll("button")].find((b) => b.textContent === "Try again")!);
+    expect(await screen.findByRole("link", { name: /Flyover work begins/ })).toBeTruthy();
   });
 });

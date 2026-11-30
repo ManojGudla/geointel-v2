@@ -61,7 +61,7 @@ export function PropertyIntelligencePanel() {
     (30 November 2026, "how ocean will be residential"). Everywhere on land a
     type is still given, because buildings are not drawn in many towns.
   */
-  if (!site.data?.building && surface.data === "water") {
+  if (surface.data === "water" && analyzeProperty(area.data ?? null, site.data ?? null, "water").basis === "water") {
     return (
       <div className="property-panel">
         <h2>Property Intelligence</h2>

@@ -1,4 +1,4 @@
-import { apiGet } from "@/services/apiClient";
+import { apiGet, ApiUnavailableError } from "@/services/apiClient";
 import type { WeatherData, NewsItem, NearbyItem, NearbyCategory } from "@/types/intel";
 
 export async function fetchWeather(lat: number, lon: number, signal?: AbortSignal): Promise<WeatherData> {
@@ -18,6 +18,25 @@ export async function fetchNews(place: string, area?: string, signal?: AbortSign
   if (area) params.area = area;
   const { articles, widened } = await apiGet<NewsResult>("/api/news", params, signal);
   return { articles, widened };
+}
+
+/**
+ * The live web search in Site plans: news about building permissions,
+ * approvals, construction and public works at a place, searched now in that
+ * country's own Google News edition (api/_routes/news.ts, topic=site).
+ * Resolves to an empty list when the search ran and found nothing.
+ */
+export async function fetchSiteNews(place: string, area: string | undefined, country: string | undefined, signal?: AbortSignal): Promise<NewsResult> {
+  const params: Record<string, string> = { place, topic: "site" };
+  if (area) params.area = area;
+  if (country) params.country = country.toLowerCase();
+  try {
+    const { articles, widened } = await apiGet<NewsResult>("/api/news", params, signal);
+    return { articles, widened };
+  } catch (error) {
+    if (error instanceof ApiUnavailableError && error.code === "NO_RESULT") return { articles: [] };
+    throw error;
+  }
 }
 
 /**

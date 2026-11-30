@@ -16,6 +16,8 @@ import { useTimelineStore } from "@/stores/timelineStore";
 import { useSheetCommandStore } from "@/features/shell/sheetCommandStore";
 import { distanceMeters, formatDistance } from "@/features/map/geo";
 import { fetchSatellitePasses, type SatellitePass } from "@/services/satellite";
+import { fetchSiteNews } from "@/services/intel";
+import { newsArea, timeAgo } from "@/features/news/NewsPanel";
 import { approvalPortals, coverageNote, portalGroups, type Portal } from "./portals";
 import { copernicusPhotoUrl, photoAge, photoDate } from "./satellite";
 import "./SitePanel.css";
@@ -461,6 +463,88 @@ function SatelliteBlock({ at }: { at: Point }) {
   );
 }
 
+/** How many of the live search's headlines to show before "Show more". */
+const WEB_SHOWN = 6;
+
+/**
+ * Live web search: what the news says about building and approvals here.
+ *
+ * Added 30 November 2026 for "check with site plans at real time websearch".
+ * No search engine can find an approved site plan by its coordinates (the
+ * plans sit in the portals above), but local news reports them as they
+ * happen: a permission granted, a RERA registration, a layout approved, a
+ * flyover started, a project stopped. This searches Google News now, in the
+ * country's own edition and language, and links each headline to the
+ * publisher. The block says plainly that a news report is not an approval.
+ */
+export function WebSearchBlock({ place, area, country }: { place: string; area?: string; country?: string }) {
+  const [all, setAll] = useState(false);
+  const query = useQuery({
+    queryKey: ["site-news", place, area, country],
+    queryFn: ({ signal }) => fetchSiteNews(place, area, country, signal),
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+  const articles = query.data?.articles ?? [];
+  const shown = all ? articles : articles.slice(0, WEB_SHOWN);
+  const where = area ? `${area}, ${place}` : place;
+
+  return (
+    <section className="site__block site__web">
+      <h3 className="site__title">Live web search: building and approvals in the news</h3>
+      {query.isPending ? (
+        <p className="site__wider" role="status">
+          <span className="site__wider-spinner" aria-hidden="true" />
+          Searching the news now for building permissions, approvals and construction in {where}…
+        </p>
+      ) : query.isError ? (
+        <div className="site__wider" role="status">
+          <p>The live news search could not be reached just now.</p>
+          <button type="button" className="site__more" onClick={() => void query.refetch()}>
+            Try again
+          </button>
+        </div>
+      ) : !articles.length ? (
+        <p className="site__wider" role="status">
+          No news about building permissions, approvals or construction in {where} was found. Quiet places often have none;
+          the official portals above are where approvals are recorded.
+        </p>
+      ) : (
+        <>
+          {query.data?.widened && (
+            <p className="site__notice" role="note">
+              Nothing from the last few months, so these include older stories. Check the dates.
+            </p>
+          )}
+          <ul className="site__news">
+            {shown.map((a) => (
+              <li key={a.url}>
+                <a href={a.url} target="_blank" rel="noopener noreferrer" onClick={() => track("place_opened", { source: "site-news" })}>
+                  {a.title}
+                </a>
+                <span className="site__news-meta">
+                  {a.source} · {a.category === "Nearby" && area ? area : a.category} ·{" "}
+                  <time dateTime={a.publishedIso}>{timeAgo(a.publishedIso, a.publishedAt)}</time>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {articles.length > WEB_SHOWN && !all && (
+            <button type="button" className="site__more" onClick={() => setAll(true)}>
+              Show all {articles.length} headlines
+            </button>
+          )}
+        </>
+      )}
+      <p className="site__source">
+        Searched live on Google News for &ldquo;{place}&rdquo;{area ? <> and &ldquo;{area}&rdquo;</> : null}, newest first, in
+        this country&apos;s own edition and language. Headlines open the publisher&apos;s page. A news report is not an
+        official record: confirm any approval, permit or plan on the official portals above.
+      </p>
+    </section>
+  );
+}
+
 /** "today, 2:32 pm" or "9 Nov, 2:32 pm" in the visitor's own time. */
 function fetchedLabel(iso: string | undefined): string | null {
   if (!iso) return null;
@@ -494,6 +578,8 @@ export function SitePanel() {
   // The official places to check a construction record, shown inside each record.
   const checks = location ? approvalPortals(countryCode, region) : [];
   const note = location ? coverageNote(countryCode, region, countryName) : null;
+  // The place the live news search asks about: the town or city, else the place's own name.
+  const webPlace = location?.address?.city || location?.name;
 
   return (
     <div className="site">
@@ -549,6 +635,8 @@ export function SitePanel() {
           </p>
         </section>
       )}
+
+      {webPlace && <WebSearchBlock place={webPlace} area={newsArea(location)} country={countryCode} />}
 
       {location && <SatelliteBlock at={{ lat: location.lat, lon: location.lon }} />}
 

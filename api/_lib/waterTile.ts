@@ -18,8 +18,11 @@ import { WATER_TILE_ZOOM, surfaceFromPixels, tilePixelAt, tileUrl } from "../../
 
 const tiles = new TtlCache<DecodedImage>(24 * 60 * 60 * 1000);
 
-/** "water", "land", or null when the tile could not be read (then nobody knows, and nothing is claimed). */
-export async function surfaceAt(lat: number, lon: number): Promise<"water" | "land" | null> {
+/**
+ * "water", "land", "open" (land with nothing built drawn around it), or null
+ * when the tile could not be read (then nobody knows, and nothing is claimed).
+ */
+export async function surfaceAt(lat: number, lon: number): Promise<"water" | "land" | "open" | null> {
   const t = tilePixelAt(lat, lon, WATER_TILE_ZOOM);
   const key = `${t.z}/${t.x}/${t.y}`;
   let image = tiles.get(key);
@@ -35,7 +38,7 @@ export async function surfaceAt(lat: number, lon: number): Promise<"water" | "la
       return null;
     }
   }
-  return surfaceFromPixels(image.pixel, t.px, t.py);
+  return surfaceFromPixels(image.pixel, t.px, t.py, true);
 }
 
 /** Only for tests. */

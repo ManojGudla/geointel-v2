@@ -152,6 +152,10 @@ export interface PropertySite {
    * the road side of the outline. Read as the building's own.
    */
   attached?: Array<SiteFeature & { distanceMeters: number }>;
+  /** The road or railway the point is on: within its width of its centre line. */
+  road?: SiteRoad;
+  /** How many building outlines are mapped within 100 m of the point. */
+  buildingsNearby?: number;
   /**
    * The map server flagged its answer as cut short (an Overpass "remark"),
    * so something mapped here may be missing from it. An absence is then not
@@ -162,6 +166,18 @@ export interface PropertySite {
   /** How current the OpenStreetMap data was (the mirror's replica time), when known. */
   dataAsOf: string | null;
   fetchedAt: string;
+}
+
+/** A road or railway line at the point, from its centre line and its usual or mapped width. */
+export interface SiteRoad {
+  osmType: "way";
+  id: number;
+  url: string;
+  tags: Record<string, string>;
+  /** Metres from the point to the centre line. */
+  distanceMeters: number;
+  /** Half the road's width, mapped or usual for its class. */
+  halfWidthMeters: number;
 }
 
 /** The building a classification describes, for the panel and the report. */
@@ -194,10 +210,14 @@ export interface BuildingFacts {
  * "area" is only for the old fallback when the building could not be
  * checked at all.
  */
-export type PropertyBasis = "building" | "inside" | "attached" | "point" | "land" | "name" | "area" | "default" | "water" | "none";
+export type PropertyBasis = "building" | "inside" | "attached" | "point" | "road" | "land" | "open" | "name" | "area" | "default" | "water" | "none";
 
-/** Whether the point is on water, read from the map (src/lib/water.ts); null or absent when not known. */
-export type PropertySurface = "water" | "land" | null | undefined;
+/**
+ * What the map draws at the point (src/lib/water.ts): water, built-up land,
+ * or open land with nothing built drawn for about 100 m; null or absent when
+ * not known.
+ */
+export type PropertySurface = "water" | "land" | "open" | null | undefined;
 
 export interface PropertyAnalysis {
   classification: PropertyClassification;
