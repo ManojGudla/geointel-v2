@@ -156,8 +156,6 @@ export interface PropertySite {
   road?: SiteRoad;
   /** How many building outlines are mapped within 100 m of the point. */
   buildingsNearby?: number;
-  /** How many streets of a settlement (residential, service, pedestrian) are mapped within 150 m; absent when not counted. */
-  streetsNearby?: number;
   /**
    * The map server flagged its answer as cut short (an Overpass "remark"),
    * so something mapped here may be missing from it. An absence is then not

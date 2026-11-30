@@ -34,13 +34,22 @@ export const NEXT_TO_M = 10;
 const BUSINESS_KEYS = "shop|office|amenity|craft|healthcare|tourism|leisure|historic";
 /** Keys of areas that can say what land is used for. */
 const AREA_KEYS = "landuse|amenity|leisure|tourism|office|shop|healthcare|aeroway|military|building|industrial|historic|railway|natural|power|man_made";
-/** Keys of a site drawn as its own outline: a school's grounds, a park, a hospital campus, a substation. */
-const SITE_KEYS = "amenity|leisure|tourism|office|shop|healthcare|aeroway|military|industrial|historic|power|man_made";
+/** Keys of a site drawn as its own outline: a school's grounds, a park, a hospital campus. */
+const SITE_KEYS = "amenity|leisure|tourism|office|shop|healthcare|aeroway|military|industrial|historic";
 /**
- * Natural land, fetched by value: the key alone would also bring back
- * coastlines and tree rows, which are long lines and never land.
+ * Land fetched by value, not by key: the keys alone would also bring back
+ * coastlines, tree rows, power lines and pipelines, which are long lines
+ * (heavy to fetch with their geometry) and never land.
  */
 const NATURAL_VALUES = "wood|scrub|heath|grassland|fell|tundra|sand|beach|dune|desert|bare_rock|scree|shingle|glacier|wetland|mud";
+const POWER_VALUES = "plant|substation|generator";
+const WORKS_VALUES = "wastewater_plant|water_works|works|pier";
+const BY_VALUE: Array<[string, string]> = [
+  ["natural", NATURAL_VALUES],
+  ["power", POWER_VALUES],
+  ["man_made", WORKS_VALUES],
+];
+const byValueFilter = ([key, values]: [string, string]) => `[${key}~"^(${values})$"]`;
 
 /*
   Roads and railways at the point (30 November 2026, for an accuracy review).
@@ -77,9 +86,7 @@ export function roadHalfWidth(tags: Record<string, string>): number {
   const lanes = Number.parseInt(tags.lanes ?? "", 10);
   return Number.isFinite(lanes) && lanes > 0 && lanes <= 12 ? Math.max(usual, lanes * 1.75) : usual;
 }
-/** How far streets of a settlement are counted: any within this distance mean the place is built up. */
-export const STREETS_RADIUS_M = 150;
-const SETTLEMENT_STREETS = "residential|living_street|service|pedestrian";
+
 
 /*
   How far land outlines are fetched, so the one the point is inside can be
@@ -147,22 +154,16 @@ export function buildPropertySiteQuery(lat: number, lon: number, radius = SITE_S
     out geom;
     way(around:${SITE_AREA_SEARCH_RADIUS_M},${at})[~"^(${SITE_KEYS})$"~"."][!building];
     out geom;
-    way(around:${SITE_AREA_SEARCH_RADIUS_M},${at})[natural~"^(${NATURAL_VALUES})$"][!building];
-    out geom;
-    way(around:${ROAD_SEARCH_M},${at})[highway~"^(${CARRIAGEWAYS})$"];
+${BY_VALUE.map((kv) => `    way(around:${SITE_AREA_SEARCH_RADIUS_M},${at})${byValueFilter(kv)}[!building];\n    out geom;\n`).join("")}    way(around:${ROAD_SEARCH_M},${at})[highway~"^(${CARRIAGEWAYS})$"];
     out geom;
     way(around:${ROAD_SEARCH_M},${at})[railway~"^(${RAILWAYS})$"];
     out geom;
-    way(around:${STREETS_RADIUS_M},${at})[highway~"^(${SETTLEMENT_STREETS})$"];
-    out count;
     is_in(${at})->.a;
     area.a[~"^(${AREA_KEYS})$"~"."];
     out tags;
     way.a[~"^(landuse|${SITE_KEYS})$"~"."][!building];
     out geom;
-    way.a[natural~"^(${NATURAL_VALUES})$"][!building];
-    out geom;
-  `;
+${BY_VALUE.map((kv) => `    way.a${byValueFilter(kv)}[!building];\n    out geom;\n`).join("")}  `;
 }
 
 const KEEP_BUILDING_TAG =
@@ -230,7 +231,8 @@ function isClosedWay(el: OverpassElement): boolean {
   return a.lat === b.lat && a.lon === b.lon;
 }
 
-const LAND_KEY = new RegExp(`^(landuse|natural|${SITE_KEYS})$`);
+const LAND_KEY = new RegExp(`^(landuse|${SITE_KEYS})$`);
+const LAND_BY_VALUE = new Map(BY_VALUE.map(([key, values]) => [key, new RegExp(`^(${values})$`)]));
 const sizeForSort = (areaM2: number | undefined) => areaM2 ?? Number.MAX_SAFE_INTEGER;
 
 /** The same element can come back from two parts of the query; keep the first. */
@@ -243,12 +245,11 @@ function uniqueById(els: OverpassElement[]): OverpassElement[] {
     return true;
   });
 }
-const NATURAL_LAND = new RegExp(`^(${NATURAL_VALUES})$`);
 const isLandWay = (el: OverpassElement) =>
   el.type === "way" &&
   !el.tags?.building &&
   !el.tags?.highway &&
-  Object.entries(el.tags ?? {}).some(([key, value]) => LAND_KEY.test(key) && (key !== "natural" || NATURAL_LAND.test(value))) &&
+  Object.entries(el.tags ?? {}).some(([key, value]) => LAND_KEY.test(key) || LAND_BY_VALUE.get(key)?.test(value)) &&
   isClosedWay(el);
 
 const CARRIAGEWAY = new RegExp(`^(${CARRIAGEWAYS})$`);
@@ -439,10 +440,14 @@ export function extractSite(
     }
   }
 
+  /*
+    No `out count` for nearby streets here, on purpose: a count element makes
+    every answer non-empty, and the mirror race in overpass.ts waits for a
+    non-empty answer precisely because a broken mirror can answer "nothing"
+    for a city. Whether the land around is built up is read from the drawn
+    map instead (src/lib/water.ts, openAround).
+  */
   const road = roadAt(elements, pt);
-  // `out count` answers with one element of its own: how many settlement streets are within STREETS_RADIUS_M.
-  const counted = elements.find((el) => (el.type as string) === "count");
-  const streets = counted ? Number.parseInt(String(counted.tags?.ways ?? ""), 10) : Number.NaN;
 
   return {
     lat: point.lat,
@@ -454,7 +459,6 @@ export function extractSite(
     ...(attached.length ? { attached } : {}),
     ...(road ? { road } : {}),
     buildingsNearby: candidates.length,
-    ...(Number.isFinite(streets) ? { streetsNearby: streets } : {}),
     source: "OpenStreetMap / Overpass",
     dataAsOf: meta.dataAsOf,
     fetchedAt: meta.fetchedAt,
