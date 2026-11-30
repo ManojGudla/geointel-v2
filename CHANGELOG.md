@@ -1,5 +1,35 @@
 # Changelog
 
+## v3.7.5
+
+Asked for on 30 November 2026, after v3.7.4 went live: property types on
+land everywhere again (buildings are not drawn in many towns), none on
+water, and waves under the cursor over the sea.
+
+### Changed
+- Property type is given everywhere on land again. The buildings-only rule
+  from v3.7.4 is removed: in Tepatitlán, Mexico, the satellite photo shows
+  a dense town but no building outlines are drawn, so it gave nothing.
+- Where no building outline is drawn, a business or place mapped at the
+  point (within 15 m) now decides the type, before the land use and the
+  Residential default. A search for a bar there now reads Commercial.
+- On water (the sea, a lake, a river) there is still no property type,
+  now read from the map itself rather than from the absence of a building.
+  The AI agents and the report say the same.
+
+### Added
+- Waves under the cursor: moving the mouse over water sends small ripples
+  out from it. Off for reduced motion and on touch screens.
+
+### Verified, and not
+- In a browser on 30 November 2026: OpenStreetMap's tiles of the open
+  Arabian Sea and of Hussain Sagar are #aad3df in every pixel, land tiles
+  have none; the tiles load with CORS from manowj.com. The server's PNG
+  reader decodes the real sea tiles to the same colours the browser saw.
+- In the built app with simulated tiles: the bar reads Commercial 60%; a
+  sweep of the mouse over water left a trail of ten ripples.
+- Not verified: the deployed site.
+
 ## v3.7.4
 
 Reported 30 November 2026 with two screenshots: a point in the Arabian Sea
