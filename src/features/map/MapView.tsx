@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import maplibregl, { Map as MapLibreMap, Marker, NavigationControl, FullscreenControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { buildBasemapStyle, OSM_CREDIT } from "./basemaps";
+import { ensureTileFallbackProtocol, withTileFallback } from "./tileFallback";
 import { circlePolygon, wrapLongitude } from "./geo";
 import { useMapStore } from "@/stores/mapStore";
 import { useLocationStore } from "@/stores/locationStore";
@@ -617,7 +618,8 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     ? null
     : historySharp
       ? historyRelease !== null
-        ? waybackTileUrl(historyRelease)
+        ? // Older versions lack the deepest levels in many places; the loader fills from the level above.
+          withTileFallback(waybackTileUrl(historyRelease))
         : null
       : buildGibsTileUrl(historyLayer, historyDate);
   const historyMaxZoom = historySharp ? WAYBACK_MAX_ZOOM : historyLayer.maxZoom;
@@ -701,6 +703,8 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     const container = containerRef.current;
     setLoadPhase("loading");
 
+    // Satellite and past-imagery tiles load through deepest:// (tileFallback.ts).
+    ensureTileFallbackProtocol(maplibregl.addProtocol);
     const map = new maplibregl.Map({
       container,
       style: buildBasemapStyle(basemap),
