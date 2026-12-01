@@ -1,5 +1,28 @@
 # Changelog
 
+## v3.7.7
+
+### Fixed
+- Population answered too late for the app. The live check measured 24 and
+  28 seconds for Hyderabad, past the 20 seconds the app waits for any
+  answer, so the Population panel gave up first. The sources are now asked
+  side by side after 3 seconds instead of one after another, and the
+  answer always comes by 15 seconds: Wikidata's detailed figure (with
+  density) when it is ready, else its simple figure, else OpenStreetMap's.
+
+### Changed
+- Privacy page: it now says that feedback and job applications store the
+  sender's IP address and browser, and, under "not yet true", that these
+  are not erased automatically yet.
+- Admin dashboard: warns the signed-in owner when the server's admin key
+  is shorter than 20 characters. Short keys still work.
+
+### Added
+- supabase/migrations/0007_erase_old_ip_addresses.sql: erases the IP
+  address and browser of submissions older than 30 days, keeping the
+  message, every day (pg_cron). Not run automatically: it deletes data in
+  the live database, so the owner runs it. Tested on a local PostgreSQL 16.
+
 ## v3.7.6
 
 Asked for on 30 November 2026, before a review by the Apple Maps spec team:
