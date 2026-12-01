@@ -374,3 +374,96 @@ describe("if Wikidata rejects the detailed query", () => {
     expect(population.densityPerKm2).toBeNull();
   });
 });
+
+/*
+  Answering in time (1 December 2026). The live check measured this route at
+  24 and 28 seconds for Hyderabad, past the 20 seconds the browser waits.
+  MOCK: Wikidata and OpenStreetMap are replaced by fakes that answer (or
+  never answer) on a fake clock, so these prove the timing rules, not the
+  live services' speed.
+*/
+describe("answering inside the browser's 20 second wait (MOCK sources, fake clock)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const OSM_FIGURE = overpass([{ type: "node", id: 1, lat: 17.4, lon: 78.5, tags: { place: "city", name: "Hyderabad", population: "6993262", "population:date": "2011" } }]);
+  const never = () => new Promise<never>(() => {});
+  const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
+
+  /** Routes each request by where it goes: Wikidata's detailed question, its simple one, or an Overpass mirror. */
+  function sources(handlers: { detailed: () => Promise<unknown>; simple: () => Promise<unknown>; osm: () => Promise<unknown> }) {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = decodeURIComponent(String(url));
+        const which = u.includes("wikidata") ? (u.includes("areaAmount") ? "detailed" : "simple") : "osm";
+        asked.push(which);
+        return handlers[which as keyof typeof handlers]();
+      })
+    );
+    return asked;
+  }
+
+  async function run(ms: number) {
+    const r = fakeReqRes(coords());
+    const done = handler(r.req, r.res);
+    let elapsed = 0;
+    let finished = false;
+    void done.then(() => (finished = true));
+    while (!finished && elapsed < ms) {
+      await vi.advanceTimersByTimeAsync(250);
+      elapsed += 250;
+    }
+    await done;
+    return { r, elapsed };
+  }
+
+  it("does not ask anyone else when the detailed question answers quickly", async () => {
+    vi.useFakeTimers();
+    const asked = sources({ detailed: async () => reply(sparql([hyderabad])), simple: never, osm: never });
+    const { r, elapsed } = await run(20_000);
+    expect(r.statusCode).toBe(200);
+    expect(asked).toEqual(["detailed"]);
+    expect(elapsed).toBeLessThanOrEqual(250);
+  });
+
+  it("uses the simple question's figure when the detailed one is slow, without waiting for it to time out", async () => {
+    vi.useFakeTimers();
+    const asked = sources({
+      detailed: never,
+      simple: async () => reply(sparql([{ ...hyderabad, areaAmount: undefined, areaUnit: undefined, areaRank: undefined }])),
+      osm: async () => reply(OSM_FIGURE),
+    });
+    const { r, elapsed } = await run(20_000);
+    expect(r.statusCode).toBe(200);
+    const { population } = r.body as { population: Record<string, unknown> };
+    expect(population.source).toBe("Wikidata");
+    expect(population.population).toBe(6_809_970);
+    expect(population.densityPerKm2).toBeNull();
+    expect(asked.slice(0, 2)).toEqual(["detailed", "simple"]);
+    // 3 s alone, then 1.5 s grace for the density: well inside 20 s, where it used to be 24.
+    expect(elapsed).toBeGreaterThanOrEqual(4_000);
+    expect(elapsed).toBeLessThanOrEqual(5_000);
+  });
+
+  it("falls back to OpenStreetMap's figure when Wikidata cannot answer in time", async () => {
+    vi.useFakeTimers();
+    sources({ detailed: never, simple: never, osm: async () => reply(OSM_FIGURE) });
+    const { r, elapsed } = await run(20_000);
+    expect(r.statusCode).toBe(200);
+    expect((r.body as { population: Record<string, unknown> }).population.source).toBe("OpenStreetMap");
+    expect(elapsed).toBeLessThanOrEqual(15_250);
+  });
+
+  it("says the sources did not answer, by the deadline, when none of them does", async () => {
+    vi.useFakeTimers();
+    sources({ detailed: never, simple: never, osm: never });
+    const { r, elapsed } = await run(30_000);
+    expect(r.statusCode).toBe(502);
+    expect((r.body as { code?: string }).code).toBe("PROVIDER_UNAVAILABLE");
+    expect(elapsed).toBeLessThanOrEqual(15_250);
+  });
+});
