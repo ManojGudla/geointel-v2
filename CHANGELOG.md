@@ -1,5 +1,29 @@
 # Changelog
 
+## v3.7.8
+
+### Fixed
+- Waves glitched at land borders (3 December 2026): they bounced off the
+  coast with bright jagged lines, and off lines drawn on the sea (sea
+  borders, ferry routes, label halos) as if those were walls, which on the
+  satellite map left hard white blocks in open sea. Now:
+  - the waves read water loosely (any bluish colour the map draws on water,
+    half of a 7 x 7 patch), so lines and labels on the sea are not walls
+    and a straight coast stays where it is drawn;
+  - the last 8 cells (24 px) before land act like a beach: the waves are
+    soaked up gradually and their light fades out, so no line is drawn
+    round the coast. On a test basin the water by the shore moved about a
+    tenth as much as against a plain wall;
+  - gentler light (glints at most 55% white instead of 85%), shorter wakes,
+    and a jump of more than 90 px starts a new wake instead of cutting a
+    straight line through the water;
+  - at most 5,000 new cells are looked up per frame, so a fast sweep cannot
+    stall a frame.
+  Checked in headless Chrome with drawn test tiles (coast, sea label, sea
+  border; Standard and Satellite): before, the waves bounced off the border
+  line and left jagged white blocks; after, they cross it and fade at the
+  shore. Not yet checked on the live site with real tiles.
+
 ## v3.7.7
 
 ### Fixed

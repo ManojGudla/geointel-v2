@@ -11,16 +11,16 @@ import type { Map as MapLibreMap } from "maplibre-gl";
  * stub, so those tests prove when waves start, stop and clear, not how they
  * look (that was checked on screen in a real browser).
  */
-const mask = vi.hoisted(() => ({ surface: "water" as "water" | "land" | null | undefined, calls: [] as Array<[number, number, number]> }));
+const mask = vi.hoisted(() => ({ water: true as boolean | null | undefined, calls: [] as Array<[number, number, number]> }));
 vi.mock("../../src/features/map/waterMask", () => ({
-  surfaceAtNow: (lat: number, lon: number, z: number) => {
+  rippleWaterAtNow: (lat: number, lon: number, z: number) => {
     mask.calls.push([lat, lon, z]);
-    return mask.surface;
+    return mask.water;
   },
 }));
 
-import { WaterRipples, rippleTileZoom, startWaves, type WaveDeps } from "../../src/features/map/WaterRipples";
-import { CALM, CELL_PX, WaveField } from "../../src/features/map/waveField";
+import { MAX_STROKE_PX, WaterRipples, rippleTileZoom, startWaves, type WaveDeps } from "../../src/features/map/WaterRipples";
+import { CALM, CELL_PX, LEARN_PER_STEP, SHORE_CELLS, WaveField } from "../../src/features/map/waveField";
 
 /* ------------------------------------------------------------------ the water surface */
 
@@ -57,6 +57,58 @@ describe("the water surface", () => {
     expect(f.step()).toBe(false);
   });
 
+  it("soaks the waves up along the shore instead of bouncing them back, and draws no line round the coast", () => {
+    // Land is the right third. The same dip is made 20 cells from it, and in open water.
+    // (On a test basin the water by the shore moved about a tenth as much as against a plain wall.)
+    const shore = field(60, 30, (x) => x >= 40);
+    const open = field(60, 30, () => false);
+    shore.disturb(20, 15, 2, 3);
+    open.disturb(20, 15, 2, 3);
+    // How high the water gets right by the shore as the wave arrives, against the same place in open water.
+    let atShore = 0;
+    let atSea = 0;
+    for (let k = 0; k < 40; k++) {
+      shore.step();
+      open.step();
+      for (let y = 1; y < 29; y++) {
+        for (const x of [38, 39]) {
+          atShore = Math.max(atShore, Math.abs(shore.cur[y * 60 + x]!));
+          atSea = Math.max(atSea, Math.abs(open.cur[y * 60 + x]!));
+        }
+      }
+    }
+    expect(atSea).toBeGreaterThan(0.01);
+    expect(atShore).toBeLessThan(atSea * 0.6);
+    // The cell next to land is never lit more than a fifth as strongly as the water four cells out.
+    const lit = field(60, 30, (x) => x >= 40);
+    lit.disturb(36, 15, 2, 3);
+    for (let k = 0; k < 3; k++) lit.step();
+    const data = new Uint8ClampedArray(60 * 30 * 4);
+    lit.shade(data);
+    let edge = 0;
+    for (let y = 1; y < 29; y++) edge = Math.max(edge, data[(y * 60 + 39) * 4 + 3]!);
+    expect(lit.shore[15 * 60 + 39]).toBe(1);
+    expect(lit.shore[15 * 60 + 30]).toBe(SHORE_CELLS + 1);
+    expect(edge).toBeLessThanOrEqual(Math.ceil(255 * 0.2 * 0.55));
+  });
+
+  it("looks up no more than its budget of new cells in one step", () => {
+    const f = new WaveField(200, 200);
+    f.resolveAround(100, 100, 3, () => true);
+    f.disturb(100, 100, 2, 3);
+    // A wide area to learn at once, as after a quick sweep across the screen.
+    f.disturb(20, 20, 0, 1);
+    f.minX = 1;
+    f.minY = 1;
+    f.maxX = 198;
+    f.maxY = 198;
+    let asked = 0;
+    f.step(undefined, () => (asked++, true));
+    expect(asked).toBe(LEARN_PER_STEP);
+    f.step(undefined, () => (asked++, true));
+    expect(asked).toBe(2 * LEARN_PER_STEP);
+  });
+
   it("never moves the land, and stops at the shore", () => {
     // Land is the right third; water the rest.
     const f = field(60, 30, (x) => x >= 40);
@@ -86,7 +138,8 @@ describe("the water surface", () => {
     let dark = 0;
     for (let i = 0; i < 40 * 40; i++) {
       if (data[i * 4 + 3]! === 0) continue;
-      if (data[i * 4]! === 255) bright++;
+      // Glints are a slightly blue white (236, 248, 255); shade is deep blue (0, 36, 70).
+      if (data[i * 4]! > 200) bright++;
       else dark++;
     }
     expect(bright).toBeGreaterThan(10);
@@ -122,6 +175,7 @@ describe("the water surface", () => {
 /* ------------------------------------------------------------------ the component (MOCK) */
 
 type Handler = (e: { point: { x: number; y: number }; lngLat: { lat: number; lng: number } }) => void;
+type WaterDeps = Omit<WaveDeps, "water">;
 
 function fakeMap(zoom = 9) {
   const handlers: Record<string, Handler[]> = {};
@@ -149,7 +203,7 @@ function stubContext() {
 /** Frames run only when the test says so. */
 function frames() {
   let queue: Array<() => void> = [];
-  const deps: Omit<WaveDeps, "surface"> = {
+  const deps: WaterDeps = {
     requestFrame: (cb) => {
       queue.push(cb);
       return queue.length;
@@ -179,7 +233,7 @@ function setMedia({ reduce = false, hover = true }: { reduce?: boolean; hover?: 
 
 let ctx: ReturnType<typeof stubContext>;
 beforeEach(() => {
-  mask.surface = "water";
+  mask.water = true;
   mask.calls = [];
   ctx = stubContext();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => ctx as unknown as CanvasRenderingContext2D);
@@ -194,7 +248,7 @@ describe("waves under the cursor (MOCK map and canvas)", () => {
   it("stirs the water where the cursor moves over it, and draws the waves until they calm", () => {
     const { map, fire } = fakeMap();
     const f = frames();
-    const waves = startWaves(map, document.createElement("canvas"), { surface: (...a) => (mask.calls.push(a), mask.surface), ...f.deps });
+    const waves = startWaves(map, document.createElement("canvas"), { water: (...a) => (mask.calls.push(a), mask.water), ...f.deps });
     fire("mousemove", 150, 75);
     fire("mousemove", 180, 80);
     expect(f.pending()).toBe(1);
@@ -212,20 +266,32 @@ describe("waves under the cursor (MOCK map and canvas)", () => {
   it("does nothing over land, or while the map tile is still loading", () => {
     const { map, fire } = fakeMap();
     const f = frames();
-    const waves = startWaves(map, document.createElement("canvas"), { surface: () => mask.surface, ...f.deps });
-    mask.surface = "land";
+    const waves = startWaves(map, document.createElement("canvas"), { water: () => mask.water, ...f.deps });
+    mask.water = false;
     fire("mousemove", 100, 100);
-    mask.surface = undefined;
+    mask.water = undefined;
     fire("mousemove", 140, 100);
     expect(f.pending()).toBe(0);
     expect(waves.field()).toBeNull();
     waves.stop();
   });
 
+  it("starts a new wake after a long jump instead of cutting a straight line through the water", () => {
+    const { map, fire } = fakeMap();
+    const f = frames();
+    const waves = startWaves(map, document.createElement("canvas"), { water: () => mask.water, ...f.deps });
+    fire("mousemove", 20, 75);
+    const field = waves.field()!;
+    const midway = Math.floor(75 / CELL_PX) * field.w + Math.floor((20 + MAX_STROKE_PX + 40) / 2 / CELL_PX);
+    fire("mousemove", 20 + MAX_STROKE_PX + 40, 75);
+    expect(field.cur[midway]).toBe(0);
+    waves.stop();
+  });
+
   it("clears the waves when the map moves, and ignores the cursor while it is moving", () => {
     const { map, fire } = fakeMap();
     const f = frames();
-    const waves = startWaves(map, document.createElement("canvas"), { surface: () => mask.surface, ...f.deps });
+    const waves = startWaves(map, document.createElement("canvas"), { water: () => mask.water, ...f.deps });
     fire("mousemove", 150, 75);
     expect(waves.field()!.active).toBe(true);
     fire("movestart");

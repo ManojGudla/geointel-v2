@@ -94,6 +94,42 @@ export function waterShareAround(pixel: (x: number, y: number) => readonly [numb
 }
 
 /*
+  Water for the waves (3 December 2026: "water ripples ... glitches at the
+  land borders"). The exact-colour rule above is right for the property
+  answer, but for the waves it turned everything drawn ON the sea into
+  walls: sea borders, ferry routes, the halo round a sea label. Waves hit
+  invisible walls in open sea (most visible on the satellite map, where those
+  lines are not drawn) and the coast came out jagged.
+
+  So the waves read water more loosely: any bluish colour of the kind
+  OpenStreetMap draws on water (the water itself #aad3df, blue water labels
+  #4d80b3, white halos over water, about #ddedf2), and a place is water when
+  at least half the 7 x 7 patch around it is. A line three pixels wide or a
+  word never fills half of that, so it is not a wall, and a straight coast
+  stays where it is drawn. Pitches (#aae0cb, greener than blue) and glaciers
+  (#ddecec, barely blue) are not water.
+*/
+/** A colour that reads as water, or as something drawn on water, on the standard map. For the waves only. */
+export function isWaterishColour(r: number, g: number, b: number): boolean {
+  return b - r >= 20 && g - r >= 12 && b - g >= -5 && b >= 150;
+}
+/** The share of the patch that must read as water for the waves to run there. */
+export const RIPPLE_WATER_SHARE = 0.5;
+/** Whether the waves may run at (px, py): half or more of the 7 x 7 patch reads as water. */
+export function rippleWaterAt(pixel: (x: number, y: number) => readonly [number, number, number], px: number, py: number, radius = PATCH_RADIUS): boolean {
+  let water = 0;
+  let total = 0;
+  for (let y = Math.max(0, py - radius); y <= Math.min(255, py + radius); y++) {
+    for (let x = Math.max(0, px - radius); x <= Math.min(255, px + radius); x++) {
+      const [r, g, b] = pixel(x, y);
+      total++;
+      if (isWaterishColour(r, g, b)) water++;
+    }
+  }
+  return total > 0 && water >= total * RIPPLE_WATER_SHARE;
+}
+
+/*
   Built-up land, read from the same tile (30 November 2026, for an accuracy
   review). A tap in a desert, a forest or on a mountain, with nothing mapped
   at the point, fell through to "Residential". The map draws every building
