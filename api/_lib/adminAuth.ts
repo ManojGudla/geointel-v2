@@ -36,6 +36,21 @@ export function isAdminConfigured(): boolean {
 }
 
 /**
+ * Below this many characters a shared admin key can be guessed with
+ * patience, rate limit or not (1 December 2026). A short key still works:
+ * refusing it would lock the owner out of his own dashboard the moment
+ * this was deployed. Instead the dashboard warns, and only someone who
+ * already sent the correct key is ever told.
+ */
+export const MIN_ADMIN_KEY_LENGTH = 20;
+
+/** Whether the configured admin key is shorter than MIN_ADMIN_KEY_LENGTH characters. */
+export function isWeakAdminKey(): boolean {
+  const key = process.env.GEOINTEL_ADMIN_KEY ?? "";
+  return key.length > 0 && [...key].length < MIN_ADMIN_KEY_LENGTH;
+}
+
+/**
  * True only if the request carries the exact configured admin key in the
  * x-geointel-admin-key header. Uses a constant-time comparison so a wrong
  * guess can't be narrowed down by response-time differences - the one

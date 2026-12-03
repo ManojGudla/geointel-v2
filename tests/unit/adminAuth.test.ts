@@ -53,4 +53,18 @@ describe("api/_lib/adminAuth", () => {
     result.req.headers["x-geointel-admin-key"] = "correct-horse-battery-staple";
     expect(isAdminRequest(result.req)).toBe(true);
   });
+
+  it("calls a configured key under 20 characters weak, and a long one not", async () => {
+    const { isWeakAdminKey, MIN_ADMIN_KEY_LENGTH } = await import("../../api/_lib/adminAuth");
+    expect(MIN_ADMIN_KEY_LENGTH).toBe(20);
+    process.env.GEOINTEL_ADMIN_KEY = "short-key";
+    expect(isWeakAdminKey()).toBe(true);
+    process.env.GEOINTEL_ADMIN_KEY = "correct-horse-battery-staple";
+    expect(isWeakAdminKey()).toBe(false);
+    // Characters, not bytes: 19 Telugu letters are still too short.
+    process.env.GEOINTEL_ADMIN_KEY = "అ".repeat(19);
+    expect(isWeakAdminKey()).toBe(true);
+    delete process.env.GEOINTEL_ADMIN_KEY;
+    expect(isWeakAdminKey()).toBe(false);
+  });
 });

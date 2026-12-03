@@ -98,10 +98,39 @@ describe("api/admin/maintenance", () => {
     result.req.headers["x-geointel-admin-key"] = ADMIN_KEY;
     await handler(result.req, result.res);
 
-    const body = result.body as { adminKeyValid?: boolean; auditLog?: Array<{ admin_label: string }> };
+    const body = result.body as { adminKeyValid?: boolean; adminKeyWeak?: boolean; auditLog?: Array<{ admin_label: string }> };
     expect(body.adminKeyValid).toBe(true);
     expect(body.auditLog).toHaveLength(1);
     expect(body.auditLog?.[0]?.admin_label).toBe("Manoj");
+    // "test-admin-key" is 14 characters: it works, and the dashboard is told it is short.
+    expect(body.adminKeyWeak).toBe(true);
+  });
+
+  it("says nothing about the key's strength to anyone without the correct key", async () => {
+    vi.resetModules();
+    process.env.GEOINTEL_ADMIN_KEY = ADMIN_KEY;
+    mockSupabase({ selectData: { maintenance_mode: false }, auditRows: [] });
+    const { default: handler } = await import("../../api/_routes/admin/maintenance");
+    const result = fakeReqRes({});
+    result.req.method = "GET";
+    result.req.headers["x-geointel-admin-key"] = "wrong-key";
+    await handler(result.req, result.res);
+    expect((result.body as { adminKeyWeak?: boolean }).adminKeyWeak).toBeUndefined();
+  });
+
+  it("does not call a long key weak", async () => {
+    vi.resetModules();
+    const LONG = "a-much-longer-admin-passphrase-2026";
+    process.env.GEOINTEL_ADMIN_KEY = LONG;
+    mockSupabase({ selectData: { maintenance_mode: false }, auditRows: [] });
+    const { default: handler } = await import("../../api/_routes/admin/maintenance");
+    const result = fakeReqRes({});
+    result.req.method = "GET";
+    result.req.headers["x-geointel-admin-key"] = LONG;
+    await handler(result.req, result.res);
+    const body = result.body as { adminKeyValid?: boolean; adminKeyWeak?: boolean };
+    expect(body.adminKeyValid).toBe(true);
+    expect(body.adminKeyWeak).toBeUndefined();
   });
 
   it("POST is refused with 503 when no admin key is configured on the server at all", async () => {

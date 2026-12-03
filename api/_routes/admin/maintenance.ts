@@ -2,7 +2,7 @@ import type { ApiHandler } from "../../_lib/http.js";
 import { ok, err, getClientIp, noStore } from "../../_lib/http.js";
 import { checkDurableLimit } from "../../_lib/rateLimit.js";
 import { getSupabaseClient } from "../../_lib/supabase.js";
-import { isAdminConfigured, isAdminRequest } from "../../_lib/adminAuth.js";
+import { isAdminConfigured, isAdminRequest, isWeakAdminKey } from "../../_lib/adminAuth.js";
 import { getMaintenanceState, invalidateMaintenanceCache, type MaintenanceType } from "../../_lib/maintenance.js";
 import { withTimeout } from "../../_lib/cache.js";
 
@@ -66,7 +66,7 @@ const handler: ApiHandler = async (req, res) => {
 
   if (req.method === "GET") {
     const state = await getMaintenanceState();
-    const responseBody: { maintenance: typeof state; adminKeyValid?: boolean; auditLog?: unknown[] } = { maintenance: state };
+    const responseBody: { maintenance: typeof state; adminKeyValid?: boolean; adminKeyWeak?: boolean; auditLog?: unknown[] } = { maintenance: state };
 
     const keyProvided = typeof req.headers["x-geointel-admin-key"] === "string" && req.headers["x-geointel-admin-key"] !== "";
     if (keyProvided) {
@@ -93,6 +93,8 @@ const handler: ApiHandler = async (req, res) => {
       }
       if (valid) {
         responseBody.adminKeyValid = true;
+        // Told only to the holder of the correct key: a short key works, but the dashboard asks for a longer one.
+        if (isWeakAdminKey()) responseBody.adminKeyWeak = true;
         const client = getSupabaseClient();
         if (client) {
           try {

@@ -150,6 +150,8 @@ export function AdminDashboard() {
   const [submissionsError, setSubmissionsError] = useState<string | null>(null);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  /** The server's admin key is shorter than it should be (api/_lib/adminAuth.ts, MIN_ADMIN_KEY_LENGTH). */
+  const [keyWeak, setKeyWeak] = useState(false);
   const [, setTick] = useState(0);
 
   const [tab, setTabState] = useState<TabId>(() => tabFromHash());
@@ -208,6 +210,7 @@ export function AdminDashboard() {
     try {
       const result = await fetchMaintenanceState(key);
       if (result.adminKeyValid) {
+        setKeyWeak(result.adminKeyWeak === true);
         setAdminKey(key);
         writeAdminKey(key);
         applyState(result.maintenance, result.auditLog);
@@ -241,6 +244,7 @@ export function AdminDashboard() {
           clearAdminKey();
           return;
         }
+        setKeyWeak(result.adminKeyWeak === true);
         setMaintenance(result.maintenance);
         if (!keepForm) {
           setForm(formFromState(result.maintenance));
@@ -678,6 +682,13 @@ export function AdminDashboard() {
           </div>
         )}
         {actionError && <p className="adm-error adm-error--box">{actionError}</p>}
+        {keyWeak && (
+          <p className="adm-error adm-error--box" role="note">
+            The admin key on the server is short (under 20 characters), so it is easier to guess. In Vercel, replace
+            GEOINTEL_ADMIN_KEY with a long passphrase of at least 20 characters, redeploy, and sign in here with the new
+            one.
+          </p>
+        )}
 
         {tab === "overview" && overview}
         {tab === "maintenance" && maintenancePanel}

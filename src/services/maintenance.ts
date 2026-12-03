@@ -44,7 +44,7 @@ export interface MaintenanceUpdateInput {
  * without a separate endpoint.
  */
 export function fetchMaintenanceState(adminKey?: string, signal?: AbortSignal) {
-  return apiGet<{ maintenance: MaintenanceState; adminKeyValid?: boolean; auditLog?: MaintenanceAuditEntry[] }>(
+  return apiGet<{ maintenance: MaintenanceState; adminKeyValid?: boolean; adminKeyWeak?: boolean; auditLog?: MaintenanceAuditEntry[] }>(
     "/api/admin/maintenance",
     undefined,
     signal,

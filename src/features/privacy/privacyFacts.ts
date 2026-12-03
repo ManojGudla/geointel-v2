@@ -116,6 +116,12 @@ export const SUBMITTED_FACTS: Fact[] = [
       "Every field is length-checked and type-checked server-side. Nothing you type is ever executed or interpreted as code.",
     where: "Input validation in each handler",
   },
+  {
+    claim: "Your IP address and browser are recorded with what you send",
+    detail:
+      "With each feedback message or job application, the server also stores the IP address it came from and your browser's user agent, to spot abuse such as one address flooding the forms. They are never shown on the site or sent back to any browser.",
+    where: "supabase/migrations/0003_submission_metadata.sql",
+  },
 ];
 
 /**
@@ -124,6 +130,12 @@ export const SUBMITTED_FACTS: Fact[] = [
  * this with real work needs to know the gaps.
  */
 export const NOT_YET: Fact[] = [
+  {
+    claim: "Those IP addresses are not yet erased automatically",
+    detail:
+      "They are meant to be erased 30 days after you send something, keeping the message itself. The database job that does it is written and tested, and waits for the site owner to switch it on; until then they are kept with the message.",
+    where: "supabase/migrations/0007_erase_old_ip_addresses.sql",
+  },
   {
     claim: "No end-to-end encryption of stored feedback",
     detail:

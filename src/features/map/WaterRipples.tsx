@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import { useMotionPreference } from "@/hooks/useMotionPreference";
-import { surfaceAtNow } from "./waterMask";
+import { rippleWaterAtNow } from "./waterMask";
 import { CELL_PX, WaveField } from "./waveField";
 import "./WaterRipples.css";
 
@@ -19,8 +19,11 @@ import "./WaterRipples.css";
  * (waterMask.ts), at the level the Standard basemap is showing, so with that
  * basemap the tile is already in the browser's cache. With satellite on it
  * reads one tile per few hundred metres of cursor travel, never above level
- * 15. Which cells around the cursor are water is learnt as the cursor
- * arrives, so waves stop at the coastline.
+ * 15. Which cells are water is learnt as the waves reach them, read loosely
+ * (src/lib/water.ts, rippleWaterAt) so the lines and labels drawn on the
+ * sea are not walls, and the waves fade out along the shore (waveField.ts)
+ * rather than bouncing off it: both fixed on 3 December 2026 after "glitches
+ * at the land borders".
  *
  * Cheap by construction: a coarse grid, only the area the waves have
  * reached, no work at all once the water is calm, and the waves are
@@ -37,19 +40,22 @@ export function rippleTileZoom(mapZoom: number): number {
 /** How far around the cursor (in cells) the water is mapped as it moves; beyond that, as the waves arrive. */
 export const RESOLVE_CELLS = 6;
 /** How deep a dip one step of cursor travel makes, at most and at least. */
-const MAX_PUSH = 2.2;
-const MIN_PUSH = 0.7;
+const MAX_PUSH = 1.8;
+const MIN_PUSH = 0.75;
+/** A jump longer than this between two cursor positions starts a new wake instead of cutting one straight line through the water. */
+export const MAX_STROKE_PX = 90;
 
-type Surface = (lat: number, lon: number, z: number) => "water" | "land" | "open" | null | undefined;
+/** Whether the waves may run at a point: true, false, or undefined while its map tile is loading. */
+type WaterAt = (lat: number, lon: number, z: number) => boolean | null | undefined;
 
 export interface WaveDeps {
-  surface: Surface;
+  water: WaterAt;
   requestFrame: (cb: () => void) => number;
   cancelFrame: (id: number) => void;
 }
 
 const browserDeps = (): WaveDeps => ({
-  surface: surfaceAtNow,
+  water: rippleWaterAtNow,
   requestFrame: (cb) => window.requestAnimationFrame(cb),
   cancelFrame: (id) => window.cancelAnimationFrame(id),
 });
@@ -120,17 +126,18 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
 
   const waterCell = (cx: number, cy: number): boolean | undefined => {
     const at = map.unproject([cx * CELL_PX + CELL_PX / 2, cy * CELL_PX + CELL_PX / 2]);
-    const s = deps.surface(at.lat, at.lng, rippleTileZoom(map.getZoom()));
-    return s === undefined ? undefined : s === "water";
+    const w = deps.water(at.lat, at.lng, rippleTileZoom(map.getZoom()));
+    return w === undefined ? undefined : w === true;
   };
 
   const onMove = (e: MapMouseEvent) => {
     if (moving) return;
     const { x, y } = e.point;
-    if (deps.surface(e.lngLat.lat, e.lngLat.lng, rippleTileZoom(map.getZoom())) !== "water") {
+    if (deps.water(e.lngLat.lat, e.lngLat.lng, rippleTileZoom(map.getZoom())) !== true) {
       last = null;
       return;
     }
+    if (last && Math.hypot(x - last.x, y - last.y) > MAX_STROKE_PX) last = null;
     if (!field) fit();
     const f = field!;
     const cx = Math.floor(x / CELL_PX);

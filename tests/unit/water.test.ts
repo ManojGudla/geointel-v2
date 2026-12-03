@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deflateSync } from "node:zlib";
-import { isWaterColour, openAround, surfaceFromPixels, tilePixelAt, tileUrl, waterShareAround, BUILT_UP_RADIUS, OSM_WATER_RGB } from "../../src/lib/water";
+import { isWaterColour, isWaterishColour, openAround, rippleWaterAt, surfaceFromPixels, tilePixelAt, tileUrl, waterShareAround, BUILT_UP_RADIUS, OSM_WATER_RGB } from "../../src/lib/water";
 import { decodePng } from "../../api/_lib/png";
 import { surfaceAt, resetWaterTiles } from "../../api/_lib/waterTile";
 
@@ -160,6 +160,38 @@ describe("reading built-up land from the colours", () => {
 
   it("reads water before anything else", () => {
     expect(surfaceFromPixels(() => OSM_WATER_RGB, 128, 128, true)).toBe("water");
+  });
+});
+
+describe("water for the waves (read loosely, 3 December 2026)", () => {
+  const WATER = [170, 211, 223] as const;
+  const LAND = [242, 239, 233] as const;
+
+  it("counts what OpenStreetMap draws on water as water, and nothing on land", () => {
+    expect(isWaterishColour(...WATER)).toBe(true);
+    expect(isWaterishColour(77, 128, 179)).toBe(true); // a blue water label
+    expect(isWaterishColour(221, 237, 242)).toBe(true); // a label's white halo over water
+    expect(isWaterishColour(...LAND)).toBe(false);
+    expect(isWaterishColour(200, 250, 204)).toBe(false); // park
+    expect(isWaterishColour(170, 224, 203)).toBe(false); // sports pitch, greener than blue
+    expect(isWaterishColour(221, 236, 236)).toBe(false); // glacier, barely blue
+    expect(isWaterishColour(141, 97, 139)).toBe(false); // a sea border line itself
+  });
+
+  it("does not make a wall of a sea border line or a ferry route across the water", () => {
+    // A purple line 3 px wide through the middle of open water.
+    const pixel = (x: number, y: number) => (y >= 127 && y <= 129 ? ([141, 97, 139] as const) : WATER);
+    for (let y = 120; y <= 136; y++) expect(rippleWaterAt(pixel, 100, y)).toBe(true);
+    // The exact-colour rule used for the property answer would call the line land.
+    expect(waterShareAround(pixel, 100, 128)).toBeLessThan(0.6);
+  });
+
+  it("keeps a straight coast where it is drawn", () => {
+    const pixel = (x: number) => (x < 128 ? LAND : WATER);
+    expect(rippleWaterAt(pixel, 124, 100)).toBe(false);
+    expect(rippleWaterAt(pixel, 127, 100)).toBe(false);
+    expect(rippleWaterAt(pixel, 128, 100)).toBe(true);
+    expect(rippleWaterAt(pixel, 131, 100)).toBe(true);
   });
 });
 

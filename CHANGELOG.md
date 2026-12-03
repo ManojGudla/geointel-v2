@@ -1,5 +1,52 @@
 # Changelog
 
+## v3.7.8
+
+### Fixed
+- Waves glitched at land borders (3 December 2026): they bounced off the
+  coast with bright jagged lines, and off lines drawn on the sea (sea
+  borders, ferry routes, label halos) as if those were walls, which on the
+  satellite map left hard white blocks in open sea. Now:
+  - the waves read water loosely (any bluish colour the map draws on water,
+    half of a 7 x 7 patch), so lines and labels on the sea are not walls
+    and a straight coast stays where it is drawn;
+  - the last 8 cells (24 px) before land act like a beach: the waves are
+    soaked up gradually and their light fades out, so no line is drawn
+    round the coast. On a test basin the water by the shore moved about a
+    tenth as much as against a plain wall;
+  - gentler light (glints at most 55% white instead of 85%), shorter wakes,
+    and a jump of more than 90 px starts a new wake instead of cutting a
+    straight line through the water;
+  - at most 5,000 new cells are looked up per frame, so a fast sweep cannot
+    stall a frame.
+  Checked in headless Chrome with drawn test tiles (coast, sea label, sea
+  border; Standard and Satellite): before, the waves bounced off the border
+  line and left jagged white blocks; after, they cross it and fade at the
+  shore. Not yet checked on the live site with real tiles.
+
+## v3.7.7
+
+### Fixed
+- Population answered too late for the app. The live check measured 24 and
+  28 seconds for Hyderabad, past the 20 seconds the app waits for any
+  answer, so the Population panel gave up first. The sources are now asked
+  side by side after 3 seconds instead of one after another, and the
+  answer always comes by 15 seconds: Wikidata's detailed figure (with
+  density) when it is ready, else its simple figure, else OpenStreetMap's.
+
+### Changed
+- Privacy page: it now says that feedback and job applications store the
+  sender's IP address and browser, and, under "not yet true", that these
+  are not erased automatically yet.
+- Admin dashboard: warns the signed-in owner when the server's admin key
+  is shorter than 20 characters. Short keys still work.
+
+### Added
+- supabase/migrations/0007_erase_old_ip_addresses.sql: erases the IP
+  address and browser of submissions older than 30 days, keeping the
+  message, every day (pg_cron). Not run automatically: it deletes data in
+  the live database, so the owner runs it. Tested on a local PostgreSQL 16.
+
 ## v3.7.6
 
 Asked for on 30 November 2026, before a review by the Apple Maps spec team:

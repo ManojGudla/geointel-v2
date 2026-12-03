@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describeDevice, maskIp, relativeTime, toCsv, weekOverWeek, initials } from "@/features/admin/adminFormat";
 
@@ -23,8 +23,9 @@ const updateMaintenance = vi.fn(async (_key: string, input: { action: string }) 
   maintenance: { ...maintenanceState, enabled: input.action === "enable" },
 }));
 
+const maintenanceAnswer = vi.hoisted(() => ({ weak: false }));
 vi.mock("@/services/maintenance", () => ({
-  fetchMaintenanceState: vi.fn(async () => ({ maintenance: maintenanceState, adminKeyValid: true, auditLog: [] })),
+  fetchMaintenanceState: vi.fn(async () => ({ maintenance: maintenanceState, adminKeyValid: true, ...(maintenanceAnswer.weak ? { adminKeyWeak: true } : {}), auditLog: [] })),
   updateMaintenance: (key: string, input: { action: string }) => updateMaintenance(key, input),
 }));
 
@@ -70,6 +71,16 @@ describe("admin console", () => {
   beforeEach(() => {
     updateMaintenance.mockClear();
     window.location.hash = "";
+  });
+
+  it("asks for a longer admin key when the server says it is short, and only then", async () => {
+    maintenanceAnswer.weak = true;
+    await renderUnlocked();
+    expect(await screen.findByText(/The admin key on the server is short \(under 20 characters\)/)).toBeTruthy();
+    cleanup();
+    maintenanceAnswer.weak = false;
+    await renderUnlocked();
+    expect(screen.queryByText(/The admin key on the server is short/)).toBeNull();
   });
 
   it("shows live status and real numbers on the overview", async () => {

@@ -1,4 +1,4 @@
-import { surfaceFromPixels, tilePixelAt, tileUrl, WATER_TILE_ZOOM } from "@/lib/water";
+import { rippleWaterAt, surfaceFromPixels, tilePixelAt, tileUrl, WATER_TILE_ZOOM } from "@/lib/water";
 
 /**
  * The browser's half of "is this point on water?" (see src/lib/water.ts).
@@ -103,6 +103,30 @@ export function surfaceAtNow(lat: number, lon: number, z: number): "water" | "la
   }
   const pixels = ready.get(key);
   return pixels ? judge(pixels, t.px, t.py) : null;
+}
+
+/**
+ * Whether the waves may run at the point (src/lib/water.ts, rippleWaterAt):
+ * undefined while its tile is loading (asking starts the load), null when
+ * the tile cannot be read.
+ */
+export function rippleWaterAtNow(lat: number, lon: number, z: number): boolean | null | undefined {
+  const t = tilePixelAt(lat, lon, z);
+  const key = `${t.z}/${t.x}/${t.y}`;
+  if (!ready.has(key)) {
+    void loadTile(t.z, t.x, t.y);
+    return undefined;
+  }
+  const pixels = ready.get(key);
+  if (!pixels) return null;
+  return rippleWaterAt(
+    (x, y) => {
+      const i = (y * 256 + x) * 4;
+      return [pixels.data[i]!, pixels.data[i + 1]!, pixels.data[i + 2]!];
+    },
+    t.px,
+    t.py
+  );
 }
 
 /** Only for tests. */

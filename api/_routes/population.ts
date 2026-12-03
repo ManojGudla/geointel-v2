@@ -203,10 +203,11 @@ export function simplePopulationQuery(lat: number, lon: number, radiusKm: number
  * the city's, not the suburb's, and the response names which place it used so
  * that choice is visible rather than hidden.
  */
-async function fromWikidata(lat: number, lon: number, radiusKm: number): Promise<PopulationDto | null> {
+async function fromWikidata(query: string, timeoutMs: number): Promise<PopulationDto | null> {
   /**
-   * Two filters here are the difference between a right and a wrong answer,
-   * and both were found by checking the live result rather than the code.
+   * Two filters in the queries are the difference between a right and a
+   * wrong answer, and both were found by checking the live result rather
+   * than the code.
    *
    * Asking only for "the most populous thing with coordinates within 25 km"
    * returned "Andhra Pradesh (1956-2014)" - 84 million - for a point in
@@ -220,33 +221,14 @@ async function fromWikidata(lat: number, lon: number, radiusKm: number): Promise
    *   FILTER NOT EXISTS P576  drops anything with a dissolution date, so a
    *                         former city or a renamed administrative body is
    *                         never reported as if it still existed.
+   *
+   * The detailed query picks the place the same way, then reads every
+   * non-deprecated population with its date and rank and every area WITH ITS
+   * UNIT, so the choice of figure and the unit conversion happen in
+   * pickFigures(), where they can be tested. The simple query is the safety
+   * net: the same place and population, without area.
    */
-  /*
-    One round trip in two steps. The inner query picks the place exactly as
-    before: the most populous existing human settlement within the radius.
-    The outer part then reads that place's statements in full - every
-    non-deprecated population with its date and rank, and every area as a
-    value WITH ITS UNIT - so the choice of figure and the unit conversion
-    happen in pickFigures(), where they can be tested.
-  */
-  const query = detailedPopulationQuery(lat, lon, radiusKm);
-
-  // Throws when Wikidata cannot be reached, so the handler can tell an outage
-  // apart from "no published figure". See sparqlQueryOrThrow.
-  let rows: SparqlRow[];
-  try {
-    rows = await sparqlQueryOrThrow(query);
-  } catch (error) {
-    /*
-      Safety net. If the detailed query is ever rejected (a query error, or a
-      timeout under load), ask the simpler question the app used before: the
-      place and its population, without area. The visitor still gets a
-      sourced, dated population; they only lose the density, which is the
-      safe direction. If this one fails too, the error goes to the handler.
-    */
-    console.error("[api/population] detailed query failed, retrying without area", error instanceof Error ? error.message : error);
-    rows = await sparqlQueryOrThrow(simplePopulationQuery(lat, lon, radiusKm));
-  }
+  const rows: SparqlRow[] = await sparqlQueryOrThrow(query, timeoutMs);
   const first = rows[0];
   if (!first?.placeLabel?.value) return null;
 
@@ -261,13 +243,114 @@ async function fromWikidata(lat: number, lon: number, radiusKm: number): Promise
     place: first.placeLabel.value,
     population: figures.population,
     year: figures.year,
-    // An area that gives an impossible density is almost certainly entered in
-    // the wrong unit or for the wrong thing, so neither is shown.
     areaKm2: plausible ? Math.round(figures.areaKm2! * 100) / 100 : null,
     densityPerKm2: plausible ? density : null,
     source: "Wikidata",
     sourceUrl: qid ? entityUrl(qid) : null,
   };
+}
+
+/*
+  Answering in time (1 December 2026). The live check measured this route at
+  24 and 28 seconds for Hyderabad, past the 20 seconds the browser waits for
+  any answer (src/services/apiClient.ts): the panel gave up before the
+  server did. The cause was waiting in turn. The detailed Wikidata question
+  ran until its 12 second limit, then the simple one was asked, then
+  OpenStreetMap.
+
+  Now the detailed question goes first, and if it has not answered within
+  HEDGE_AFTER_MS (or fails), the simple question and OpenStreetMap are asked
+  at once, beside it. The first good figure in order of preference wins:
+  the detailed one (it has the area, so density), else the simple one (the
+  detailed one gets DENSITY_GRACE_MS more to catch up), else
+  OpenStreetMap's. Whatever is known at POPULATION_DEADLINE_MS is the
+  answer, so the browser always hears back.
+*/
+/** The most the whole lookup may take, inside the browser's 20 second wait with room for the network. */
+export const POPULATION_DEADLINE_MS = 15_000;
+/** How long the detailed question has alone before the others are asked too. */
+export const HEDGE_AFTER_MS = 3_000;
+/** Once the simple question has a figure, how much longer to wait for the detailed one and its density. */
+export const DENSITY_GRACE_MS = 1_500;
+
+type Outcome<T> = { state: "pending" } | { state: "ok"; value: T } | { state: "failed" };
+interface Tracked<T> {
+  readonly outcome: Outcome<T>;
+  readonly settled: Promise<void>;
+}
+function track<T>(promise: Promise<T>): Tracked<T> {
+  const box: { outcome: Outcome<T> } = { outcome: { state: "pending" } };
+  const settled = promise.then(
+    (value) => {
+      box.outcome = { state: "ok", value };
+    },
+    (error) => {
+      console.error("[api/population]", error instanceof Error ? error.message : error);
+      box.outcome = { state: "failed" };
+    }
+  );
+  return {
+    get outcome() {
+      return box.outcome;
+    },
+    settled,
+  };
+}
+/** A pause that never keeps the server process alive on its own once the answer has gone. */
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, Math.max(0, ms)) as unknown as { unref?: () => void };
+    timer.unref?.();
+  });
+
+/**
+ * The population at a point, from whichever source answers in time: a
+ * figure, null when every source answered and none has one, or "failed"
+ * when the sources that could have had one did not answer.
+ */
+export async function lookupPopulation(lat: number, lon: number, now: () => number = Date.now): Promise<PopulationDto | null | "failed"> {
+  const start = now();
+  const left = () => POPULATION_DEADLINE_MS - (now() - start);
+
+  // 25 km catches the city you're standing in without reaching the next one.
+  const detailed = track(fromWikidata(detailedPopulationQuery(lat, lon, 25), 12_000));
+  await Promise.race([detailed.settled, sleep(HEDGE_AFTER_MS)]);
+  const d0 = detailed.outcome;
+  if (d0.state === "ok" && d0.value) return d0.value;
+
+  // Wikidata answered "no settlement with a figure here": only OpenStreetMap is left to ask.
+  const wikidataSaidNone = d0.state === "ok" && d0.value === null;
+  const simple = wikidataSaidNone ? null : track(fromWikidata(simplePopulationQuery(lat, lon, 25), Math.max(1_000, Math.min(12_000, left() - 500))));
+  const osm = track(fromOpenStreetMap(lat, lon, 25_000));
+
+  let simpleSince: number | null = null;
+  for (;;) {
+    const d = detailed.outcome;
+    const s = simple?.outcome ?? { state: "ok" as const, value: null };
+    const o = osm.outcome;
+    if (d.state === "ok" && d.value) return d.value;
+    if (s.state === "ok" && s.value) {
+      simpleSince ??= now();
+      // The detailed answer has the area, so density: give it a moment, unless it has already failed.
+      if (d.state !== "pending" || now() - simpleSince >= DENSITY_GRACE_MS || left() <= 0) return s.value;
+    }
+    const wikidataDone = d.state !== "pending" && s.state !== "pending";
+    const wikidataHasNone = wikidataDone && !(s.state === "ok" && s.value) && !(d.state === "ok" && d.value);
+    if (wikidataHasNone && o.state !== "pending") {
+      if (o.state === "ok" && o.value) return o.value;
+      // Nothing anywhere is only an answer when every source answered.
+      return d.state === "failed" && s.state === "failed" ? "failed" : o.state === "failed" ? "failed" : null;
+    }
+    if (left() <= 0) {
+      if (o.state === "ok" && o.value) return o.value;
+      return "failed";
+    }
+    const waits: Array<Promise<void>> = [sleep(Math.min(left(), simpleSince !== null ? DENSITY_GRACE_MS : left()))];
+    if (d.state === "pending") waits.push(detailed.settled);
+    if (simple && s.state === "pending") waits.push(simple.settled);
+    if (o.state === "pending") waits.push(osm.settled);
+    await Promise.race(waits);
+  }
 }
 
 /**
@@ -331,31 +414,14 @@ const handler: ApiHandler = async (req, res) => {
   const cached = cache.get(cacheKey);
   if (cached !== undefined) return ok(res, { population: cached });
 
-  let result: PopulationDto | null = null;
-  let sourceFailed = false;
-  try {
-    // 25 km catches the city you're standing in without reaching the next one.
-    result = await fromWikidata(lat, lon, 25);
-  } catch (error) {
-    sourceFailed = true;
-    console.error("[api/population] wikidata", error instanceof Error ? error.message : error);
-  }
-
-  if (!result) {
-    try {
-      result = await fromOpenStreetMap(lat, lon, 25_000);
-    } catch (error) {
-      sourceFailed = true;
-      console.error("[api/population] overpass", error instanceof Error ? error.message : error);
-    }
-  }
+  const result = await lookupPopulation(lat, lon);
 
   // "No published figure" is only true when every source answered. If one of
   // them failed, the honest answer is that the check failed: no-store, so
   // neither this instance nor the CDN remembers it, and the panel says
   // "couldn't reach the population sources" instead of claiming a gap in the
   // data. This used to be cached for a day as if nothing existed.
-  if (!result && sourceFailed) {
+  if (result === "failed") {
     return err(res, 502, "The population sources did not answer just now.", "PROVIDER_UNAVAILABLE");
   }
 
