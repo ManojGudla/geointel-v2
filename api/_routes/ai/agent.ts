@@ -49,10 +49,19 @@ const REQUEST_BUDGET_MS = 37_000;
   minutes, and the card shows when it was written.
 */
 const answers = new TtlCache<AgentResult>(15 * 60_000);
+/*
+  The last written answer for each agent and place, kept for 6 hours as a
+  stand-in (6 December 2026: "it should not fail"). When every AI provider is
+  out of its free allowance or down, the card shows that answer, which says
+  when it was written, instead of only the facts. Its evidence is the
+  evidence it was written from, kept with it, so nothing in it is unchecked.
+*/
+const lastGood = new TtlCache<AgentResult>(6 * 60 * 60_000);
 
 /** Forget kept answers. For tests, which ask about one place with different model replies. */
 export function resetAgentAnswers(): void {
   answers.clear();
+  lastGood.clear();
 }
 
 const handler: ApiHandler = async (req, res) => {
@@ -132,6 +141,9 @@ const handler: ApiHandler = async (req, res) => {
   const completion = await getAiCompletion(messages, { maxTokens: 1600, deadlineMs: Math.max(12_000, Math.min(30_000, remaining)) });
   steps.push({ step: "Writing the explanation (AI model)", status: completion.ok ? "ok" : "failed", ms: Date.now() - aiStarted });
   if (!completion.ok) {
+    // An answer written earlier for this agent and place, with its own evidence and time, beats facts alone.
+    const earlier = lastGood.get(cacheKey);
+    if (earlier) return ok(res, { result: { ...earlier, reusedBecause: completion.error } });
     // The facts stand without the model: show them, and say why there is
     // no summary. See FACTS_ONLY_MODEL.
     const result: AgentResult = {
@@ -160,7 +172,10 @@ const handler: ApiHandler = async (req, res) => {
     model: completion.model,
     removedSentences: checked.removed,
   };
-  if (checked.findings.length) answers.set(cacheKey, result);
+  if (checked.findings.length) {
+    answers.set(cacheKey, result);
+    lastGood.set(cacheKey, result);
+  }
   ok(res, { result });
 };
 

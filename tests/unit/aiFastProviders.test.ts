@@ -129,3 +129,59 @@ describe("the fast providers", () => {
     expect(configuredAiProviders({} as NodeJS.ProcessEnv)).toEqual([]);
   });
 });
+
+/*
+  6 December 2026: "make strong fixes on AI ... it should not fail" for four
+  months with nobody editing the code. MOCK providers, as above.
+*/
+describe("Gemini over the coming months", () => {
+  beforeEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.GROQ_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_MODEL;
+    process.env.GEMINI_API_KEY = "test-gemini";
+    resetProviderPauses();
+    resetAiPause();
+  });
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllGlobals();
+  });
+
+  it("falls through to Google's -latest aliases when the pinned models are retired", async () => {
+    const calls = stubFetch(({ model }) => (model.endsWith("-latest") ? answer("Still answering.") : reply(404, { error: { message: `models/${model} is not found` } })));
+    const result = await getAiCompletion([{ role: "user", content: "hi" }]);
+    expect(result.ok).toBe(true);
+    expect(calls.map((c) => c.model)).toEqual(["gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-flash-lite-latest"]);
+  });
+
+  it("asks again without a temperature when a newer model refuses one", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        bodies.push(body);
+        return "temperature" in body ? reply(400, { error: { message: "temperature is not supported for this model" } }) : answer("Answered without it.");
+      })
+    );
+    const result = await getAiCompletion([{ role: "user", content: "hi" }]);
+    expect(result.ok).toBe(true);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]!.model).toBe(bodies[1]!.model);
+    expect("temperature" in bodies[1]!).toBe(false);
+  });
+
+  it("tries the next model when one has no free allowance at all, without pausing Gemini", async () => {
+    const calls = stubFetch(({ model }) =>
+      model === "gemini-3.1-flash-lite" ? reply(429, { error: { message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3.1-flash-lite" } }) : answer("From the next model.")
+    );
+    const first = await getAiCompletion([{ role: "user", content: "hi" }]);
+    expect(first.ok).toBe(true);
+    expect(calls.map((c) => c.model)).toEqual(["gemini-3.1-flash-lite", "gemini-2.5-flash"]);
+    // Gemini was not paused: the next question asks it again straight away.
+    const again = await getAiCompletion([{ role: "user", content: "hi again" }]);
+    expect(again.ok).toBe(true);
+  });
+});
