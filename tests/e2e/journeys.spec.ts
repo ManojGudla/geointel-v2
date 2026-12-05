@@ -131,3 +131,25 @@ test("site plans: a record opens in the app, the satellite photo links to its da
 function AT_NOW(): string {
   return new Date().toISOString();
 }
+
+test("the tools under the search box are one row; Nearby holds the near-you searches and Guide says what each tool does", async ({ page }) => {
+  await page.goto("/");
+  const row = page.locator(".quick-actions__row");
+  await expect(row).toBeVisible();
+  // One row of seven, no second row of category chips until asked for.
+  await expect(row.getByRole("button")).toHaveCount(7);
+  await expect(page.getByRole("button", { name: /Fuel/ })).toHaveCount(0);
+  const box = await page.locator(".workspace__search").boundingBox();
+  expect(box!.height).toBeLessThan(120);
+  await row.getByRole("button", { name: /Nearby/ }).click();
+  for (const label of ["Everything nearby", "Fuel", "ATM", "Hospital", "Food", "Metro & bus", "Pharmacy"]) {
+    await expect(page.getByRole("button", { name: new RegExp(label) })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Fuel/ })).toHaveCount(0);
+  await row.getByRole("button", { name: /Guide/ }).click();
+  await expect(page.locator("#quick-actions-guide")).toContainText("Site plans");
+  await expect(page.locator("#quick-actions-guide")).toContainText("Ask maNOWj");
+  // The location button keeps its name for screen readers, though it shows only its icon.
+  await expect(page.getByRole("button", { name: "Use my location" })).toBeVisible();
+});

@@ -1,5 +1,47 @@
 # Changelog
 
+## v3.7.9
+
+Asked for on 6 December 2026: the search area took too much of the map,
+people kept asking how to use it and could not find features, real-time
+navigation misbehaved, and the site has to run for four months without
+changes.
+
+### Changed
+- The map's top bar is one row: Directions, What's here, Site plans,
+  Nearby, Measure, Report, Guide. The search area is 94 px tall on a
+  computer, down from about 170. Nearby opens the near-you searches (Fuel,
+  ATM, Hospital, Food, Metro & bus, Pharmacy, Café, Everything nearby) just
+  under it; Guide says in one line what each tool does and links to the
+  full guide. The location button is icon-only (still named for screen
+  readers). Nothing was removed.
+
+### Fixed
+- Navigation: a gap in the GPS (15 seconds without a fix) no longer ends
+  the trip; one GPS watch lasts the whole trip instead of restarting at
+  every stage; a reroute keeps the old route until the new one arrives and
+  goes back to it if the new one fails; the screen stays on while
+  navigating; the map turns with the road only above about 7 km/h, and
+  smoothly.
+- Directions: routers are asked 4 seconds apart within 15 seconds, so a
+  hung router no longer runs past the app's 20-second wait. When the
+  walking or cycling router is down, a road route from the driving router
+  is offered, timed at walking or cycling speed, with a note saying so.
+- AI: after the pinned Gemini models come Google's "-latest" aliases, so a
+  retired model does not stop the answers; a model refusing a temperature
+  is asked again without one; a model with no free allowance moves to the
+  next instead of pausing Gemini. Agents show their last written answer
+  (up to 6 hours old, with its time) when every AI provider is down.
+- Property type, the area report and population serve their last good
+  answer (3 hours, 24 hours and 7 days old at most), marked stale, when
+  every source is down, as happened on 3 December.
+
+### Verified, and not
+- Unit tests (1,976), type check, build, end-to-end tests (14, phone and
+  desktop) and the colour-contrast check pass. Provider, GPS and router
+  behaviour is tested with fakes (MOCK); none of it was checked against
+  the live services, and live navigation was not driven on a real phone.
+
 ## v3.7.8
 
 ### Fixed
