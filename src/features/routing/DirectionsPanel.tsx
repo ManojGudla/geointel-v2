@@ -290,6 +290,11 @@ export function DirectionsPanel() {
             </div>
           )}
 
+          {route.note && (
+            <p className="directions-panel__source" role="note">
+              {route.note}
+            </p>
+          )}
           <p className="directions-panel__source">
             Route from {route.source} · OpenStreetMap data. Live traffic is not included.
           </p>

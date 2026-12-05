@@ -254,3 +254,14 @@ export function announceDistance(metres: number): string {
   if (metres < 1000) return `In ${Math.round(metres / 10) * 10} m`;
   return `In ${(metres / 1000).toFixed(1)} km`;
 }
+
+
+/**
+ * A step of the way from the map's bearing towards the heading, the short
+ * way round (350 to 10 degrees is 20 degrees, not 340). Smooths a jumpy
+ * compass so the map turns with the road instead of twitching.
+ */
+export function smoothBearing(current: number, heading: number, share = 0.4): number {
+  const delta = ((((heading - current) % 360) + 540) % 360) - 180;
+  return (current + delta * share + 360) % 360;
+}

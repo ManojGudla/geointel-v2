@@ -266,18 +266,32 @@ describe("navigation store", () => {
     expect(useNavigationStore.getState().accuracyMeters).toBeNull();
   });
 
-  it("counts reroutes and restarts the forward search from the new route's start", () => {
+  it("counts a reroute without claiming it is done: the new route's arrival finishes it (useNavigation)", () => {
+    // Changed 6 December 2026: the store used to jump back to "navigating" and restart the search here,
+    // before the new route existed, so the old line vanished and a failed reroute left no route at all.
     useNavigationStore.getState().start();
     useNavigationStore.getState().update({ searchFromIndex: 30 });
+    useNavigationStore.getState().setState("rerouting");
     useNavigationStore.getState().noteReroute();
     expect(useNavigationStore.getState().rerouteCount).toBe(1);
-    expect(useNavigationStore.getState().searchFromIndex).toBe(0);
-    expect(useNavigationStore.getState().state).toBe("navigating");
+    expect(useNavigationStore.getState().searchFromIndex).toBe(30);
+    expect(useNavigationStore.getState().state).toBe("rerouting");
   });
 
   it("stops following when asked, so panning away doesn't fight the camera", () => {
     useNavigationStore.getState().start();
     useNavigationStore.getState().setFollowing(false);
     expect(useNavigationStore.getState().following).toBe(false);
+  });
+});
+
+describe("turning the map with the road", () => {
+  it("turns part of the way towards the heading, the short way round", async () => {
+    const { smoothBearing } = await import("../../src/features/routing/navigation/navMath");
+    expect(smoothBearing(0, 90)).toBeCloseTo(36);
+    // 350 to 10 is 20 degrees clockwise, not 340 back round.
+    expect(smoothBearing(350, 10)).toBeCloseTo(358);
+    expect(smoothBearing(10, 350)).toBeCloseTo(2);
+    expect(smoothBearing(180, 180)).toBeCloseTo(180);
   });
 });

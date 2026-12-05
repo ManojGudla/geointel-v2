@@ -46,6 +46,9 @@ export function NavigationHud() {
 
   if (state === "idle") return null;
 
+  // A weak-signal note while the trip carries on (useNavigation.ts), not the "can't navigate" card.
+  const weakSignal = error && state !== "denied" && state !== "unavailable" ? error : null;
+
   if (state === "denied" || state === "unavailable") {
     return (
       <div className="nav-hud nav-hud--problem" role="alert">
@@ -126,6 +129,11 @@ export function NavigationHud() {
         {poorAccuracy && (
           <p className="nav-hud__accuracy">
             Your position is only accurate to about {Math.round(accuracyMeters!)} m right now. The marker may wander.
+          </p>
+        )}
+        {weakSignal && (
+          <p className="nav-hud__accuracy" role="status">
+            {weakSignal}
           </p>
         )}
         {rerouteCount > 0 && state === "navigating" && (
