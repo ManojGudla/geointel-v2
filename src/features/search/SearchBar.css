@@ -113,6 +113,38 @@
   }
 }
 
+/*
+  Icon only at every width now (6 December 2026): the words "Use My
+  Location" took a fifth of the search row on a computer and squeezed the
+  box people type in. The button keeps its name for screen readers and its
+  tooltip, and pulses while it is finding you.
+*/
+.search-bar__locate-label {
+  display: none;
+}
+
+.search-bar__locate {
+  padding: var(--space-3);
+  min-width: 48px;
+  justify-content: center;
+}
+
+.search-bar__locate:disabled > span[aria-hidden="true"] {
+  animation: search-bar-locating 1s ease-in-out infinite;
+}
+
+@keyframes search-bar-locating {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-bar__locate:disabled > span[aria-hidden="true"] {
+    animation: none;
+  }
+}
+
 .search-bar__locate:hover:not(:disabled) {
   background: var(--color-brand-100);
   border-color: var(--color-brand-400);

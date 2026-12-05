@@ -15,7 +15,7 @@ interface Chip {
   radiusMeters: number;
 }
 
-const CHIPS: Chip[] = [
+export const NEAR_ME_CHIPS: Chip[] = [
   // "Fuel" rather than "Petrol": it is the word every visitor reads the same
   // way, whether they would say petrol or gas.
   { id: "petrol", icon: "⛽", label: "Fuel", radiusMeters: 5000 },
@@ -37,7 +37,12 @@ const CHIPS: Chip[] = [
  * centre of the map - and the Analyse panel says which point it measured
  * from, so nobody mistakes the map centre for where they are standing.
  */
-export function NearMeChips() {
+/**
+ * The near-me search itself, shared by this row and by the Nearby menu in
+ * the quick actions (6 December 2026: the row was folded into that menu to
+ * give the map back the space; nothing was removed).
+ */
+export function useNearMeSearch() {
   const [busy, setBusy] = useState<NearbyCategory | null>(null);
   const run = useRunAnalysis();
   const openSection = useShellStore((s) => s.openSection);
@@ -61,6 +66,15 @@ export function NearMeChips() {
     await run({ operation: "within", origin, category: chip.id, radiusMeters: chip.radiusMeters }).catch(() => undefined);
     setBusy(null);
   };
+
+  return { busy, search };
+}
+
+export type NearMeChip = Chip;
+
+export function NearMeChips() {
+  const { busy, search } = useNearMeSearch();
+  const CHIPS = NEAR_ME_CHIPS;
 
   return (
     <div className="near-me" role="group" aria-label="Find near me">
