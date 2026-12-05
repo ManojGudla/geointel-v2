@@ -201,6 +201,26 @@ describe("api/ai/agent", () => {
     expect(result.steps!.at(-1)).toEqual(expect.objectContaining({ step: "Writing the explanation (AI model)", status: "failed" }));
   });
 
+  it("shows the answer written earlier for the same place when the AI cannot write now (6 December 2026)", async () => {
+    state.reply = "The Eiffel Tower area has 6 mapped shops [E2].";
+    const first = resultOf(await post({ kind: "gis", anchor: EIFFEL }));
+    expect(first.findings!.length).toBeGreaterThan(0);
+    // Fifteen minutes on, the quick cache has expired; the AI is out of allowance.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 20 * 60_000);
+    state.fail = "busy";
+    const later = resultOf(await post({ kind: "gis", anchor: EIFFEL }));
+    expect(later.summary).toBe(first.summary);
+    expect(later.generatedAt).toBe(first.generatedAt);
+    expect(later.reusedBecause).toBe("busy");
+    // After 6 hours it is too old to stand in: the checked facts alone come back.
+    vi.setSystemTime(Date.now() + 6 * 60 * 60_000);
+    const stale = resultOf(await post({ kind: "gis", anchor: EIFFEL }));
+    expect(stale.reusedBecause).toBeUndefined();
+    expect(stale.summary).toBe("A written summary wasn't available for this one, so here are the facts maNOWj checked.");
+    vi.useRealTimers();
+  });
+
   it("rejects an unknown agent kind", async () => {
     const r = await post({ kind: "astrology", anchor: EIFFEL });
     expect(r.statusCode).toBe(400);

@@ -164,6 +164,11 @@ export interface AgentResult {
    * the reason, in words a visitor can read. The evidence is still real.
    */
   aiUnavailable?: string;
+  /**
+   * Set when the AI could not write just now and this is the answer written
+   * earlier (see generatedAt) for the same agent and place, within 6 hours.
+   */
+  reusedBecause?: string;
 }
 
 /** One agent's part of a team answer (the orchestrator, /api/ai/ask). */

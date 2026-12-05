@@ -27,6 +27,27 @@ const OFF_ROUTE_STRIKES = 3;
 /** Never reroute more often than this, whatever the GPS is doing. */
 const REROUTE_COOLDOWN_MS = 15_000;
 
+/*
+  Fixed on 6 December 2026, after "real time navigation not working properly":
+
+  1. A gap in the GPS ended the trip. Fifteen seconds without a fix (a tunnel,
+     a flyover, a tall street, the first fix after starting) called the error
+     handler, which set "unavailable", which stopped watching for good. Now
+     only a refused permission ends the trip; anything else is shown as a weak
+     signal and the watch carries on, so the trip resumes with the next fix.
+  2. A reroute claimed to be finished before it had started: the store went
+     straight back to "navigating" while the new route was still being
+     fetched, the old line vanished from the map, and if the new route failed
+     the trip went on with no route at all. Now the old route stays on screen
+     and in use until the new one arrives (useRoute keeps it), the trip says
+     "Re-routing" meanwhile, and a failed reroute goes back to the old route
+     and tries again after the cool-down.
+  3. Phones turned the screen off mid-trip, which stops the page and the GPS.
+     A screen wake lock is held while navigating, where the browser has one.
+*/
+/** A weak-signal note, shown while the trip carries on. */
+export const WEAK_SIGNAL = "Weak GPS signal: waiting for your position. Navigation carries on as soon as it is back.";
+
 export function useNavigation() {
   const state = useNavigationStore((s) => s.state);
   const update = useNavigationStore((s) => s.update);
@@ -40,6 +61,51 @@ export function useNavigation() {
 
   const option = routeQuery.data?.options?.[selectedOption] ?? routeQuery.data?.options?.[0];
 
+  // Where the trip started before the last reroute, to go back to if the new route cannot be had.
+  const beforeRerouteRef = useRef<ReturnType<typeof useRouteStore.getState>["from"]>(null);
+
+  // A reroute is finished when its own route arrives (not the old one kept on screen meanwhile) or fails.
+  useEffect(() => {
+    if (state !== "rerouting") return;
+    if (routeQuery.isError) {
+      const previous = beforeRerouteRef.current;
+      if (previous) setFrom(previous);
+      setState("navigating");
+      return;
+    }
+    if (routeQuery.data && !routeQuery.isPlaceholderData && !routeQuery.isFetching) {
+      update({ searchFromIndex: 0 });
+      setState("navigating");
+    }
+  }, [state, routeQuery.data, routeQuery.isPlaceholderData, routeQuery.isFetching, routeQuery.isError, setFrom, setState, update]);
+
+  // Keep the screen on while navigating: a phone that goes to sleep stops the page and the GPS with it.
+  useEffect(() => {
+    const active = state === "navigating" || state === "locating" || state === "rerouting";
+    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+    if (!active || !wakeLock) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+    const acquire = () => {
+      if (document.visibilityState !== "visible") return;
+      wakeLock
+        .request("screen")
+        .then((l) => {
+          if (cancelled) void l.release().catch(() => undefined);
+          else lock = l;
+        })
+        .catch(() => undefined);
+    };
+    acquire();
+    // The browser drops the lock whenever the page is hidden; take it again on return.
+    document.addEventListener("visibilitychange", acquire);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", acquire);
+      if (lock) void lock.release().catch(() => undefined);
+    };
+  }, [state]);
+
   // Live values the watch callback needs, held in refs so changing them never
   // tears down and restarts the GPS watch (which would drop the first fix and
   // make navigation stutter every time a number updated).
@@ -49,8 +115,17 @@ export function useNavigation() {
   const lastRerouteRef = useRef(0);
   const watchIdRef = useRef<number | null>(null);
 
+  /*
+    The GPS watch depends on whether a trip is on, not on which stage it is
+    at. It used to depend on the stage, so every change (finding you, then
+    navigating, then each reroute) tore the watch down and started a new one,
+    and a phone can take seconds to give a fresh high-accuracy fix: the trip
+    stalled at exactly the moments it mattered (6 December 2026).
+  */
+  const watching = state === "navigating" || state === "locating" || state === "rerouting";
+
   useEffect(() => {
-    if (state !== "navigating" && state !== "locating" && state !== "rerouting") {
+    if (!watching) {
       // Not navigating: make sure no watch is left running. A forgotten
       // geolocation watch keeps the GPS radio awake and drains the battery
       // long after the user thought they'd stopped.
@@ -74,6 +149,9 @@ export function useNavigation() {
         const current = optionRef.current;
         const position: Coord = [fix.coords.longitude, fix.coords.latitude];
 
+        // A fix has arrived: any weak-signal note is out of date.
+        if (useNavigationStore.getState().error === WEAK_SIGNAL) setError(null);
+
         const base = {
           position,
           accuracyMeters: fix.coords.accuracy ?? null,
@@ -85,7 +163,8 @@ export function useNavigation() {
 
         if (!current || current.geometry.length < 2) {
           update({ ...base, snapped: position });
-          setState("navigating");
+          // Still waiting for a route (the first one, or a reroute): say so rather than claim to be navigating.
+          if (useNavigationStore.getState().state === "locating") setState("navigating");
           return;
         }
 
@@ -121,9 +200,10 @@ export function useNavigation() {
         if (isOffRoute(snapped.offRouteMeters, base.accuracyMeters)) {
           strikesRef.current += 1;
           const cooledDown = Date.now() - lastRerouteRef.current > REROUTE_COOLDOWN_MS;
-          if (strikesRef.current >= OFF_ROUTE_STRIKES && cooledDown) {
+          if (strikesRef.current >= OFF_ROUTE_STRIKES && cooledDown && useNavigationStore.getState().state !== "rerouting") {
             strikesRef.current = 0;
             lastRerouteRef.current = Date.now();
+            beforeRerouteRef.current = useRouteStore.getState().from;
             setState("rerouting");
             // Moving the trip's start to where you actually are re-runs the
             // route query through its existing key - a real new route from
@@ -138,7 +218,9 @@ export function useNavigation() {
           }
         } else {
           strikesRef.current = 0;
-          if (useNavigationStore.getState().state !== "navigating") setState("navigating");
+          // Back on the line. A reroute in flight finishes by itself when its route arrives (see above).
+          const now = useNavigationStore.getState().state;
+          if (now !== "navigating" && now !== "rerouting") setState("navigating");
         }
       },
       (error) => {
@@ -147,12 +229,9 @@ export function useNavigation() {
         if (error.code === error.PERMISSION_DENIED) {
           setState("denied");
           setError("Location permission was denied. Allow it in your browser's site settings to navigate.");
-        } else if (error.code === error.POSITION_UNAVAILABLE) {
-          setState("unavailable");
-          setError("Your position isn't available right now. GPS may be blocked indoors.");
         } else {
-          setState("unavailable");
-          setError("Couldn't get your location in time. Try again outdoors or near a window.");
+          // A gap, not the end: the watch keeps running and the next fix resumes the trip.
+          setError(WEAK_SIGNAL);
         }
       },
       { enableHighAccuracy: true, maximumAge: 2_000, timeout: 15_000 }
@@ -164,7 +243,7 @@ export function useNavigation() {
         watchIdRef.current = null;
       }
     };
-  }, [state, update, setState, setError, noteReroute, setFrom]);
+  }, [watching, update, setState, setError, noteReroute, setFrom]);
 
   // Belt and braces: clear the watch if this hook unmounts for any reason.
   useEffect(

@@ -124,26 +124,33 @@ const handler: ApiHandler = async (req, res) => {
   let data = cached;
   let source = "";
 
+  // Walking and cycling times re-estimated from a driving route, when their own router is down.
+  let estimatedFromRoads = false;
+
   if (!data) {
-    let lastError = "";
-    for (const base of routers) {
-      try {
-        const url = `${base}/${fromLon},${fromLat};${toLon},${toLat}?alternatives=true&steps=true&geometries=geojson&overview=full`;
-        const response = await fetchWithTimeout(url, {}, 12_000);
-        if (!response.ok) {
-          lastError = `${base} returned HTTP ${response.status}`;
-          continue;
-        }
-        const json = (await response.json()) as OsrmResponse;
-        if (json.code !== "Ok" || !json.routes?.length) {
-          lastError = `${base} returned no route (${json.code})`;
-          continue;
-        }
-        data = json;
-        source = new URL(base).hostname;
-        break;
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : `${base} request failed`;
+    const path = `${fromLon},${fromLat};${toLon},${toLat}?alternatives=true&steps=true&geometries=geojson&overview=full`;
+    const started = Date.now();
+    const left = () => ROUTE_DEADLINE_MS - (Date.now() - started);
+    const own = await firstRoute(routers.map((base) => `${base}/${path}`), left);
+    let lastError = own.error;
+    if (own.data) {
+      data = own.data;
+      source = own.source;
+    } else if (mode !== "car" && !own.noRoute && left() > 1_500) {
+      /*
+        Walking and cycling have one free router each. When it is down, a
+        route along the roads from the driving routers is still a usable
+        way there (6 December 2026: "it should not fail"), so it is offered,
+        with the times worked out at walking or cycling speed and a note
+        that footpaths and shortcuts are not in it.
+      */
+      const roads = await firstRoute(ROUTERS.car!.map((base) => `${base}/${path}`), left);
+      if (roads.data) {
+        data = roads.data;
+        source = roads.source;
+        estimatedFromRoads = true;
+      } else {
+        lastError = `${lastError}; ${roads.error}`;
       }
     }
 
@@ -161,7 +168,7 @@ const handler: ApiHandler = async (req, res) => {
         unreachable there is no failover, and saying so is more use than
         implying a retry will help.
       */
-      const noRouteFound = lastError.includes("NoRoute") || lastError.includes("no route");
+      const noRouteFound = own.noRoute || lastError.includes("NoRoute") || lastError.includes("no route");
       if (noRouteFound) {
         return err(
           res,
@@ -180,8 +187,11 @@ const handler: ApiHandler = async (req, res) => {
       }
       return err(res, 502, "Every routing provider is unreachable right now. Please try again shortly.", "PROVIDER_UNAVAILABLE");
     }
-    cache.set(cacheKey, data);
+    // A stand-in from the driving routers is not kept: the next request tries the real walking or cycling router first.
+    if (!estimatedFromRoads) cache.set(cacheKey, data);
   }
+
+  if (estimatedFromRoads) data = atSpeed(data, mode === "walk" ? WALK_MPS : BIKE_MPS);
 
   const routes = data.routes!;
   const primary = routes[0]!;
@@ -241,9 +251,91 @@ const handler: ApiHandler = async (req, res) => {
       source: source || "OSRM",
       steps: options[0]!.steps,
       options,
+      ...(estimatedFromRoads
+        ? {
+            note: `The ${mode === "walk" ? "walking" : "cycling"} router is not responding, so this follows the roads from the driving router, with times worked out at ${mode === "walk" ? "4.7" : "15"} km/h. Footpaths and shortcuts are not included.`,
+          }
+        : {}),
     },
   });
 };
+
+/** The most a route lookup may take, inside the 20 seconds the app waits for any answer. */
+export const ROUTE_DEADLINE_MS = 15_000;
+/** If a router has not answered by then, the next one is asked alongside it. */
+export const ROUTE_STAGGER_MS = 4_000;
+const WALK_MPS = 1.3;
+const BIKE_MPS = 4.2;
+
+/** The same route with every time worked out at a steady speed (walking or cycling along driving roads). */
+function atSpeed(data: OsrmResponse, metresPerSecond: number): OsrmResponse {
+  return {
+    ...data,
+    routes: (data.routes ?? []).map((route) => ({
+      ...route,
+      duration: route.distance / metresPerSecond,
+      legs: (route.legs ?? []).map((leg) => ({
+        ...leg,
+        steps: (leg.steps ?? []).map((step) => ({ ...step, duration: step.distance / metresPerSecond })),
+      })),
+    })),
+  };
+}
+
+/**
+ * The first good answer from a list of OSRM routers, asked a few seconds
+ * apart rather than one after another: a router that hangs no longer holds
+ * the whole answer past the app's 20 seconds (two in turn could take 24).
+ * "No route" from any of them is final: another router has the same roads.
+ */
+async function firstRoute(urls: string[], left: () => number): Promise<{ data?: OsrmResponse; source: string; error: string; noRoute: boolean }> {
+  const errors: string[] = [];
+  let noRoute = false;
+  return new Promise((resolve) => {
+    let pending = urls.length;
+    let done = false;
+    const finish = (value: { data?: OsrmResponse; source: string; error: string; noRoute: boolean }) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    const failed = (message: string) => {
+      errors.push(message);
+      pending -= 1;
+      if (pending === 0) finish({ source: "", error: errors.join("; "), noRoute });
+    };
+    urls.forEach((url, index) => {
+      const start = () => {
+        if (done) return;
+        const budget = Math.max(1_000, Math.min(12_000, left()));
+        fetchWithTimeout(url, {}, budget)
+          .then(async (response) => {
+            if (!response.ok) return failed(`${new URL(url).hostname} returned HTTP ${response.status}`);
+            const json = (await response.json()) as OsrmResponse;
+            if (json.code !== "Ok" || !json.routes?.length) {
+              if (json.code === "NoRoute") {
+                noRoute = true;
+                return finish({ source: "", error: `${new URL(url).hostname} returned no route (NoRoute)`, noRoute: true });
+              }
+              return failed(`${new URL(url).hostname} returned no route (${json.code})`);
+            }
+            finish({ data: json, source: new URL(url).hostname, error: "", noRoute: false });
+          })
+          .catch((error: unknown) => failed(error instanceof Error ? error.message : `${new URL(url).hostname} request failed`));
+      };
+      if (index === 0) start();
+      else later(start, ROUTE_STAGGER_MS * index);
+    });
+    // Whatever has happened by the deadline is the answer.
+    later(() => finish({ source: "", error: errors.length ? errors.join("; ") : "no router answered in time", noRoute }), Math.max(0, left()));
+  });
+}
+
+/** A timer that never keeps the server process alive on its own once the answer has gone. */
+function later(fn: () => void, ms: number): void {
+  const timer = setTimeout(fn, ms) as unknown as { unref?: () => void };
+  timer.unref?.();
+}
 
 // Private, not shared: this URL carries where the visitor is and where they
 // are going.

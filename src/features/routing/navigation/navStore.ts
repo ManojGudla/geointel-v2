@@ -95,5 +95,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
   setError: (error) => set({ error }),
   setFollowing: (following) => set({ following }),
   update: (patch) => set(patch),
-  noteReroute: () => set({ rerouteCount: get().rerouteCount + 1, searchFromIndex: 0, state: "navigating" }),
+  // Counts the reroute only. The trip stays "rerouting" (and keeps following the old line) until the new
+  // route has actually arrived: useNavigation switches back to "navigating" then (6 December 2026).
+  noteReroute: () => set({ rerouteCount: get().rerouteCount + 1 }),
 }));

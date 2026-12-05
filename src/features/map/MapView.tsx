@@ -13,6 +13,7 @@ import { bucketFeature, LAYER_DEFS, pickVisibleLayer } from "@/features/gis/laye
 import { useRoute } from "@/features/routing/useRoute";
 import { useRouteStore } from "@/stores/routeStore";
 import { useNavigationStore } from "@/features/routing/navigation/navStore";
+import { smoothBearing } from "@/features/routing/navigation/navMath";
 import { selectMapPoint } from "@/features/location/selectPoint";
 import { useBuildings3D } from "./useBuildings3D";
 import { buildingColorExpression, buildingsToGeoJSON, pointInsideFootprint } from "./buildings3d";
@@ -558,6 +559,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
   const navSnapped = useNavigationStore((s) => s.snapped);
   const navAccuracy = useNavigationStore((s) => s.accuracyMeters);
   const navHeading = useNavigationStore((s) => s.heading);
+  const navSpeed = useNavigationStore((s) => s.speed);
   const navFollowing = useNavigationStore((s) => s.following);
   const navActive = navState === "navigating" || navState === "locating" || navState === "rerouting";
 
@@ -1275,16 +1277,21 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     // driving navigator - but only when the device actually reports a
     // heading, since a desktop reports null and a map that snapped to north
     // on every fix would be worse than one that never rotated.
+    // Turned to the direction of travel only when actually moving (about 7 km/h and up), and smoothly:
+    // a phone's compass heading at walking pace or standing still swings by tens of degrees between
+    // fixes, which spun the whole map (6 December 2026, "navigation not working properly").
+    const moving = navHeading !== null && (navSpeed ?? 0) >= 2;
+    const bearing = moving ? smoothBearing(map.getBearing(), navHeading) : undefined;
     map.easeTo({
       center: navSnapped,
       zoom: Math.max(map.getZoom(), 16.5),
-      ...(navHeading !== null ? { bearing: navHeading, pitch: 50 } : {}),
+      ...(bearing !== undefined ? { bearing, pitch: 50 } : {}),
       duration: 900,
       // Marked so the drag handler below can tell OUR camera moves from the
       // user's, and only stop following for the user's.
       essential: true,
     });
-  }, [navSnapped, navAccuracy, navHeading, navFollowing, navActive]);
+  }, [navSnapped, navAccuracy, navHeading, navSpeed, navFollowing, navActive]);
 
   // Dragging the map during navigation stops the camera following, so the
   // user can look ahead without the next fix yanking them back. The

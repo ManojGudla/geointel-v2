@@ -184,3 +184,66 @@ describe("api/route handler - turn-by-turn steps", () => {
     expect(parsed.route.steps.map((s) => s.instruction)).toEqual(["Head onto Main Road", "Arrive at your destination"]);
   });
 });
+
+/*
+  6 December 2026: "real time navigation not working properly ... it should
+  not fail". MOCK: the routers are fakes routed by host name.
+*/
+describe("api/route when a router is down or slow (MOCK routers)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const ROUTE = { code: "Ok", routes: [{ distance: 2600, duration: 300, geometry: { coordinates: [[78.48, 17.38], [78.47, 17.42]] }, legs: [{ steps: [{ distance: 2600, duration: 300, name: "Tank Bund Road", maneuver: { type: "depart", location: [78.48, 17.38] } }] }] }] };
+  const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+
+  it("gives walkers a route along the roads, timed at walking speed and saying so, when the walking router is down", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        asked.push(new URL(url).pathname.split("/")[1]!);
+        return url.includes("routed-foot") ? reply({ message: "down" }, 503) : reply(ROUTE);
+      })
+    );
+    const r = fakeReqRes({ ...query(0.31), mode: "walk" });
+    await handler(r.req, r.res);
+    expect(r.statusCode).toBe(200);
+    const route = (r.body as { route: { durationSeconds: number; note?: string; steps: Array<{ durationSeconds: number }> } }).route;
+    expect(asked[0]).toBe("routed-foot");
+    expect(asked).toContain("routed-car");
+    // 2,600 m at 1.3 m/s, not the driving router's 300 s.
+    expect(route.durationSeconds).toBe(2000);
+    expect(route.steps[0]!.durationSeconds).toBe(2000);
+    expect(route.note).toMatch(/walking router is not responding.*4\.7 km\/h.*Footpaths and shortcuts are not included/);
+  });
+
+  it("asks the second driving router after 4 seconds when the first hangs, and answers well inside 20", async () => {
+    vi.useFakeTimers();
+    const asked: Array<[string, number]> = [];
+    const t0 = Date.now();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        asked.push([new URL(url).hostname, Date.now() - t0]);
+        return url.includes("routing.openstreetmap.de") ? new Promise(() => {}) : Promise.resolve(reply(ROUTE));
+      })
+    );
+    const r = fakeReqRes(query(0.32));
+    const done = handler(r.req, r.res);
+    await vi.advanceTimersByTimeAsync(4_100);
+    await done;
+    expect(r.statusCode).toBe(200);
+    expect(asked.map(([host]) => host)).toEqual(["routing.openstreetmap.de", "router.project-osrm.org"]);
+    expect(asked[1]![1]).toBeGreaterThanOrEqual(4_000);
+    expect((r.body as { route: { source: string } }).route.source).toBe("router.project-osrm.org");
+  });
+
+  it("says no route connects the points as soon as a router says so", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply({ code: "NoRoute", message: "Impossible route" })));
+    const r = fakeReqRes(query(0.33));
+    await handler(r.req, r.res);
+    expect(r.statusCode).toBe(502);
+    expect((r.body as { code?: string }).code).toBe("NO_ROUTE");
+  });
+});

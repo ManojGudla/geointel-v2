@@ -86,6 +86,8 @@ export interface RouteResult {
   steps: RouteStep[];
   /** Every option including the primary one, so the UI can offer a choice. */
   options: RouteOption[];
+  /** Set when the route is a stand-in (walking or cycling times along driving roads), saying so. */
+  note?: string;
 }
 
 export type NearbyCategory =

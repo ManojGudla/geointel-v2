@@ -50,12 +50,14 @@
      corner. On a wide map the 640px cap applies and this changes nothing; on
      a laptop with the side panel open the map is under 600px wide, and the
      column used to run underneath those buttons and hide them. */
-  width: min(640px, calc(100% - var(--space-3) * 2 - 48px));
+  /* 700px since 6 December 2026: the one row of seven tools (the near-me
+     chips folded into Nearby, a Guide added) fits without scrolling. */
+  width: min(700px, calc(100% - var(--space-3) * 2 - 48px));
   display: flex;
   flex-direction: column;
   /* Clear of the search row's own drop shadow, so the action row beneath
      isn't sitting in it. */
-  gap: var(--space-3);
+  gap: var(--space-2);
   z-index: 14;
 }
 
@@ -79,9 +81,8 @@
     left: var(--space-2);
     right: var(--space-2);
     width: auto;
-    /* Three rows (search, actions, near-me chips) on a phone: tighter
-       spacing keeps them to roughly the height Google Maps' own two rows
-       take, leaving the map the rest. */
+    /* Two rows (search, actions) on a phone, as Google Maps has: tighter
+       spacing leaves the map the rest. */
     gap: var(--space-2);
   }
 

@@ -34,7 +34,6 @@ import { CommandPalette } from "@/features/command/CommandPalette";
 import { useMeasureStore } from "@/stores/measureStore";
 import { useShellStore } from "@/stores/shellStore";
 import { LocateButton } from "@/features/location/LocateButton";
-import { NearMeChips } from "@/features/location/NearMeChips";
 import { useSheetInsetStore } from "@/features/shell/sheetInsetStore";
 import "./Workspace.css";
 import { StarterCard } from "./StarterCard";
@@ -123,9 +122,9 @@ export function Workspace() {
               <ErrorBoundary label="Quick actions" variant="panel">
                 <QuickActions />
               </ErrorBoundary>
-              <ErrorBoundary label="Near me" variant="silent">
-                <NearMeChips />
-              </ErrorBoundary>
+              {/* The near-me chips (Fuel, ATM, Hospital ...) are inside the
+                  Nearby button now, one tap away, so the map keeps a row of
+                  its height: see QuickActions.tsx. */}
               {/* What this is for, and three places to try. In the column's
                   normal flow, not floating: see StarterCard.tsx. */}
               <ErrorBoundary label="Starter tip" variant="silent">

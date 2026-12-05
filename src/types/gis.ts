@@ -156,6 +156,8 @@ export interface PropertySite {
   road?: SiteRoad;
   /** How many building outlines are mapped within 100 m of the point. */
   buildingsNearby?: number;
+  /** The last good reading of this point, served because every map-data server was down (see fetchedAt). */
+  stale?: boolean;
   /**
    * The map server flagged its answer as cut short (an Overpass "remark"),
    * so something mapped here may be missing from it. An absence is then not

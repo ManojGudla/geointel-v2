@@ -243,7 +243,14 @@ export const FAST_PROVIDERS: readonly FastProvider[] = [
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     keyEnv: "GEMINI_API_KEY",
     modelEnv: "GEMINI_MODEL",
-    models: ["gemini-3.1-flash-lite", "gemini-2.5-flash"],
+    /*
+      The two that answer today come first. The "-latest" aliases after them
+      always point at Google's newest Flash and Flash-Lite (Google moves them
+      with two weeks' notice), so when a pinned model is retired the answers
+      keep coming without anyone editing this file (6 December 2026: "I don't
+      want to modify anything for the next 4 months").
+    */
+    models: ["gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest"],
     perAttemptMs: 15_000,
   },
 ];
@@ -291,17 +298,39 @@ async function askFastProviders(
       const remaining = deadline - Date.now();
       if (remaining < 3_000) return { tried };
       tried = true;
-      let response: Response;
-      try {
-        response = await fetchWithTimeout(
+      const send = (withTemperature: boolean) =>
+        fetchWithTimeout(
           provider.url,
           {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-            body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens ?? 1200, temperature: opts.temperature ?? 0.3 }),
+            body: JSON.stringify({
+              model,
+              messages,
+              max_tokens: opts.maxTokens ?? 1200,
+              ...(withTemperature ? { temperature: opts.temperature ?? 0.3 } : {}),
+            }),
           },
-          Math.min(provider.perAttemptMs, remaining)
+          Math.min(provider.perAttemptMs, Math.max(1_000, deadline - Date.now()))
         );
+      let response: Response;
+      // The body of a refusal already read, so it is not read twice.
+      let refusal: string | null = null;
+      try {
+        response = await send(true);
+        /*
+          Newer models refuse the sampling settings older ones need (Google's
+          note for Gemini 3.5 and 3.6: "remove temperature"). A 400 that names
+          the temperature is asked once more without it, so a "-latest" alias
+          moving to such a model does not cost the answer.
+        */
+        if (response.status === 400) {
+          refusal = await response.text().catch(() => "");
+          if (/temperature|sampling/i.test(refusal) && deadline - Date.now() > 3_000) {
+            response = await send(false);
+            refusal = null;
+          }
+        }
       } catch (error) {
         // Slow or unreachable: the next provider, not the next model here.
         console.error("[ai] provider request failed", provider.id, model, error);
@@ -309,8 +338,10 @@ async function askFastProviders(
       }
 
       if (!response.ok) {
-        const text = await response.text().catch(() => "");
+        const text = refusal ?? (await response.text().catch(() => ""));
         console.error("[ai] provider error", provider.id, model, response.status, text.slice(0, 200));
+        // A model with no free allowance at all ("limit: 0") says nothing about the others: try the next.
+        if (response.status === 429 && /limit:\s*0\b/.test(text)) continue;
         if (response.status === 429) {
           // Groq's limits are per model: another model may well have room.
           // Gemini's free limits are per project, so the provider waits.

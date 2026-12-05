@@ -12,6 +12,8 @@ import { totalEvidenceCount } from "@/features/gis/evidenceTotal";
 import { useNavigationStore } from "@/features/routing/navigation/navStore";
 import { selectMapPoint } from "@/features/location/selectPoint";
 import { nextStep } from "./nextStep";
+import { NEAR_ME_CHIPS, useNearMeSearch } from "@/features/location/NearMeChips";
+import { useHelpStore } from "@/stores/helpStore";
 import "./QuickActions.css";
 
 /**
@@ -39,7 +41,43 @@ import "./QuickActions.css";
  * spatial-analysis tools. Naming this one for what it shows removes the
  * collision without moving either feature.
  */
+/*
+  One row, 6 December 2026: "here it is occupying more space, and people are
+  repeatedly asking how to use it". Under the search box there were two rows
+  of chips (these six actions, then seven near-me categories), about 100 px
+  of map on a computer and more on a phone, and so many equal buttons that
+  people could not find the one they wanted. Now there is one row. Nearby
+  opens the near-you choices (Fuel, ATM, Hospital, Food, Metro & bus,
+  Pharmacy, Café, and everything near the place) just under it, only when
+  asked for, and a Guide button says in one line what each tool does.
+  Nothing was removed: every tool is still one or two taps from the map.
+*/
+type Drawer = "nearby" | "guide" | null;
+
+const GUIDE: Array<[string, string]> = [
+  ["🔎 Search", "a place, an address or coordinates, or just tap the map"],
+  ["🧭 Directions", "a route from where you are, then live turn-by-turn"],
+  ["📊 What's here", "everything mapped around the place, with its sources"],
+  ["🏗️ Site plans", "construction nearby, the news, and the official plan portals"],
+  ["📍 Nearby", "fuel, ATMs, hospitals and more near you, or near the place"],
+  ["📏 Measure", "distances and areas on the map"],
+  ["📄 Report", "a printable report for the place, to save as a PDF"],
+  ["✨ Ask maNOWj", "any question about the place, in plain words"],
+];
+
 export function QuickActions() {
+  const [drawer, setDrawer] = useState<Drawer>(null);
+  const nearMe = useNearMeSearch();
+  const openHelp = useHelpStore((s) => s.open);
+  const toggle = (which: Exclude<Drawer, null>) => setDrawer((d) => (d === which ? null : which));
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawer(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
 
   const location = useLocationStore((s) => s.selectedLocation);
   const openDirections = useRouteStore((s) => s.openPanel);
@@ -256,10 +294,13 @@ export function QuickActions() {
         </button>
         <button
           type="button"
-          onClick={runHere(() => showPlaceTab("nearby"))}
-          title={needsPlace ? "Find places around the centre of this view" : "Find places nearby"}
+          onClick={() => toggle("nearby")}
+          aria-expanded={drawer === "nearby"}
+          aria-controls="quick-actions-nearby"
+          className={drawer === "nearby" ? "quick-actions__open" : undefined}
+          title="Fuel, ATMs, hospitals and more near you, or everything near this place"
         >
-          📍 Nearby
+          📍 Nearby <span aria-hidden="true">▾</span>
         </button>
         {/* Measure needs no place - you can measure anywhere on the map - so
             it is never in the "needs a place" state. */}
@@ -289,7 +330,75 @@ export function QuickActions() {
             buildings" in Layers does, so the row had two switches for one
             thing; the Layers one stays, and the suggestion line below still
             offers 3D when it would help. */}
+        <button
+          type="button"
+          onClick={() => toggle("guide")}
+          aria-expanded={drawer === "guide"}
+          aria-controls="quick-actions-guide"
+          className={drawer === "guide" ? "quick-actions__open" : undefined}
+          title="What each of these does, in one line each"
+        >
+          💡 Guide
+        </button>
       </div>
+
+      {drawer === "nearby" && (
+        <div id="quick-actions-nearby" className="quick-actions__drawer" role="group" aria-label="Find nearby">
+          <button
+            type="button"
+            className="quick-actions__drawer-chip"
+            onClick={() => {
+              setDrawer(null);
+              runHere(() => showPlaceTab("nearby"))();
+            }}
+            title={needsPlace ? "Everything mapped around the centre of this view" : "Everything mapped around this place"}
+          >
+            🗺️ Everything nearby
+          </button>
+          {NEAR_ME_CHIPS.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              className="quick-actions__drawer-chip"
+              disabled={nearMe.busy !== null}
+              aria-busy={nearMe.busy === chip.id}
+              title={`${chip.label} near you (or near the place on the map if your location is off)`}
+              onClick={() => {
+                void nearMe.search(chip).finally(() => setDrawer(null));
+              }}
+            >
+              <span aria-hidden="true">{chip.icon}</span> {nearMe.busy === chip.id ? "Finding…" : chip.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {drawer === "guide" && (
+        <div id="quick-actions-guide" className="quick-actions__drawer quick-actions__guide" role="note" aria-label="Quick guide">
+          <ul>
+            {GUIDE.map(([name, what]) => (
+              <li key={name}>
+                <strong>{name}</strong> {what}
+              </li>
+            ))}
+          </ul>
+          <div className="quick-actions__guide-foot">
+            <button
+              type="button"
+              className="quick-actions__drawer-chip"
+              onClick={() => {
+                setDrawer(null);
+                openHelp();
+              }}
+            >
+              Full guide
+            </button>
+            <button type="button" className="quick-actions__drawer-chip" onClick={() => setDrawer(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Was "to use the first three", which is no longer true and was never
           a useful sentence: it told you what you could not do rather than

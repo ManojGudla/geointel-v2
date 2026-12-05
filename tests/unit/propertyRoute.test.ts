@@ -91,3 +91,29 @@ describe("GET /api/property", () => {
     expect((r.body as { error: string }).error).toMatch(/overloaded/);
   });
 });
+
+describe("when every map-data server is down (6 December 2026)", () => {
+  it("answers with the last good reading of the same point, marked stale and kept by no browser", async () => {
+    state.fail = false;
+    state.incomplete = false;
+    const at = { lat: "17.41942", lon: "78.34731" };
+    const first = await get(at);
+    expect(first.statusCode).toBe(200);
+    // Past the ten-minute cache, with Overpass down.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    state.fail = true;
+    const later = await get(at);
+    expect(later.statusCode).toBe(200);
+    const site = (later.body as { site: { building?: { tags: Record<string, string> }; stale?: boolean; fetchedAt: string } }).site;
+    expect(site.stale).toBe(true);
+    expect(site.building?.tags.name).toBe("Wave Rock Tower 2.3");
+    expect(later.header("cache-control")).toBe("no-store");
+    // After three hours it is too old to stand in.
+    vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+    const old = await get(at);
+    expect(old.statusCode).toBe(502);
+    vi.useRealTimers();
+    state.fail = false;
+  });
+});
