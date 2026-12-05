@@ -24,6 +24,8 @@ import { runOverpassQuery } from "../_lib/overpass.js";
  */
 
 const cache = new TtlCache<unknown>(24 * 60 * 60 * 1000); // population changes yearly at most
+// The last figure for each place, kept a week as a stand-in when every population source is down (see property.ts).
+const lastGood = new TtlCache<PopulationDto>(7 * 24 * 60 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 20);
 
 export interface PopulationDto {
@@ -422,8 +424,14 @@ const handler: ApiHandler = async (req, res) => {
   // "couldn't reach the population sources" instead of claiming a gap in the
   // data. This used to be cached for a day as if nothing existed.
   if (result === "failed") {
+    const earlier = lastGood.get(cacheKey);
+    if (earlier) {
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { population: earlier, stale: true });
+    }
     return err(res, 502, "The population sources did not answer just now.", "PROVIDER_UNAVAILABLE");
   }
+  if (result) lastGood.set(cacheKey, result);
 
   // Null is a real answer here: plenty of the world has no published figure
   // for the nearest settlement, and saying so is the honest response.

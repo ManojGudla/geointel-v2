@@ -20,6 +20,14 @@ import type { PropertySite } from "../../src/types/gis.js";
 // Ten minutes, the same as reverse-geocode: the key is an exact point, which
 // can be the visitor's own position, so it is not kept for long.
 const cache = new TtlCache<PropertySite>(10 * 60 * 1000);
+/*
+  The last good answer for each point, kept 3 hours as a stand-in for when
+  every map-data server is overloaded (it happened on 3 December 2026, and
+  property type, the area report and population all failed at once). Memory
+  only, never logged; it goes out marked stale and is never cached by the
+  browser, and the answer carries the time it was read.
+*/
+const lastGood = new TtlCache<PropertySite>(3 * 60 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 30);
 
 const handler: ApiHandler = async (req, res) => {
@@ -53,9 +61,15 @@ const handler: ApiHandler = async (req, res) => {
       return ok(res, { site: { ...site, incomplete: true } });
     }
     cache.set(key, site);
+    lastGood.set(key, site);
     return ok(res, { site });
   } catch (error) {
     console.error("[api/property]", error);
+    const earlier = lastGood.get(key);
+    if (earlier) {
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { site: { ...earlier, stale: true } });
+    }
     const message =
       error instanceof OverpassUnavailableError
         ? "OpenStreetMap's free map-data servers are overloaded right now, so the building at this point can't be checked. Please try again in a minute."

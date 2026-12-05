@@ -467,3 +467,29 @@ describe("answering inside the browser's 20 second wait (MOCK sources, fake cloc
     expect(elapsed).toBeLessThanOrEqual(15_250);
   });
 });
+
+describe("when every population source is down (6 December 2026)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("answers with the last figure for the same place, marked stale, for up to a week", async () => {
+    const at = { lat: "17.3871", lon: "78.4917" };
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => sparql([hyderabad]), text: async () => JSON.stringify(sparql([hyderabad])) })));
+    const first = fakeReqRes(at);
+    await handler(first.req, first.res);
+    expect(first.statusCode).toBe(200);
+    // A day and an hour later (past the day-long cache), with every source failing.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("down"))));
+    const later = fakeReqRes(at);
+    await handler(later.req, later.res);
+    expect(later.statusCode).toBe(200);
+    const body = later.body as { population: { population: number; source: string }; stale?: boolean };
+    expect(body.stale).toBe(true);
+    expect(body.population.population).toBe(6_809_970);
+    expect(later.header("cache-control")).toBe("no-store");
+  });
+});

@@ -30,6 +30,8 @@ export interface GISFeatureDto {
   request, not about the data.
 */
 const cache = new TtlCache<{ elements: OverpassElement[]; fetchedAt: string; incomplete?: boolean }>(6 * 60 * 60 * 1000);
+// The last good answer for each place, kept a day as a stand-in when every map-data server is down (see property.ts).
+const lastGood = new TtlCache<{ elements: OverpassElement[]; fetchedAt: string; incomplete?: boolean }>(24 * 60 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 20);
 
 /** Score buckets, shared by the weighted totals and the subject feature. */
@@ -391,16 +393,26 @@ const handler: ApiHandler = async (req, res) => {
       */
       // A result Overpass flagged as cut short is not kept either: the next
       // request may well get the whole list.
-      if (cached.elements.length > 0 && !cached.incomplete) cache.set(cacheKey, cached);
+      if (cached.elements.length > 0 && !cached.incomplete) {
+        cache.set(cacheKey, cached);
+        lastGood.set(cacheKey, cached);
+      }
     } catch (error) {
       console.error("[api/gis]", error);
-      // Plain language, same as /api/nearby: say what happened and what to do,
-      // not which internal mirrors failed.
-      const message =
-        error instanceof OverpassUnavailableError
-          ? "OpenStreetMap's free map-data servers are overloaded right now, so this place can't be analysed. Please try again in a minute."
-          : "Map data for this place could not be loaded just now. Please try again in a minute.";
-      return err(res, 502, message, "PROVIDER_UNAVAILABLE");
+      const earlier = lastGood.get(cacheKey);
+      if (earlier) {
+        // The last good answer, as it was and with the time it was read (fetchedAt), kept by nobody.
+        res.setHeader("Cache-Control", "no-store");
+        cached = { ...earlier, stale: true } as typeof earlier;
+      } else {
+        // Plain language, same as /api/nearby: say what happened and what to do,
+        // not which internal mirrors failed.
+        const message =
+          error instanceof OverpassUnavailableError
+            ? "OpenStreetMap's free map-data servers are overloaded right now, so this place can't be analysed. Please try again in a minute."
+            : "Map data for this place could not be loaded just now. Please try again in a minute.";
+        return err(res, 502, message, "PROVIDER_UNAVAILABLE");
+      }
     }
   }
 
