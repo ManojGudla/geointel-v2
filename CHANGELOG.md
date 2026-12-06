@@ -1,5 +1,48 @@
 # Changelog
 
+## v3.7.11
+
+Asked on 6 December 2026: "some people are not clicking Allow, so they do
+not show in Google Analytics; how do I get real data?"
+
+### Added
+- An anonymous visit count for everyone, with Vercel Web Analytics (the
+  counting built into the site's host): no cookies, nothing stored on the
+  device, and Vercel says the data is not tied to an IP address. It keeps
+  the page, the site the visitor came from, country, region and city, and
+  device type, operating system and browser. Only the page name is sent,
+  never a shared link's coordinates; the admin page is not counted. The
+  Hobby plan includes 50,000 page views a month; past that, Vercel pauses
+  counting until the next month.
+- The six-hour live check warns when the counting is switched off in
+  Vercel (a WARN, not a failure).
+
+### Changed
+- The consent banner used to ask "Can we count this visit?". It now says
+  first that visits are counted anonymously, with no cookies, and asks
+  only whether to also use Google Analytics and error reports. Google's
+  tag still loads only after Allow.
+- Not counted, on purpose: anyone who said no to the old question (their
+  answer refused exactly this, so it stands, and they are not asked
+  again), browsers that send Do Not Track or Global Privacy Control, and
+  people whose blockers stop the script (it is not disguised to get past
+  them).
+- The privacy page describes the count and who it skips.
+
+### Owner's step
+- Vercel, project manowj-geointel, Analytics, Enable. Vercel serves the
+  counting script from the next deployment after that, so enable it
+  before merging, or redeploy after enabling.
+
+### Verified, and not
+- Unit tests, type check, build, colour contrast and end-to-end tests
+  pass, including new ones: a first-time visitor is counted and a shared
+  link's coordinates are cut off; someone who refused under the old
+  banner, and a browser sending Global Privacy Control, are not counted
+  (both shown to fail when the rule is removed). Vercel's script exists
+  only on Vercel, so the end-to-end tests use a stand-in for it (MOCK);
+  what Vercel records was not checked.
+
 ## v3.7.10
 
 Asked on 6 December 2026, after v3.7.9 went live: "is anything missing?"
