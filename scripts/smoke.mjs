@@ -54,6 +54,15 @@ const CHECKS = [
   { name: "Directions", path: `/api/route?${qs({ fromLat: 17.385, fromLon: 78.4867, toLat: 17.4474, toLon: 78.3762, mode: "car" })}`, expect: (d) => d && typeof d === "object" },
   { name: "Air quality", path: `/api/live?${qs({ layer: "air-quality", ...HYD })}`, expect: (d) => d && typeof d === "object" },
   { name: "Imagery dates", path: "/api/imagery-versions", expect: (d) => Array.isArray(d.versions) },
+  // The anonymous visit count (src/features/analytics/visitCount.ts). Vercel
+  // serves this script only while Web Analytics is switched on for the
+  // project; off is a setting, not breakage, so it is a WARN, not a FAIL.
+  {
+    name: "Visit counting script",
+    path: "/_vercel/insights/script.js",
+    script: true,
+    warnWhy: (status) => `HTTP ${status}: visitor counting is off (Vercel, project, Analytics, Enable, then redeploy)`,
+  },
   // Sentinel-2 passes every land area every few days, so a photo older than
   // 30 days on land means the lookup is broken, not that there is none.
   {
@@ -89,12 +98,17 @@ async function run(check) {
   try {
     const res = await fetch(base + check.path, {
       method: check.method ?? "GET",
-      headers: check.body ? { "Content-Type": "application/json" } : { Accept: check.html ? "text/html" : "application/json" },
+      headers: check.body ? { "Content-Type": "application/json" } : { Accept: check.html ? "text/html" : check.script ? "*/*" : "application/json" },
       body: check.body ? JSON.stringify(check.body) : undefined,
       signal: ctrl.signal,
     });
     const ms = Date.now() - started;
     const text = await res.text();
+    if (check.script) {
+      // A page instead of a script means the path fell through to the app.
+      const isScript = res.ok && !/^\s*</.test(text);
+      return isScript ? { level: "PASS", ms } : { level: "WARN", ms, why: check.warnWhy(res.status) };
+    }
     if (check.html) {
       return res.ok && check.expect(text) ? { level: "PASS", ms } : { level: "FAIL", ms, why: `HTTP ${res.status}, page not served` };
     }
