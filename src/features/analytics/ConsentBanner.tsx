@@ -113,8 +113,16 @@ export function ConsentBanner() {
           linked. What changed is that the visitor now meets the product first
           and the paperwork second, which is the right order.
         */}
+        {/*
+          Changed on 6 December 2026 from "Can we count this visit?". Visits
+          are now counted anonymously for everyone (visitCount.ts), so the
+          banner says that first, and the question is only about what
+          tapping Allow adds. Anyone who said no to the old question is
+          still not counted at all (refusedToBeCounted in consent.ts).
+        */}
         <p className="consent__line">
-          Can we count this visit? Analytics and error tracking only, nothing loads until you choose.{" "}
+          Visits are counted anonymously, with no cookies. Can we also use Google Analytics and error reports? They load only if you
+          allow.{" "}
           <button type="button" className="consent__more" onClick={() => setDetails((v) => !v)} aria-expanded={details}>
             {details ? "Less" : "Details"}
           </button>
@@ -122,9 +130,11 @@ export function ConsentBanner() {
 
         {details && (
           <p className="consent__body">
-            We would like to use Google Analytics and Sentry to see how many people use the site, which features they
-            open, and to catch errors that break the experience. Analytics sets cookies and sends your visit to Google.
-            Error tracking helps us fix bugs faster. Saying no keeps the site working exactly the same. See our{" "}
+            Every visit is counted by Vercel, this site&apos;s host: the page, the site you came from, your country and
+            city, and your device type and browser. It sets no cookies, stores nothing on your device and does not keep
+            your IP address, and it skips you if your browser sends Do Not Track or Global Privacy Control. Allow adds Google
+            Analytics, which shows which features people open and sets cookies, sending your visit to Google, and
+            Sentry, which reports errors so we can fix them. Saying no keeps the site working exactly the same. See our{" "}
             <a href="/privacy">Privacy page</a> for details.
           </p>
         )}
