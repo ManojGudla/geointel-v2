@@ -30,6 +30,14 @@ import { refusedToBeCounted } from "./consent";
  * Nothing about a place leaves with it: the address is cut to the page
  * name (a shared link carries map coordinates in its query string), and no
  * custom events are sent, only page views.
+ *
+ * Two facts about Vercel's own script (read 6 December 2026), which the
+ * banner's "stores nothing on your device" depends on:
+ *   - it writes to localStorage ("__va_attribution") only when a site tags
+ *     visitors with a user or group id; this site never does, and must not
+ *     start, or that sentence on the banner and privacy page becomes false;
+ *   - it does not check Do Not Track or Global Privacy Control itself, so
+ *     browserAsksNotToBeTracked below is the only thing honouring them.
  */
 
 type NavigatorWithSignals = Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string };
