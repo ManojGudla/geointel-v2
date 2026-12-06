@@ -58,15 +58,28 @@ describe("raster tile sources", () => {
     });
   }
 
-  it("caps the radar well below its real data resolution", async () => {
+  it("caps the radar at RainViewer's own deepest zoom", async () => {
     const contents = readFileSync(join(process.cwd(), "src/features/map/MapView.tsx"), "utf8");
     const match = contents.match(/const RADAR_MAX_ZOOM = (\d+)/);
     expect(match).not.toBeNull();
     const cap = Number(match![1]);
-    // The radar composite is roughly a 1 km grid. Past about z10 there is no
-    // real detail to show, and every provider's depth limit sits above this,
-    // so the cap is safe in both directions.
+    // Since 1 January 2026 RainViewer serves radar tiles to zoom 7 and no
+    // deeper ("Maximum zoom level is 7"); deeper requests get a "Zoom Level
+    // Not Supported" picture. The cap was 10 before that, and the upper
+    // bound here was 11, so this test passed while the map asked for tiles
+    // that no longer exist. A zoom 7 tile is about 1.2 km a pixel, the
+    // radar's own grid, so nothing real is lost by stopping there.
     expect(cap).toBeGreaterThanOrEqual(6);
-    expect(cap).toBeLessThanOrEqual(11);
+    expect(cap).toBeLessThanOrEqual(7);
+  });
+
+  it("warns about stretched radar from the same zoom the map stops fetching at", async () => {
+    const map = readFileSync(join(process.cwd(), "src/features/map/MapView.tsx"), "utf8");
+    const panel = readFileSync(join(process.cwd(), "src/features/live/LiveLayersPanel.tsx"), "utf8");
+    const cap = map.match(/const RADAR_MAX_ZOOM = (\d+)/);
+    const notice = panel.match(/const RADAR_DETAIL_ZOOM = (\d+)/);
+    expect(cap).not.toBeNull();
+    expect(notice).not.toBeNull();
+    expect(Number(notice![1])).toBe(Number(cap![1]));
   });
 });

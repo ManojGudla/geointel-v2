@@ -24,7 +24,7 @@ function timeAgo(timestamp: number | null): string {
  * Past this zoom the radar image is being stretched rather than resolved, so
  * the panel says so. Matches RADAR_MAX_ZOOM in MapView.tsx.
  */
-const RADAR_DETAIL_ZOOM = 10;
+const RADAR_DETAIL_ZOOM = 7;
 
 export function LiveLayersPanel() {
   const enabled = useLiveLayerStore((s) => s.enabled);

@@ -93,11 +93,17 @@ const RADAR_LAYER = "geointel-radar-layer";
  *
  * Capping the source's maxzoom here means MapLibre stops asking for tiles
  * that don't exist and over-zooms (stretches) the deepest real tile instead.
- * 10 is deliberately conservative: the radar composite is roughly a 1 km
- * grid, so there is no true detail beyond this anyway, and a blurry-but-real
- * radar is far better than a placard claiming nothing is supported.
+ *
+ * 7, because that is RainViewer's own limit since it cut back its free
+ * service on 1 January 2026 ("Maximum zoom level is 7", Weather Maps API
+ * page). This was 10, which was fine before then and afterwards asked for
+ * zoom 8, 9 and 10 tiles - exactly the city-level zooms people use most -
+ * that are no longer served. Nothing real is lost: a zoom 7 radar tile is
+ * about 1.2 km a pixel, which is the radar composite's own grid, and a
+ * blurry-but-real radar is far better than a placard claiming nothing is
+ * supported.
  */
-const RADAR_MAX_ZOOM = 10;
+const RADAR_MAX_ZOOM = 7;
 const HISTORY_SOURCE = "geointel-historical-imagery";
 const HISTORY_LAYER = "geointel-historical-imagery-layer";
 

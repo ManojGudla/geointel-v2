@@ -54,19 +54,46 @@ describe("api/live", () => {
     expect(body.events[1]!.lat).toBe(17.3);
   });
 
-  it("builds a radar tile template from the newest frame", async () => {
+  it("builds the radar tile template from the newest observed frame, never a forecast frame", async () => {
+    // RainViewer stopped serving forecast ("nowcast") radar on 1 January
+    // 2026. Before that this test expected the nowcast frame (time 200) to
+    // win as the newest; it was changed on purpose with the code, because a
+    // nowcast frame still listed in the file has no tiles behind it.
     mockFetch({
       host: "https://tilecache.rainviewer.com",
-      radar: { past: [{ time: 100, path: "/v2/radar/100" }], nowcast: [{ time: 200, path: "/v2/radar/200" }] },
+      radar: {
+        past: [
+          { time: 50, path: "/v2/radar/50" },
+          { time: 100, path: "/v2/radar/100" },
+        ],
+        nowcast: [{ time: 200, path: "/v2/radar/200" }],
+      },
     });
     const result = fakeReqRes({ layer: "radar" });
     await handler(result.req, result.res);
 
     expect(result.statusCode).toBe(200);
     const body = result.body as { tileUrl: string; frameTime: number };
-    expect(body.frameTime).toBe(200);
-    expect(body.tileUrl).toContain("https://tilecache.rainviewer.com/v2/radar/200");
-    expect(body.tileUrl).toContain("{z}/{x}/{y}");
+    expect(body.frameTime).toBe(100);
+    expect(body.tileUrl).not.toContain("/v2/radar/200");
+    // 256-pixel tiles in colour scheme 2 (Universal Blue), the only colour
+    // scheme RainViewer still serves for free.
+    expect(body.tileUrl).toBe("https://tilecache.rainviewer.com/v2/radar/100/256/{z}/{x}/{y}/2/1_1.png");
+  });
+
+  it("reports the radar layer unavailable when only forecast frames are listed", async () => {
+    // Past the 4-minute radar cache, so the previous test's answer is not reused.
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+    try {
+      mockFetch({ host: "https://tilecache.rainviewer.com", radar: { past: [], nowcast: [{ time: 200, path: "/v2/radar/200" }] } });
+      const result = fakeReqRes({ layer: "radar" });
+      await handler(result.req, result.res);
+      expect(result.statusCode).toBe(502);
+      expect((result.body as { code: string }).code).toBe("PROVIDER_UNAVAILABLE");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports the radar layer unavailable rather than half-building a URL when there are no frames", async () => {
