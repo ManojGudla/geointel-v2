@@ -1,5 +1,58 @@
 # Changelog
 
+## v3.7.10
+
+Asked on 6 December 2026, after v3.7.9 went live: "is anything missing?"
+for the four months the site is meant to run without changes.
+
+### Fixed
+- Rain radar: RainViewer cut back its free service on 1 January 2026 and
+  now serves radar tiles to zoom 7 only, but the map asked for them up to
+  zoom 10, so zooms 8 to 10 (city level) were asking for tiles that no
+  longer exist. The map now fetches to zoom 7 and stretches that image
+  beyond it (about 1.2 km a pixel, the radar's own grid, so nothing real is
+  lost), and the "past the radar's real detail" note starts at the same
+  zoom. Only observed frames are used: RainViewer's forecast frames were
+  discontinued the same day, and the newest-frame rule always picked one.
+- Alerts: the check that runs right after each deploy belongs to Vercel's
+  robot account, so GitHub's "run failed" email for it went to nobody. A
+  failed check (after a deploy or on the six-hour schedule) now opens one
+  issue, "Live site check failing", which GitHub emails to the owner, and
+  the next passing run closes it.
+- The six-hour check no longer stops after 60 quiet days: once the code
+  has been unchanged for 45 days, each scheduled run switches the workflow
+  on again through GitHub's API, which restarts GitHub's 60-day count.
+- GitHub Actions: checkout and setup-node v4 ran on Node 20, which GitHub
+  has retired and was forcing onto Node 24 with a warning on every run;
+  both are now v6, built for Node 24.
+
+### Checked, and left alone
+- npm audit reports one critical advisory in maplibre-gl 4.7.1
+  (GHSA-jrc7-96c5-q579): its HTML clean-up for map credit lines can be
+  fooled by a crafted credit line. It needs a credit line written by
+  someone else (a third-party style or a user-supplied one). Every credit
+  line in this app is fixed text in the code (OpenStreetMap, Esri, NASA
+  GIBS, RainViewer), and nothing puts outside HTML into the map, so it
+  cannot be triggered here. The fix is only in maplibre-gl 5.24.1 and
+  later, a major upgrade of the map engine that is better done after the
+  four months than right before them.
+- Node.js on Vercel: Node 20 was switched off on 1 October 2026; this
+  project already builds on a newer version (the 5 December deploy built),
+  and Node 22 is supported to April 2027.
+- The database (Supabase) stays awake: the status check reads it every
+  six hours, and the API reads its maintenance setting for visitors.
+
+### Verified, and not
+- Unit tests, type check, build, end-to-end tests and the colour-contrast
+  check pass. The radar change is tested against RainViewer's documented
+  limits, not against the live service. The workflow scripts were run
+  against a stand-in for GitHub's command-line tool (MOCK): opening one
+  issue, not opening a second, closing it, and switching the schedule on
+  only after 45 quiet days. They run for real on GitHub after the merge.
+  That switching the workflow on restarts the 60-day count is GitHub's
+  behaviour as reported by widely used keep-alive tools; GitHub does not
+  document it, so it is confirmed only when the 60 days pass.
+
 ## v3.7.9
 
 Asked for on 6 December 2026: the search area took too much of the map,
