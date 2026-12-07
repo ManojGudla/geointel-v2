@@ -1,5 +1,5 @@
 import { gateFailureMessage } from "@/features/secret/SecretGate";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUiStore } from "@/stores/uiStore";
 import { useNoIndex } from "@/hooks/useNoIndex";
@@ -21,6 +21,7 @@ import { ApiUnavailableError } from "@/services/apiClient";
    that then asks for the key again. */
 import { clearAdminKey, readAdminKey, writeAdminKey } from "./adminSession";
 import { describeDevice, downloadCsv, fullTime, initials, maskIp, relativeTime, toCsv, weekOverWeek } from "./adminFormat";
+import { MaintenanceMessage, toggleBold } from "@/features/maintenance/MaintenanceMessage";
 import "./AdminDashboard.css";
 
 interface SettingsForm {
@@ -139,6 +140,19 @@ export function AdminDashboard() {
   const [maintenance, setMaintenance] = useState<MaintenanceState | null>(null);
   const [auditLog, setAuditLog] = useState<MaintenanceAuditEntry[]>([]);
   const [form, setForm] = useState<SettingsForm>(formFromState(null));
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  /** The B button: two stars around the selected words, or off again (see toggleBold). */
+  const makeMessageBold = () => {
+    const box = messageRef.current;
+    if (!box) return;
+    const edit = toggleBold(form.message, box.selectionStart, box.selectionEnd, 2000);
+    if (edit.value !== form.message) setForm({ ...form, message: edit.value });
+    // After React has written the new text into the box.
+    requestAnimationFrame(() => {
+      box.focus();
+      box.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+    });
+  };
   const [type, setType] = useState<MaintenanceType>("scheduled");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -517,12 +531,37 @@ export function AdminDashboard() {
             <span className="adm-field__label">Title</span>
             <input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={200} />
           </label>
-          <label className="adm-field">
-            <span className="adm-field__label">
-              Message <span className="adm-field__count">{form.message.length}/2000</span>
-            </span>
-            <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} maxLength={2000} rows={4} />
-          </label>
+          <div className="adm-field">
+            <div className="adm-field__label">
+              <label htmlFor="adm-message">Message</label>
+              <span className="adm-field__count">{form.message.length}/2000</span>
+            </div>
+            <div className="adm-format" role="toolbar" aria-label="Message formatting">
+              <button
+                type="button"
+                className="adm-format__bold"
+                // Keeps the cursor and the selection in the message box.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={makeMessageBold}
+                aria-label="Bold: put two stars around the selected words"
+                title="Bold"
+              >
+                B
+              </button>
+              <span id="adm-message-hint" className="adm-field__hint">
+                Enter starts a new line. An empty line leaves a gap. Select words and press <b>B</b>, or type <code>**two stars**</code> around them, for bold.
+              </span>
+            </div>
+            <textarea
+              id="adm-message"
+              ref={messageRef}
+              value={form.message}
+              onChange={(e) => setForm({ ...form, message: e.target.value })}
+              maxLength={2000}
+              rows={6}
+              aria-describedby="adm-message-hint"
+            />
+          </div>
           <div className="adm-field">
             <label className="adm-field__label" htmlFor="adm-eta">
               Estimated completion
@@ -565,7 +604,7 @@ export function AdminDashboard() {
               <LogoMark size={36} />
               <p className="adm-preview__kind">{type === "emergency" ? "Emergency maintenance" : "Scheduled maintenance"}</p>
               <p className="adm-preview__title">{form.title || "Untitled"}</p>
-              <p className="adm-preview__msg">{form.message}</p>
+              <MaintenanceMessage text={form.message} className="adm-preview__msg" />
               {form.estimatedEnd && <p className="adm-preview__meta">Expected back: {form.estimatedEnd}</p>}
               {form.supportInfo && <p className="adm-preview__meta">Contact: {form.supportInfo}</p>}
             </div>

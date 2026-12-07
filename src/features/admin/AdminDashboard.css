@@ -1006,6 +1006,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+.adm-format {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.adm-format__bold {
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 800;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.adm-format__bold:hover {
+  background: var(--color-surface-2);
+  border-color: var(--color-border-strong);
+}
+
+.adm-format__bold:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.adm-field__hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.adm-field__hint code {
+  font-size: inherit;
+}
+
 .adm-field input,
 .adm-field textarea {
   width: 100%;
@@ -1188,6 +1227,20 @@
   font-size: var(--text-sm);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* Same lines, gaps and bold as the real page (MaintenanceMessage.tsx). */
+.adm-preview__msg p {
+  margin: 0;
+}
+
+.adm-preview__msg p + p {
+  margin-top: 0.6em;
+}
+
+.adm-preview__msg strong {
+  color: var(--color-text);
+  font-weight: 700;
 }
 
 .adm-preview__meta {
