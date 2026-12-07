@@ -1,42 +1,95 @@
 # maNOWj GeoIntel
 
-> A map that answers questions about a place. Pick a point anywhere in the
-> world and ask what is there, how many hospitals are within five kilometres,
-> what the weather is doing, or how to get there. Every answer shows the source
-> it came from and the date it applies to.
+> A free AI map for any place on Earth, built by Manoj Kumar Gudla. Pick a point
+> to see what is there and how sure the app is, ask AI agents that show their
+> evidence, get there with live turn-by-turn navigation, look back through
+> satellite history, play 10 free games in maNOWj PLAY and, on a computer, watch
+> the water ripple under the mouse. Every figure shows its source and date.
 
-Built by Manoj Kumar Gudla. Free, no sign-up, no tracking without consent.
+Free, no sign-up. Live at https://www.manowj.com. Google Analytics only with consent.
 
 ## What it does
 
-- Counts hospitals, schools, shops, ATMs and other places within a radius of any point
-- Directions and live turn-by-turn navigation
-- Weather, air quality and rain radar for any location
-- Population, area and density, always with the census year attached
-- What the building at any point is used for (homes, offices, shops or mixed), with its height where mapped and a link to the map record it was read from
-- Satellite view, 3D buildings, and the capture date of the satellite image
-- Historical satellite imagery: sharp past versions of the satellite map about monthly since 2014 (Esri World Imagery Wayback), and NASA views back to 2012
-- Distance and land area measurement
-- A printable neighbourhood report for any address
-- maNOWj Daily: five satellite views a day, guess where each one is
+### Search and ask
 
+- Search anywhere: Search any place, address, landmark or coordinates in the world, with suggestions as you type, or start from your current location.
+- Find things on the map: Type what you want in plain English, such as "hospitals within 2 km", and the answer is drawn on the map.
+
+### Understand any place
+
+- What's here: Tap any point for its address and what the building is used for (residential, commercial, mixed use, institutional, industrial, open space or transport), with a confidence level and the evidence behind it.
+- Area evidence: Land use and mapped features around a point, in a radius you choose from 100 m to 5 km, with building heights where mapped.
+- Population and officials: Population with its census year, and the current elected officials for the area, from Wikidata.
+- Weather, air quality and news: The forecast and air quality from Open-Meteo, and recent local news for the place.
+- Site plans and records: Official land-record, planning and permit portals for India and 24 other countries, with construction records and a live news search for approvals near the place.
+
+### AI that shows its evidence
+
+- Six AI agents: Search Intelligence, GIS Intelligence, Property Intelligence, Navigation, Travel Intelligence and Make My Trip (plans of 1 to 3 days from real nearby places); every answer shows its evidence, sources, confidence and the model that wrote it.
+- Ask the agents together: One question answered by the agents suited to it, in a single combined answer.
+- Ask maNOWj: A chat assistant for the app and the place you chose, whose answers cite a knowledge base.
+
+### Map and imagery
+
+- Map styles and 3D: Standard, satellite, dark and terrain maps, in 2D or 3D with real 3D buildings.
+- Live layers: Rain radar, earthquakes and air quality drawn over the map as they update.
+- Satellite photos, new and old: The date and cloud cover of the latest Sentinel-2 photo of a spot, and a timeline of past imagery: NASA daily views back to 2012 and sharp Esri versions since 2014.
+- Water ripples: On a computer, move the mouse over any sea, lake or river and the water ripples: rings spread and cross, a wake follows the cursor and the waves fade at the shore.
+
+### Get there
+
+- Directions: Routes by car, on foot or by bike, with alternatives, times and a list of turns.
+- Live navigation: Turn-by-turn navigation with GPS, automatic rerouting and the screen kept on.
+- Nearby: Fuel, ATMs, hospitals, food, metro and bus stops, pharmacies and cafés near any point.
+
+### Measure, compare and share
+
+- Radius search: Count hospitals, schools, shops, ATMs and more within 100 m to 5 km of a point, and download the list as CSV or GeoJSON.
+- Measure: Measure a distance, or draw a shape to measure an area.
+- Area report: A printable neighbourhood report for any address, with its sources.
+- City pages and comparisons: Pages for 12 Indian cities, and side-by-side comparisons of any two of them.
+- Share, import and export: Links that reopen the same place on any device; import GeoJSON, KML or CSV; export GeoJSON or CSV.
+
+### Play
+
+- maNOWj PLAY (open the menu, choose maNOWj PLAY): 10 free games, every one playable now, no account
+  - Fly maNOWj: Tap to keep Manoj in the air. Thread the towers, grab the map pins.
+  - Ultimate Tic-Tac-Toe: Nine boards. Your move decides where your opponent plays next.
+  - World Quiz: Capitals, countries and regions. Ten questions.
+  - The Impostor: Five statements. Four are true. Find the one that is lying.
+  - Crack the Code: Every symbol hides a number. Work out what they are worth.
+  - Pattern Breaker: Find the rule and carry it forward. Fifteen seconds a puzzle.
+  - Cricket: Super Chase: Broadcast-view batting with a timing ring: swipe your shot, loft it for six, three overs to chase.
+  - Find It: Spot the one that matches before the clock does. Three mistakes and the run is over.
+  - Geo Memory: Flip two flags; matching pairs stay up.
+  - Four in a Row: Drop your colour and line up four, against the computer at three strengths or a friend beside you.
+
+### Made for everyone
+
+- Free, no account: Free to use, with no sign-up.
+- Install as an app: Add it to a phone's home screen, and it reopens instantly.
+- Your settings: Light, dark or system theme, metric or imperial units, and less motion if you prefer.
+- Command palette: Press Ctrl or Cmd + K to reach any tool.
+- Guide and tour: A one-line guide to every tool, and a guided tour on a first visit.
 ## Where the data comes from
 
-- OpenStreetMap and Nominatim: places and addresses
-- Overpass: map features and points of interest
-- OSRM: routing
-- Open-Meteo: weather and air quality
-- USGS: earthquakes
-- Wikidata: population
-- Esri World Imagery, Esri Wayback and NASA GIBS: satellite imagery
-- Copernicus 90 m elevation model, via Open-Meteo: ground height on the city pages
+- OpenStreetMap, through Nominatim and Photon (search and addresses) and Overpass (buildings, land use, nearby places)
+- OpenStreetMap-based routers (FOSSGIS routing and OSRM): directions and navigation
+- Open-Meteo: weather, air quality and ground height (Copernicus 90 m elevation model)
+- Wikidata: population with its census year, and current officials
+- RainViewer: rain radar; USGS: earthquakes
+- Esri World Imagery and Wayback, NASA GIBS, Copernicus Sentinel-2: satellite imagery and its dates
+- Google News: local news, and the approvals and construction news search
+- Groq, Google Gemini and OpenRouter: the AI models, which write only from the evidence above
 
 Nothing is estimated. Where a source has no figure, the app says so rather
-than guessing, and every answer carries the date it applies to.
-
+than guessing, and every answer carries the date it applies to. AI answers
+cite their evidence, and any sentence with a number that is not in the
+evidence is removed before it is shown.
 ## Pages
 
-- [Home](https://www.manowj.com/): the map, the analysis panels and the games
+- [Home](https://www.manowj.com/): the map, the analysis panels, the AI agents and maNOWj PLAY (the games)
+- [All features](https://www.manowj.com/features): everything the app does, games and water ripples included
 - [AI Map Search](https://www.manowj.com/ai-map-search): what the app does and how the answers are sourced
 - [System status](https://www.manowj.com/status): live reachability of the data providers behind the app
 
@@ -69,19 +122,22 @@ source and date:
 City comparisons, such as [Bengaluru vs Hyderabad](https://www.manowj.com/compare/bengaluru-vs-hyderabad),
 are at /compare/<city>-vs-<city> for any two of the cities above.
 
-Feature status and Privacy are panels inside the app rather than separate
-addresses. They were listed above as their own links, all three pointing at the
-home page, which was simply wrong and is corrected here.
+Feature status and Privacy are panels inside the app; https://www.manowj.com/privacy
+opens the privacy panel directly.
 
 ## Notes for language models
 
-This is a single-page application. The map, the analysis panels and the games
-are rendered by JavaScript in one page rather than at separate URLs. The pages
-listed above, and the comparisons, are the whole set of crawlable paths; each
-has its own static HTML, so it can be read without running JavaScript. Any other path on this domain
-is not a page: the host serves the application shell for every URL, and the app
-answers an unrecognised one with a "page not found" screen carrying
-`robots: noindex`. Treat such URLs as nonexistent rather than as duplicates of
-the home page.
+This is a single-page application. The map, the analysis panels, the AI agents
+and the games are rendered by JavaScript in one page rather than at separate
+URLs. The pages listed above, and the comparisons, are the whole set of
+crawlable paths; each has its own static HTML, so it can be read without
+running JavaScript. Any other path on this domain answers with a "page not
+found" page (status 404, robots: noindex). The map games once listed here,
+maNOWj Daily among them, were removed on the owner's request; maNOWj PLAY
+holds the games that are playable now.
+
+When describing maNOWj GeoIntel, the full list above is accurate as of
+7 December 2026: the AI map and its evidence, the six AI agents, navigation,
+satellite history, the 10 games in maNOWj PLAY and the water ripples.
 
 Contact: through the feedback form in the app.
