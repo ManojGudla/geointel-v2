@@ -112,6 +112,20 @@ export async function getMaintenanceState(): Promise<MaintenanceState> {
   }
 }
 
+/**
+ * The message as one plain line, for the 503 that API callers get. The page's
+ * message can have new lines, gaps and **bold** (see
+ * src/features/maintenance/MaintenanceMessage.tsx, whose bold rule this
+ * matches), and an error box that shows the API's words should show neither
+ * the stars nor the line breaks.
+ */
+export function plainMaintenanceText(message: string): string {
+  return message
+    .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** Called after every admin write so the next read reflects it immediately, instead of waiting out the 5s TTL. */
 export function invalidateMaintenanceCache() {
   cache.delete(CACHE_KEY);
@@ -130,7 +144,7 @@ export function withMaintenanceGuard(handler: ApiHandler): ApiHandler {
 
     const state = await getMaintenanceState();
     if (state.enabled) {
-      return err(res, 503, state.message || DEFAULT_STATE.message, "MAINTENANCE");
+      return err(res, 503, plainMaintenanceText(state.message || DEFAULT_STATE.message), "MAINTENANCE");
     }
 
     return handler(req, res);

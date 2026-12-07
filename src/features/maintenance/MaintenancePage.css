@@ -45,6 +45,22 @@
   margin: 0 0 var(--space-3);
   color: var(--color-text-muted);
   line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* The owner's message can have lines, gaps and bold (MaintenanceMessage.tsx).
+   An empty line in the admin box is the gap between these paragraphs. */
+.maintenance-page__message p {
+  margin: 0;
+}
+
+.maintenance-page__message p + p {
+  margin-top: var(--space-3);
+}
+
+.maintenance-page__message strong {
+  color: var(--color-text);
+  font-weight: 700;
 }
 
 .maintenance-page__estimate,

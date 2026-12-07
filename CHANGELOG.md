@@ -1,5 +1,28 @@
 # Changelog
 
+## v3.7.13
+
+Reported 7 December 2026, during a maintenance window: line gaps and bold
+words could not be added to the maintenance message.
+
+### Fixed
+- The maintenance page shows the message the way it was typed. The admin
+  box always kept the line breaks, but the page put the whole message in one
+  paragraph, where the browser folds every line break into a space.
+  - Enter starts a new line.
+  - An empty line leaves a gap.
+  - Two stars on each side make words bold: **back by 9 PM**. A B button
+    next to the box does this for the selected words, and takes the stars
+    away again.
+- The admin preview shows the same lines, gaps and bold as the real page.
+- The message is read as text, never as HTML, so a typed tag is shown as
+  typed. API callers still get it as one plain line, without stars.
+
+### Verified
+- Unit tests for the rules, the B button and the plain-text version, and a
+  real-browser check of the maintenance page on a phone and a desktop
+  screen, with the maintenance setting answered by the test (mock).
+
 ## v3.7.12
 
 Asked on 7 December 2026: when someone asks Google, ChatGPT or any other
