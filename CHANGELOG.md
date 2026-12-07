@@ -1,5 +1,43 @@
 # Changelog
 
+## v3.7.12
+
+Asked on 7 December 2026: when someone asks Google, ChatGPT or any other
+assistant about maNOWj GeoIntel, the answer should cover everything, the
+games and the water ripples included.
+
+### Added
+- An All features page (/features), in the sitemap and linked from every
+  guide page: all 28 features in 8 groups, each of the 10 games in maNOWj
+  PLAY with its tagline, the water ripples, the data sources, five questions
+  and answers (marked up for search) and what the app cannot do.
+- src/seo/productFeatures.ts: the one list behind every description of the
+  app, and a test that keeps the others in step with it.
+
+### Changed
+- Home page structured data: 28 features (was 11, with no AI agents, games or
+  ripples), a full description, and the names people type ("Manowj Geo
+  Intel", "Manowj GeoIntel").
+- The line Google shows under the home page now names the AI agents, live
+  navigation, 10 games and the water ripples (154 characters; the five
+  search phrases are kept).
+- The home page's built-in text, llms.txt, the landing page's cards and the
+  README describe the whole app from the same list.
+- maNOWj Daily, removed on request with the other map games, was still
+  advertised on the home page, in llms.txt and on the landing page; no
+  longer.
+- Visitor-facing names everywhere: "Ask maNOWj" is the chat assistant and
+  "Find things on the map" the plain-English map search ("Copilot" is a code
+  name only).
+
+### Verified, and not
+- Unit tests (2,002), type check, build (156 pages), colour contrast and the
+  20 end-to-end runs pass.
+- What Google, ChatGPT and other assistants say is up to them. They describe
+  the site from these pages once they read them again, which happens on
+  their own schedule; asking Google Search Console and Bing Webmaster Tools
+  to re-read the home page and /features after the merge speeds that up.
+
 ## v3.7.11
 
 Asked on 6 December 2026: "some people are not clicking Allow, so they do
