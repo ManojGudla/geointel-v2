@@ -16,6 +16,8 @@
  * Only relative imports: the build step loads this from vite.config.ts.
  */
 
+import { FEATURE_GROUPS, PLAY_GAMES, PRODUCT_SUMMARY, WATER_RIPPLES } from "./productFeatures";
+
 export interface InfoSection {
   heading: string;
   paragraphs?: string[];
@@ -41,7 +43,7 @@ export interface InfoFaq {
 
 export interface InfoPage {
   path: string;
-  group: "Report" | "Tools" | "Solutions";
+  group: "Overview" | "Report" | "Tools" | "Solutions";
   /** Short name for navigation and "related" links. */
   nav: string;
   title: string;
@@ -73,6 +75,79 @@ const SOURCES_LINE =
   "Places come from OpenStreetMap, population from Wikidata with its census year, weather and air quality from Open-Meteo, and satellite imagery from Esri and NASA. Each figure in the app shows which one it came from.";
 
 export const INFO_PAGES: InfoPage[] = [
+  /*
+    Everything the app does, on one page, because that is what Google and the
+    AI assistants (ChatGPT, Gemini, Perplexity, Claude) read when someone asks
+    about maNOWj GeoIntel. Asked for on 7 December 2026: the answer has to
+    cover everything, the games and the water ripples included. Built from
+    productFeatures.ts, the one list every other description is checked
+    against, so this page cannot fall behind the app.
+  */
+  {
+    path: "/features",
+    group: "Overview",
+    nav: "All features",
+    title: "maNOWj GeoIntel features: AI map, agents and 10 games",
+    description:
+      "Everything in maNOWj GeoIntel, the free AI map: property type with evidence, AI agents, live navigation, satellite history, 10 free games and water ripples.",
+    h1: "Everything maNOWj GeoIntel can do",
+    lead: PRODUCT_SUMMARY,
+    examples: [
+      { label: "What's here at HITEC City, Hyderabad", href: open(HITEC_CITY.lat, HITEC_CITY.lon, 16, "s=place") },
+      { label: "Ask the AI agents about Gachibowli", href: open(GACHIBOWLI.lat, GACHIBOWLI.lon, 15, "s=ai") },
+      { label: "Hospitals within 5 km of HITEC City", href: open(HITEC_CITY.lat, HITEC_CITY.lon, 13, "q=hospitals+within+5+km") },
+      { label: "Hussain Sagar lake: on a computer, move the mouse over the water", href: open(HUSSAIN_SAGAR.lat, HUSSAIN_SAGAR.lon, 15, "map=standard") },
+    ],
+    sections: [
+      ...FEATURE_GROUPS.map((group) =>
+        group.heading === "Play"
+          ? {
+              heading: `maNOWj PLAY: ${PLAY_GAMES.length} free games`,
+              paragraphs: ["Open the menu and choose maNOWj PLAY. Every game in it is playable now, free and with no account."],
+              bullets: PLAY_GAMES.map((game) => `${game.title}: ${game.tagline}`),
+            }
+          : { heading: group.heading, bullets: group.features.map((feature) => `${feature.name}: ${feature.summary}`) }
+      ),
+      {
+        heading: "Where the data comes from",
+        paragraphs: [
+          "Places and buildings come from OpenStreetMap (through Nominatim, Photon and Overpass), routes from OpenStreetMap-based routers, population and officials from Wikidata, weather and air quality from Open-Meteo, rain radar from RainViewer, earthquakes from USGS, satellite imagery from Esri, NASA and Copernicus Sentinel-2, and local news from Google News. AI answers are written by Groq, Google Gemini or OpenRouter models from that evidence alone.",
+        ],
+      },
+    ],
+    faq: {
+      heading: "Questions about maNOWj GeoIntel",
+      items: [
+        {
+          q: "What is maNOWj GeoIntel?",
+          a: "A free AI map. It tells you what is at any place, what kind of property it is and how sure it is, what is nearby, and how to get there, and its AI agents explain the findings with their evidence. It was built by Manoj Kumar Gudla.",
+        },
+        {
+          q: "Does maNOWj GeoIntel have games?",
+          a: `Yes. Open the menu and choose maNOWj PLAY for ${PLAY_GAMES.length} free games: ${PLAY_GAMES.map((g) => g.title).join(", ")}. No account is needed.`,
+        },
+        {
+          q: "What are the water ripples?",
+          a: `${WATER_RIPPLES.summary} They are off on touch screens, which have no cursor, and when you ask for less motion.`,
+        },
+        {
+          q: "What can the AI agents do?",
+          a: "Six agents (Search Intelligence, GIS Intelligence, Property Intelligence, Navigation, Travel Intelligence and Make My Trip) explain a place from facts the server fetched for it. A sentence with a number that is not in that evidence is removed, and every answer shows its sources and confidence.",
+        },
+        {
+          q: "Is it free?",
+          a: "Yes. Every feature, the games included, is free and needs no sign-up.",
+        },
+      ],
+    },
+    limits: [
+      "The water ripples need a mouse: they are off on touch screens and when less motion is asked for.",
+      "Places, buildings and counts come from OpenStreetMap, which volunteers edit, so coverage varies from place to place.",
+      "AI answers need an AI provider to be reachable; when none is, the app shows the checked facts without a written summary.",
+      "City pages and comparisons cover 12 Indian cities; the map, search and tools work anywhere in the world.",
+    ],
+    related: ["/area-report", "/tools/radius-search", "/tools/satellite-history"],
+  },
   {
     path: "/area-report",
     group: "Report",
