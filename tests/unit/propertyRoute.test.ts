@@ -2,14 +2,34 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeReqRes } from "./testUtils";
 
 /** GET /api/property, with Overpass replaced (MOCK: proves the wiring, not the data). */
-const state = vi.hoisted(() => ({ calls: [] as string[], fail: false, incomplete: false }));
+const state = vi.hoisted(() => ({
+  calls: [] as string[],
+  fail: false,
+  incomplete: false,
+  /** Overpass never answers, so the backup's head start runs out. */
+  hang: false,
+  /** What this server last learned about Overpass. */
+  health: "unknown" as "unknown" | "degraded",
+  /** The Nominatim backup's answer (MOCK), and how often it was asked. */
+  backup: null as null | Record<string, unknown>,
+  backupCalls: 0,
+}));
+
+vi.mock("../../api/_lib/propertySiteNominatim", () => ({
+  siteFromNominatim: vi.fn(async () => {
+    state.backupCalls++;
+    return state.backup;
+  }),
+}));
 
 vi.mock("../../api/_lib/overpass", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../api/_lib/overpass")>();
   return {
     ...real,
+    getOverpassHealth: vi.fn(() => (state.health === "degraded" ? { status: "degraded", checkedAt: "2026-12-09T08:52:09.000Z" } : real.getOverpassHealth())),
     runOverpassQueryDetailed: vi.fn(async (query: string) => {
       state.calls.push(query);
+      if (state.hang) await new Promise(() => {});
       if (state.fail) throw new real.OverpassUnavailableError([]);
       return {
         incomplete: state.incomplete,
@@ -44,6 +64,10 @@ beforeEach(() => {
   state.calls = [];
   state.fail = false;
   state.incomplete = false;
+  state.hang = false;
+  state.health = "unknown";
+  state.backup = null;
+  state.backupCalls = 0;
 });
 
 describe("GET /api/property", () => {
@@ -115,5 +139,78 @@ describe("when every map-data server is down (6 December 2026)", () => {
     expect(old.statusCode).toBe(502);
     vi.useRealTimers();
     state.fail = false;
+  });
+});
+
+/**
+ * Reported 9 December 2026: Property Intelligence was not working, because
+ * every public Overpass server had failed this app since 7 December. The
+ * route now reads the building from Nominatim instead (MOCK here: the
+ * conversion itself is tested in propertySiteNominatim.test.ts).
+ */
+describe("the Nominatim backup (9 December 2026)", () => {
+  const BACKUP = {
+    lat: 17.41,
+    lon: 78.34,
+    building: { osmType: "way", id: 630847222, url: "https://www.openstreetmap.org/way/630847222", tags: { building: "office" }, containsPoint: true, distanceMeters: 0, footprintM2: 4200 },
+    inside: [],
+    areas: [],
+    incomplete: true,
+    fallback: "nominatim",
+    source: "OpenStreetMap / Nominatim (backup while Overpass is down)",
+    dataAsOf: null,
+    fetchedAt: "2026-12-09T09:00:00.000Z",
+  };
+
+  it("answers from the backup when every Overpass server fails, and lets no browser keep it", async () => {
+    state.fail = true;
+    state.backup = BACKUP;
+    const r = await get({ lat: "17.41001", lon: "78.34001" });
+    expect(r.statusCode).toBe(200);
+    expect((r.body as { site: { fallback?: string } }).site.fallback).toBe("nominatim");
+    expect(r.header("cache-control")).toBe("no-store");
+  });
+
+  it("still says plainly that the map servers are overloaded when the backup has nothing either", async () => {
+    state.fail = true;
+    const r = await get({ lat: "17.41002", lon: "78.34002" });
+    expect(state.backupCalls).toBe(1);
+    expect(r.statusCode).toBe(502);
+    expect((r.body as { error: string }).error).toMatch(/overloaded/);
+  });
+
+  it("asks the backup too when Overpass has not answered in 3 seconds, inside the agents' 8 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      state.hang = true;
+      state.backup = BACKUP;
+      const pending = get({ lat: "17.41003", lon: "78.34003" });
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(state.backupCalls).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      const r = await pending;
+      expect(state.backupCalls).toBe(1);
+      expect(r.statusCode).toBe(200);
+      expect((r.body as { site: { fallback?: string } }).site.fallback).toBe("nominatim");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes straight to the backup while Overpass is known to be failing on this server", async () => {
+    state.health = "degraded";
+    state.backup = BACKUP;
+    const r = await get({ lat: "17.41004", lon: "78.34004" });
+    expect(r.statusCode).toBe(200);
+    expect(state.calls).toHaveLength(0);
+    expect((r.body as { site: { fallback?: string } }).site.fallback).toBe("nominatim");
+  });
+
+  it("prefers a working Overpass: the backup is not asked when Overpass answers", async () => {
+    state.backup = BACKUP;
+    const r = await get({ lat: "17.419689", lon: "78.347547" });
+    expect(r.statusCode).toBe(200);
+    expect(state.backupCalls).toBe(0);
+    expect((r.body as { site: { fallback?: string } }).site.fallback).toBeUndefined();
   });
 });
