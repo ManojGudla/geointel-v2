@@ -261,7 +261,12 @@ const property: Tool = async (ctx) => {
   const surface = site?.building ? "land" : await surfaceAt(ctx.anchor.lat, ctx.anchor.lon);
   const analysis = analyzeProperty(evidence ?? null, site ?? null, surface);
   const at = site?.fetchedAt ?? evidence!.fetchedAt;
-  const osm = site?.fallback === "nominatim" ? "OpenStreetMap via Nominatim (backup while Overpass is down)" : "OpenStreetMap via Overpass";
+  const osm =
+    site?.fallback === "nominatim"
+      ? "OpenStreetMap via Nominatim (backup while Overpass is down)"
+      : site?.fallback === "openfreemap"
+        ? "OpenStreetMap via OpenFreeMap map tiles (backup while Overpass is down)"
+        : "OpenStreetMap via Overpass";
 
   if (analysis.basis === "water") {
     ctx.book.add({
@@ -334,6 +339,9 @@ const property: Tool = async (ctx) => {
   if (!site) return { status: "partial", problem: "The building at the point could not be checked, so this reads the area." };
   if (site.fallback === "nominatim") {
     return { status: "partial", problem: "Overpass did not answer, so the building was read from Nominatim, which knows only the object at the point." };
+  }
+  if (site.fallback === "openfreemap") {
+    return { status: "partial", problem: "Overpass did not answer, so the building was read from map tiles, which do not keep its type." };
   }
   return evidence?.incomplete ? { status: "partial", problem: "Overpass stopped part-way, so the surrounding counts may be low." } : { status: "ok" };
 };

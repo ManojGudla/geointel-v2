@@ -5,6 +5,7 @@ import { TtlCache, RateLimiter } from "../_lib/cache.js";
 import { runOverpassQueryDetailed, OverpassUnavailableError, getOverpassHealth, type OverpassResult } from "../_lib/overpass.js";
 import { buildPropertySiteQuery, extractSite } from "../_lib/propertySite.js";
 import { siteFromNominatim } from "../_lib/propertySiteNominatim.js";
+import { siteFromOpenFreeMap } from "../_lib/propertySiteTiles.js";
 import type { PropertySite } from "../../src/types/gis.js";
 
 /**
@@ -46,20 +47,39 @@ export const BACKUP_HEAD_START_MS = 3_000;
 
 type OverpassOutcome = { kind: "overpass"; answer: OverpassResult } | { kind: "failed"; error: unknown };
 
-/** The best answer without a fresh Overpass one: the last good Overpass reading of this point, then the Nominatim backup. */
+/**
+ * Which backup reading to give. Nominatim's, when it found the building
+ * itself: it has the building's own tags. Otherwise the map tiles', which
+ * see buildings that have no name or address (most of them), with any land
+ * Nominatim found added to theirs. Otherwise whatever Nominatim had.
+ */
+export function pickBackup(fromNominatim: PropertySite | null, fromTiles: PropertySite | null): PropertySite | null {
+  if (fromNominatim?.building) return fromNominatim;
+  if (fromTiles) {
+    const extra = (fromNominatim?.areas ?? []).filter((a) => !fromTiles.areas.some((b) => JSON.stringify(b.tags) === JSON.stringify(a.tags)));
+    return extra.length ? { ...fromTiles, areas: [...extra, ...fromTiles.areas] } : fromTiles;
+  }
+  return fromNominatim;
+}
+
+const quietly = (what: string) => (error: unknown) => {
+  console.error(`[api/property] ${what} backup`, error);
+  return null;
+};
+
+/** The best answer without a fresh Overpass one: the last good Overpass reading of this point, then the backups. */
 async function fallbackSite(key: string, lat: number, lon: number): Promise<PropertySite | null> {
   const earlier = lastGood.get(key);
   if (earlier) return { ...earlier, stale: true };
   const kept = backupCache.get(key);
   if (kept) return kept;
-  try {
-    const site = await siteFromNominatim(lat, lon);
-    if (site) backupCache.set(key, site);
-    return site;
-  } catch (error) {
-    console.error("[api/property] Nominatim backup", error);
-    return null;
-  }
+  const [fromNominatim, fromTiles] = await Promise.all([
+    siteFromNominatim(lat, lon).catch(quietly("Nominatim")),
+    siteFromOpenFreeMap(lat, lon).catch(quietly("OpenFreeMap")),
+  ]);
+  const site = pickBackup(fromNominatim, fromTiles);
+  if (site) backupCache.set(key, site);
+  return site;
 }
 
 const handler: ApiHandler = async (req, res) => {

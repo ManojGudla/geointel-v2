@@ -1,5 +1,45 @@
 # Changelog
 
+## v3.7.15
+
+Reported 9 December 2026, after v3.7.14 went live: Property Intelligence
+still said the building could not be checked at 17.390436, 78.454896 in
+Hyderabad.
+
+### Why v3.7.14 was not enough
+- Nominatim, the first backup, only knows buildings with a name or an
+  address. At that point it answered with Darus Salm Road, 45 m away, which
+  the backup rightly refused to call the building.
+- The public Overpass servers are not coming back for this app.
+  overpass-api.de now answers "You are permanently banned from
+  overpass-api.de. Please install your own Overpass API or use a commercial
+  service"; kumi.systems and private.coffee answer that their database file
+  is missing; openstreetmap.fr and mail.ru did not answer (checked from the
+  owner's own connection, 9 December).
+
+### Fixed
+- A second backup reads OpenFreeMap's map tiles (free, no key, no request
+  limits, built from OpenStreetMap, about weekly): whether a building is
+  drawn at the point, the land use there, and the named places and shops
+  within 150 m. Nominatim and the tiles are asked together; Nominatim's
+  building wins when it has one, because it has the building's own tags.
+- Tiles merge buildings into blocks and keep neither a building's type nor
+  its OpenStreetMap id, so nothing is made up: the building is "a building"
+  with no size, nothing is read as inside it, and every line that would have
+  named an OpenStreetMap object says "read from map tiles" instead.
+- At the reported point the answer is now Residential, inferred, 20%,
+  explained as a default because nothing mapped says what the building is
+  used for, instead of an error.
+
+### Verified
+- New unit tests read tiles built in the test in OpenFreeMap's format, for
+  the same tile as the reported point (mock content), and the route's choice
+  between the backups. The real tile for that point was read on 9 December
+  from the owner's own connection: it held a building outline at the point,
+  no land use, and the places listed above.
+- Type check, all unit tests, colour contrast, the build and the browser
+  tests pass. Not yet tried from the live server.
+
 ## v3.7.14
 
 Reported 9 December 2026: Property Intelligence was not working.
