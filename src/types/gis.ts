@@ -164,6 +164,12 @@ export interface PropertySite {
    * evidence of anything.
    */
   incomplete?: boolean;
+  /**
+   * Read from Nominatim because every Overpass server failed (9 December
+   * 2026). It knows only the one mapped object at the point, so `incomplete`
+   * is set too: what is inside the building and around it was not checked.
+   */
+  fallback?: "nominatim";
   source: string;
   /** How current the OpenStreetMap data was (the mirror's replica time), when known. */
   dataAsOf: string | null;

@@ -108,3 +108,38 @@ export async function nominatimReverse(lat: number, lon: number, zoom: number): 
   if (data.error) return null;
   return data;
 }
+
+/** The OpenStreetMap object Nominatim finds at a point, with its tags and outline (jsonv2, extratags, polygon_geojson). */
+export interface NominatimPlace extends NominatimResult {
+  osm_type?: "node" | "way" | "relation";
+  osm_id?: number;
+  /** The key of the object's main tag ("building", "amenity"); `type` holds its value. */
+  category?: string;
+  /** The object's other tags (floors, height, brand ...). Leaves out the main tag, the name and the address. */
+  extratags?: Record<string, string> | null;
+  geojson?: { type: string; coordinates: unknown };
+}
+
+/**
+ * The mapped object at a point, for /api/property when every Overpass server
+ * fails (9 December 2026). One object only: Nominatim does not say what else
+ * is mapped inside it or around it.
+ */
+export async function nominatimPlaceAt(lat: number, lon: number): Promise<NominatimPlace | null> {
+  const response = await nominatimFetch("/reverse", {
+    lat: String(lat),
+    lon: String(lon),
+    format: "jsonv2",
+    zoom: "18",
+    addressdetails: "0",
+    extratags: "1",
+    polygon_geojson: "1",
+    // About a metre: enough to tell whether the point is inside the outline.
+    polygon_threshold: "0.00001",
+    "accept-language": "en",
+  });
+  if (!response.ok) return null;
+  const data = (await response.json()) as NominatimPlace & { error?: string };
+  if (data.error) return null;
+  return data;
+}

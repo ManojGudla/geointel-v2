@@ -2,8 +2,9 @@ import type { ApiHandler } from "../_lib/http.js";
 import { withMaintenanceGuard } from "../_lib/maintenance.js";
 import { ok, err, getClientIp, readLatLon, withPrivateCache, OUT_OF_RANGE_MESSAGE } from "../_lib/http.js";
 import { TtlCache, RateLimiter } from "../_lib/cache.js";
-import { runOverpassQueryDetailed, OverpassUnavailableError } from "../_lib/overpass.js";
+import { runOverpassQueryDetailed, OverpassUnavailableError, getOverpassHealth, type OverpassResult } from "../_lib/overpass.js";
 import { buildPropertySiteQuery, extractSite } from "../_lib/propertySite.js";
+import { siteFromNominatim } from "../_lib/propertySiteNominatim.js";
 import type { PropertySite } from "../../src/types/gis.js";
 
 /**
@@ -29,6 +30,37 @@ const cache = new TtlCache<PropertySite>(10 * 60 * 1000);
 */
 const lastGood = new TtlCache<PropertySite>(3 * 60 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 30);
+/*
+  The Nominatim backup (api/_lib/propertySiteNominatim.ts), added 9 December
+  2026 after every public Overpass server had failed this app since 7
+  December. Its answers are kept 10 minutes, as Nominatim's usage policy
+  asks, and go to the browser marked as a backup, never cached there.
+*/
+const backupCache = new TtlCache<PropertySite>(10 * 60 * 1000);
+/*
+  Overpass gets this long on its own before the backup is asked as well. The
+  agents give each source 8 seconds (api/_lib/evidence/gather.ts), and a
+  failing Overpass race takes longer than that to give up.
+*/
+export const BACKUP_HEAD_START_MS = 3_000;
+
+type OverpassOutcome = { kind: "overpass"; answer: OverpassResult } | { kind: "failed"; error: unknown };
+
+/** The best answer without a fresh Overpass one: the last good Overpass reading of this point, then the Nominatim backup. */
+async function fallbackSite(key: string, lat: number, lon: number): Promise<PropertySite | null> {
+  const earlier = lastGood.get(key);
+  if (earlier) return { ...earlier, stale: true };
+  const kept = backupCache.get(key);
+  if (kept) return kept;
+  try {
+    const site = await siteFromNominatim(lat, lon);
+    if (site) backupCache.set(key, site);
+    return site;
+  } catch (error) {
+    console.error("[api/property] Nominatim backup", error);
+    return null;
+  }
+}
 
 const handler: ApiHandler = async (req, res) => {
   const point = readLatLon(req);
@@ -46,8 +78,39 @@ const handler: ApiHandler = async (req, res) => {
   const cached = cache.get(key);
   if (cached) return ok(res, { site: cached });
 
-  try {
-    const answer = await runOverpassQueryDetailed(buildPropertySiteQuery(lat, lon));
+  const sendFallback = (site: PropertySite) => {
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { site });
+  };
+
+  // Overpass failed on this server in the last ten minutes: answer from the backup at once.
+  if (getOverpassHealth().status === "degraded") {
+    const site = await fallbackSite(key, lat, lon);
+    if (site) return sendFallback(site);
+  }
+
+  const overpass: Promise<OverpassOutcome> = runOverpassQueryDetailed(buildPropertySiteQuery(lat, lon)).then(
+    (answer) => ({ kind: "overpass", answer }),
+    (error: unknown) => ({ kind: "failed", error })
+  );
+  let headStart: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    headStart = setTimeout(() => resolve("late"), BACKUP_HEAD_START_MS);
+  });
+  let outcome: OverpassOutcome | "late" = await Promise.race([overpass, late]);
+  clearTimeout(headStart);
+
+  let backup: Promise<PropertySite | null> | undefined;
+  if (outcome === "late") {
+    // Overpass is slow: ask the backup too, and take the first useful answer.
+    backup = fallbackSite(key, lat, lon);
+    const first = await Promise.race([overpass, backup.then((site) => ({ kind: "backup" as const, site }))]);
+    if (first.kind === "backup" && first.site) return sendFallback(first.site);
+    outcome = first.kind === "backup" ? await overpass : first;
+  }
+
+  if (outcome.kind === "overpass") {
+    const answer = outcome.answer;
     const site = extractSite(answer.elements, { lat, lon }, { dataAsOf: answer.dataAsOf, fetchedAt: new Date().toISOString() });
     if (answer.incomplete) {
       /*
@@ -63,19 +126,16 @@ const handler: ApiHandler = async (req, res) => {
     cache.set(key, site);
     lastGood.set(key, site);
     return ok(res, { site });
-  } catch (error) {
-    console.error("[api/property]", error);
-    const earlier = lastGood.get(key);
-    if (earlier) {
-      res.setHeader("Cache-Control", "no-store");
-      return ok(res, { site: { ...earlier, stale: true } });
-    }
-    const message =
-      error instanceof OverpassUnavailableError
-        ? "OpenStreetMap's free map-data servers are overloaded right now, so the building at this point can't be checked. Please try again in a minute."
-        : "The building at this point could not be checked just now. Please try again in a minute.";
-    return err(res, 502, message, "PROVIDER_UNAVAILABLE");
   }
+
+  console.error("[api/property]", outcome.error);
+  const site = await (backup ?? fallbackSite(key, lat, lon));
+  if (site) return sendFallback(site);
+  const message =
+    outcome.error instanceof OverpassUnavailableError
+      ? "OpenStreetMap's free map-data servers are overloaded right now, so the building at this point can't be checked. Please try again in a minute."
+      : "The building at this point could not be checked just now. Please try again in a minute.";
+  return err(res, 502, message, "PROVIDER_UNAVAILABLE");
 };
 
 export default withMaintenanceGuard(withPrivateCache(3600)(handler));
