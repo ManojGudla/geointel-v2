@@ -1,5 +1,41 @@
 # Changelog
 
+## v3.7.14
+
+Reported 9 December 2026: Property Intelligence was not working. (v3.7.10 to
+v3.7.13 are in pull requests #32 and #33.)
+
+### Fixed
+- What's here and the Property Intelligence agent work again while
+  OpenStreetMap's Overpass servers are down. Since 7 December every public
+  Overpass server had been refusing or timing out on this app's server, and
+  the building at a point came only from Overpass.
+  - The building is now read from Nominatim when Overpass fails, when it has
+    not answered within 3 seconds, or straight away while Overpass is known
+    to be failing. Nominatim runs on the same OpenStreetMap data and was
+    answering.
+  - Its answer goes through the same rules as an Overpass answer: whether
+    the point is inside the building or next to it, its type, floors and
+    height.
+  - It is labelled as a backup that knows only the object mapped at the
+    point, in the panel, in the classification's limitations and in the
+    agent's evidence. No browser keeps it, and the server keeps it for 10
+    minutes, as Nominatim's usage policy asks.
+  - A last good Overpass reading of the same point still comes first.
+
+### Still down while Overpass is
+- Area evidence, Nearby, radius counts and 3D buildings. They need a
+  dependable Overpass source (a paid address, the visitor's browser, or a
+  private server), which is the owner's choice.
+
+### Verified
+- New unit tests: the conversion of Nominatim's answers (building, campus,
+  shop, multipolygon, nothing usable) and the route's three backup paths
+  (Overpass fails, Overpass is slow, Overpass known to be down), with
+  Overpass and Nominatim answered by the tests (mock).
+- Type check, all unit tests, colour contrast, the build and the browser
+  tests pass. Not yet tried against the live Nominatim server.
+
 ## v3.7.9
 
 Asked for on 6 December 2026: the search area took too much of the map,

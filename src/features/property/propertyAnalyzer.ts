@@ -211,7 +211,8 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?:
   const links: Array<{ label: string; url: string }> = [];
   const lines: string[] = [];
   const limitations = [OSM_IS_NOT_LEGAL_USE];
-  const sources = ["OpenStreetMap / Overpass"];
+  const backup = site.fallback === "nominatim";
+  const sources = [backup ? "OpenStreetMap / Nominatim (backup while Overpass is down)" : "OpenStreetMap / Overpass"];
   const surroundings = surroundingsLine(evidence);
   const nearby = nearbyLine(site);
   const retrievedAt = site.fetchedAt;
@@ -219,8 +220,18 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?:
     A cut-short answer can be missing anything, so an absence in it is not
     evidence: every reading that rests on "nothing is mapped" says so.
   */
-  const cutShort = site.incomplete ? " The map server's answer was cut short just now, so something mapped here may be missing: try again." : "";
-  if (site.incomplete) limitations.push("The map server's answer was cut short, so something mapped here may be missing from it.");
+  const cutShort = !site.incomplete
+    ? ""
+    : backup
+      ? " OpenStreetMap's main map-data servers did not answer, so this was read from a backup that knows only the object mapped at this point: anything else mapped here may be missing."
+      : " The map server's answer was cut short just now, so something mapped here may be missing: try again.";
+  if (site.incomplete) {
+    limitations.push(
+      backup
+        ? "Read from Nominatim because every Overpass server was down: only the object mapped at the point is known, not what is inside it or around it."
+        : "The map server's answer was cut short, so something mapped here may be missing from it."
+    );
+  }
 
   const done = (
     classification: PropertyClassification,
