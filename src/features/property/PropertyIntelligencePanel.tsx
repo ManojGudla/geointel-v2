@@ -105,7 +105,9 @@ export function PropertyIntelligencePanel() {
         <p className="property-panel__notice" role="status">
           {site.data.fallback === "nominatim"
             ? "OpenStreetMap's main map-data servers are down, so this comes from a backup that knows only the object mapped at this point."
-            : "The map server's answer was cut short, so something mapped here may be missing."}{" "}
+            : site.data.fallback === "openfreemap"
+              ? "OpenStreetMap's main map-data servers are down, so this comes from map tiles: they show that a building is drawn here, not its type."
+              : "The map server's answer was cut short, so something mapped here may be missing."}{" "}
           <button type="button" className="property-panel__link-button" onClick={() => void site.refetch()}>
             Try again
           </button>

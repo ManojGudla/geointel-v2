@@ -8,6 +8,12 @@ import { addressFromTags, article, heightFromTags, readArea, readBuildingType, r
 */
 const OSM_IS_NOT_LEGAL_USE =
   "Based on OpenStreetMap tags, which describe how a place is mapped, not its legal zoning, ownership, value or whether it is occupied.";
+/**
+ * How a line names the mapped object it rests on. Objects read from map
+ * tiles (the backup while Overpass is down) carry no OpenStreetMap id, so
+ * they are named by where they came from instead of by a made-up number.
+ */
+const osmRef = (x: { osmType: string; id: number }) => (x.id > 0 ? `OpenStreetMap ${x.osmType} ${x.id}` : "OpenStreetMap, read from map tiles");
 const COVERAGE_VARIES = "OpenStreetMap coverage varies by area; sparse mapping can under-count what is really there.";
 
 const EMPTY_SCORES: GISEvidence["scores"] = { commercial: 0, residential: 0, industrial: 0, institutional: 0, landmark: 0, transport: 0 };
@@ -211,8 +217,13 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?:
   const links: Array<{ label: string; url: string }> = [];
   const lines: string[] = [];
   const limitations = [OSM_IS_NOT_LEGAL_USE];
-  const backup = site.fallback === "nominatim";
-  const sources = [backup ? "OpenStreetMap / Nominatim (backup while Overpass is down)" : "OpenStreetMap / Overpass"];
+  const sources = [
+    site.fallback === "nominatim"
+      ? "OpenStreetMap / Nominatim (backup while Overpass is down)"
+      : site.fallback === "openfreemap"
+        ? "OpenStreetMap / OpenFreeMap map tiles (backup while Overpass is down)"
+        : "OpenStreetMap / Overpass",
+  ];
   const surroundings = surroundingsLine(evidence);
   const nearby = nearbyLine(site);
   const retrievedAt = site.fetchedAt;
@@ -222,14 +233,18 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?:
   */
   const cutShort = !site.incomplete
     ? ""
-    : backup
+    : site.fallback === "nominatim"
       ? " OpenStreetMap's main map-data servers did not answer, so this was read from a backup that knows only the object mapped at this point: anything else mapped here may be missing."
-      : " The map server's answer was cut short just now, so something mapped here may be missing: try again.";
+      : site.fallback === "openfreemap"
+        ? " OpenStreetMap's main map-data servers did not answer, so this was read from map tiles, which show that a building is drawn here but not its type or what is inside it."
+        : " The map server's answer was cut short just now, so something mapped here may be missing: try again.";
   if (site.incomplete) {
     limitations.push(
-      backup
+      site.fallback === "nominatim"
         ? "Read from Nominatim because every Overpass server was down: only the object mapped at the point is known, not what is inside it or around it."
-        : "The map server's answer was cut short, so something mapped here may be missing from it."
+        : site.fallback === "openfreemap"
+          ? "Read from OpenFreeMap map tiles because every Overpass server was down: tiles show where buildings and land use are drawn, not a building's type or the businesses in it."
+          : "The map server's answer was cut short, so something mapped here may be missing from it."
     );
   }
 
@@ -268,14 +283,14 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?:
   const isLargeZone = (r: NonNullable<typeof landReading>) => !r.reading!.campus && (r.area.areaM2 ?? 0) > LARGE_ZONE_M2;
   const landSize = (r: NonNullable<typeof landReading>) => (r.area.areaM2 ? formatArea(r.area.areaM2) : null);
   const landLine = (r: NonNullable<typeof landReading>) =>
-    `${landText(r)}${landSize(r) ? `, ${landSize(r)}` : ""} (OpenStreetMap ${r.area.osmType} ${r.area.id}, ${r.reading!.tag})`;
+    `${landText(r)}${landSize(r) ? `, ${landSize(r)}` : ""} (${osmRef(r.area)}, ${r.reading!.tag})`;
 
   if (b && facts) {
     const name = facts.name ? `"${facts.name}"` : "The building here";
     const where = b.containsPoint ? "this point is inside it" : `this point is ${b.distanceMeters} m from its outline`;
     const nextToPenalty = b.containsPoint ? 0 : 15;
     links.push({ label: facts.name ? `${facts.name} on OpenStreetMap` : "This building on OpenStreetMap", url: b.url });
-    lines.push(`Building: ${facts.name ? `${facts.name}, ` : ""}${facts.kind} (OpenStreetMap ${b.osmType} ${b.id}), ${b.containsPoint ? "the point is inside it" : `${b.distanceMeters} m from the point`}`);
+    lines.push(`Building: ${facts.name ? `${facts.name}, ` : ""}${facts.kind} (${osmRef(b)}), ${b.containsPoint ? "the point is inside it" : `${b.distanceMeters} m from the point`}`);
     lines.push(heightLine(facts));
 
     const typed = readBuildingType(b.tags);
@@ -454,7 +469,7 @@ function analyzeSite(site: PropertySite, evidence: GISEvidence | null, surface?:
     const { feature, reading } = atPoint;
     const what = feature.tags.name ? `"${feature.tags.name}"` : capitalise(`${article(reading.kind)} ${reading.kind}`);
     const away = feature.distanceMeters > 0 ? `, ${feature.distanceMeters} m from the point` : "";
-    lines.push(`At the point: ${feature.tags.name ? `${feature.tags.name}, ` : ""}${reading.kind} (OpenStreetMap ${feature.osmType} ${feature.id}, ${reading.tag})${away}`);
+    lines.push(`At the point: ${feature.tags.name ? `${feature.tags.name}, ` : ""}${reading.kind} (${osmRef(feature)}, ${reading.tag})${away}`);
     links.push({ label: `${feature.tags.name ?? capitalise(reading.kind)} on OpenStreetMap`, url: feature.url });
     limitations.push("No building outline is drawn here, so the place mapped at the point is read as the property's use.");
     return done(

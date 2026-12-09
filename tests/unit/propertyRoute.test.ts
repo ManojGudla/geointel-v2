@@ -13,6 +13,16 @@ const state = vi.hoisted(() => ({
   /** The Nominatim backup's answer (MOCK), and how often it was asked. */
   backup: null as null | Record<string, unknown>,
   backupCalls: 0,
+  /** The map-tile backup's answer (MOCK), and how often it was asked. */
+  tiles: null as null | Record<string, unknown>,
+  tilesCalls: 0,
+}));
+
+vi.mock("../../api/_lib/propertySiteTiles", () => ({
+  siteFromOpenFreeMap: vi.fn(async () => {
+    state.tilesCalls++;
+    return state.tiles;
+  }),
 }));
 
 vi.mock("../../api/_lib/propertySiteNominatim", () => ({
@@ -50,7 +60,7 @@ vi.mock("../../api/_lib/overpass", async (importOriginal) => {
   };
 });
 
-import handler from "../../api/_routes/property";
+import handler, { pickBackup } from "../../api/_routes/property";
 
 async function get(query: Record<string, string>) {
   const r = fakeReqRes(query);
@@ -68,6 +78,8 @@ beforeEach(() => {
   state.health = "unknown";
   state.backup = null;
   state.backupCalls = 0;
+  state.tiles = null;
+  state.tilesCalls = 0;
 });
 
 describe("GET /api/property", () => {
@@ -212,5 +224,56 @@ describe("the Nominatim backup (9 December 2026)", () => {
     expect(r.statusCode).toBe(200);
     expect(state.backupCalls).toBe(0);
     expect((r.body as { site: { fallback?: string } }).site.fallback).toBeUndefined();
+  });
+});
+
+/**
+ * Reported 9 December 2026, after the Nominatim backup went live: still no
+ * answer at 17.390436, 78.454896, because Nominatim only knows buildings with
+ * a name or an address. The map tiles are the second backup (MOCK here: the
+ * tile reading itself is tested in propertySiteTiles.test.ts).
+ */
+describe("the map-tile backup (9 December 2026)", () => {
+  const site = (fallback: "nominatim" | "openfreemap", over: Record<string, unknown> = {}) => ({
+    lat: 17.39,
+    lon: 78.45,
+    building: null,
+    inside: [],
+    areas: [],
+    incomplete: true,
+    fallback,
+    source: fallback,
+    dataAsOf: null,
+    fetchedAt: "2026-12-09T09:30:00.000Z",
+    ...over,
+  });
+  const BUILDING = { osmType: "way", id: 0, url: "https://www.openstreetmap.org/?mlat=17.39&mlon=78.45#map=19/17.39/78.45", tags: { building: "yes" }, containsPoint: true, distanceMeters: 0, footprintM2: 0 };
+
+  it("answers from the map tiles when Nominatim finds no building at the point", async () => {
+    state.fail = true;
+    state.tiles = site("openfreemap", { building: BUILDING });
+    const r = await get({ lat: "17.390436", lon: "78.454896" });
+    expect(state.backupCalls).toBe(1);
+    expect(state.tilesCalls).toBe(1);
+    expect(r.statusCode).toBe(200);
+    expect((r.body as { site: { fallback?: string } }).site.fallback).toBe("openfreemap");
+    expect(r.header("cache-control")).toBe("no-store");
+  });
+
+  it("prefers Nominatim's building, which has its own tags, then the tiles, then what Nominatim had", () => {
+    const named = site("nominatim", { building: { ...BUILDING, id: 630847222, tags: { building: "office" } } }) as never;
+    const road = site("nominatim", { road: { osmType: "way", id: 28110546 } }) as never;
+    const tiles = site("openfreemap", { building: BUILDING }) as never;
+    expect(pickBackup(named, tiles)).toBe(named);
+    expect(pickBackup(road, tiles)).toBe(tiles);
+    expect(pickBackup(road, null)).toBe(road);
+    expect(pickBackup(null, null)).toBeNull();
+  });
+
+  it("adds a campus Nominatim found to the tiles' reading", () => {
+    const campus = { osmType: "way", id: 98765, url: "https://www.openstreetmap.org/way/98765", tags: { amenity: "hospital", name: "Care Hospital" } };
+    const picked = pickBackup(site("nominatim", { areas: [campus] }) as never, site("openfreemap", { building: BUILDING }) as never)!;
+    expect(picked.fallback).toBe("openfreemap");
+    expect(picked.areas[0]!.tags).toEqual({ amenity: "hospital", name: "Care Hospital" });
   });
 });
