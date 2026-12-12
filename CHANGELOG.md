@@ -4,7 +4,8 @@
 
 Reported 9 December 2026, after v3.7.14 went live: Property Intelligence
 still said the building could not be checked at 17.390436, 78.454896 in
-Hyderabad. (v3.7.10 to v3.7.13 are in pull requests #32 and #33.)
+Hyderabad. (v3.7.10 to v3.7.12 are in pull
+request #32.)
 
 ### Why v3.7.14 was not enough
 - Nominatim, the first backup, only knows buildings with a name or an
@@ -43,7 +44,7 @@ Hyderabad. (v3.7.10 to v3.7.13 are in pull requests #32 and #33.)
 ## v3.7.14
 
 Reported 9 December 2026: Property Intelligence was not working. (v3.7.10 to
-v3.7.13 are in pull requests #32 and #33.)
+v3.7.12 are in pull request #32.)
 
 ### Fixed
 - What's here and the Property Intelligence agent work again while
@@ -75,6 +76,30 @@ v3.7.13 are in pull requests #32 and #33.)
   Overpass and Nominatim answered by the tests (mock).
 - Type check, all unit tests, colour contrast, the build and the browser
   tests pass. Not yet tried against the live Nominatim server.
+
+## v3.7.13
+
+Reported 7 December 2026, during a maintenance window: line gaps and bold
+words could not be added to the maintenance message. (v3.7.10 to v3.7.12
+are in pull request #32.)
+
+### Fixed
+- The maintenance page shows the message the way it was typed. The admin
+  box always kept the line breaks, but the page put the whole message in one
+  paragraph, where the browser folds every line break into a space.
+  - Enter starts a new line.
+  - An empty line leaves a gap.
+  - Two stars on each side make words bold: **back by 9 PM**. A B button
+    next to the box does this for the selected words, and takes the stars
+    away again.
+- The admin preview shows the same lines, gaps and bold as the real page.
+- The message is read as text, never as HTML, so a typed tag is shown as
+  typed. API callers still get it as one plain line, without stars.
+
+### Verified
+- Unit tests for the rules, the B button and the plain-text version, and a
+  real-browser check of the maintenance page on a phone and a desktop
+  screen, with the maintenance setting answered by the test (mock).
 
 ## v3.7.9
 

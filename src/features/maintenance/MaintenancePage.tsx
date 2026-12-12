@@ -1,4 +1,5 @@
 import type { MaintenanceState } from "@/services/maintenance";
+import { MaintenanceMessage } from "./MaintenanceMessage";
 import "./MaintenancePage.css";
 
 function formatTimestamp(iso: string | null): string {
@@ -28,7 +29,7 @@ export function MaintenancePage({ state, lastChecked }: { state: MaintenanceStat
           🔧
         </span>
         <h1>{state.title || "We're currently under maintenance"}</h1>
-        <p className="maintenance-page__message">{state.message}</p>
+        <MaintenanceMessage text={state.message} className="maintenance-page__message" />
 
         {state.estimatedEnd && (
           <p className="maintenance-page__estimate">

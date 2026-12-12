@@ -117,6 +117,30 @@ describe("api/_lib/maintenance", () => {
     expect(inner).not.toHaveBeenCalled();
   });
 
+  it("withMaintenanceGuard sends the owner's formatted message as one plain line: no stars, no line breaks", async () => {
+    vi.resetModules();
+    vi.doMock("../../api/_lib/supabase", () => ({
+      getSupabaseClient: () => ({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { maintenance_mode: true, maintenance_message: "Back by **9 PM**.\n\nకొంచెం సమయం ఇవ్వండి." },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    }));
+    const { withMaintenanceGuard } = await import("../../api/_lib/maintenance");
+    const result = fakeReqRes({});
+    await withMaintenanceGuard(vi.fn(async () => {}))(result.req, result.res);
+
+    expect(result.statusCode).toBe(503);
+    expect((result.body as { error: string }).error).toBe("Back by 9 PM. కొంచెం సమయం ఇవ్వండి.");
+  });
+
   it("withMaintenanceGuard lets a valid admin request through even while maintenance is on", async () => {
     vi.resetModules();
     process.env.GEOINTEL_ADMIN_KEY = "the-real-key";
