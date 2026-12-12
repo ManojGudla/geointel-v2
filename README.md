@@ -1,9 +1,74 @@
 # maNOWj GeoIntel
 
-Location intelligence for better decisions. Search a place, get a property classification backed by visible evidence, check weather and news, find what is nearby, and route to it.
+A free AI map for any place on Earth. Search a place or tap the map to see what is there and how sure the app is, ask AI agents that show their evidence, get there with live turn-by-turn navigation, look back through satellite history, play 10 free games in maNOWj PLAY and, on a computer, watch the water ripple under the mouse. Built by Manoj Kumar Gudla.
 
 Live at [www.manowj.com](https://www.manowj.com).
 
+## What it does
+
+The same list as the app's [All features](https://www.manowj.com/features) page (`src/seo/productFeatures.ts`); a test keeps this section in step with it.
+
+**Search and ask**
+
+- **Search anywhere**: Search any place, address, landmark or coordinates in the world, with suggestions as you type, or start from your current location.
+- **Find things on the map**: Type what you want in plain English, such as "hospitals within 2 km", and the answer is drawn on the map.
+
+**Understand any place**
+
+- **What's here**: Tap any point for its address and what the building is used for (residential, commercial, mixed use, institutional, industrial, open space or transport), with a confidence level and the evidence behind it.
+- **Area evidence**: Land use and mapped features around a point, in a radius you choose from 100 m to 5 km, with building heights where mapped.
+- **Population and officials**: Population with its census year, and the current elected officials for the area, from Wikidata.
+- **Weather, air quality and news**: The forecast and air quality from Open-Meteo, and recent local news for the place.
+- **Site plans and records**: Official land-record, planning and permit portals for India and 24 other countries, with construction records and a live news search for approvals near the place.
+
+**AI that shows its evidence**
+
+- **Six AI agents**: Search Intelligence, GIS Intelligence, Property Intelligence, Navigation, Travel Intelligence and Make My Trip (plans of 1 to 3 days from real nearby places); every answer shows its evidence, sources, confidence and the model that wrote it.
+- **Ask the agents together**: One question answered by the agents suited to it, in a single combined answer.
+- **Ask maNOWj**: A chat assistant for the app and the place you chose, whose answers cite a knowledge base.
+
+**Map and imagery**
+
+- **Map styles and 3D**: Standard, satellite, dark and terrain maps, in 2D or 3D with real 3D buildings.
+- **Live layers**: Rain radar, earthquakes and air quality drawn over the map as they update.
+- **Satellite photos, new and old**: The date and cloud cover of the latest Sentinel-2 photo of a spot, and a timeline of past imagery: NASA daily views back to 2012 and sharp Esri versions since 2014.
+- **Water ripples**: On a computer, move the mouse over any sea, lake or river and the water ripples: rings spread and cross, a wake follows the cursor and the waves fade at the shore.
+
+**Get there**
+
+- **Directions**: Routes by car, on foot or by bike, with alternatives, times and a list of turns.
+- **Live navigation**: Turn-by-turn navigation with GPS, automatic rerouting and the screen kept on.
+- **Nearby**: Fuel, ATMs, hospitals, food, metro and bus stops, pharmacies and cafés near any point.
+
+**Measure, compare and share**
+
+- **Radius search**: Count hospitals, schools, shops, ATMs and more within 100 m to 5 km of a point, and download the list as CSV or GeoJSON.
+- **Measure**: Measure a distance, or draw a shape to measure an area.
+- **Area report**: A printable neighbourhood report for any address, with its sources.
+- **City pages and comparisons**: Pages for 12 Indian cities, and side-by-side comparisons of any two of them.
+- **Share, import and export**: Links that reopen the same place on any device; import GeoJSON, KML or CSV; export GeoJSON or CSV.
+
+**Play**
+
+- **maNOWj PLAY** (in the menu): 10 free games, every one playable now:
+  - **Fly maNOWj**: Tap to keep Manoj in the air. Thread the towers, grab the map pins.
+  - **Ultimate Tic-Tac-Toe**: Nine boards. Your move decides where your opponent plays next.
+  - **World Quiz**: Capitals, countries and regions. Ten questions.
+  - **The Impostor**: Five statements. Four are true. Find the one that is lying.
+  - **Crack the Code**: Every symbol hides a number. Work out what they are worth.
+  - **Pattern Breaker**: Find the rule and carry it forward. Fifteen seconds a puzzle.
+  - **Cricket: Super Chase**: Broadcast-view batting with a timing ring: swipe your shot, loft it for six, three overs to chase.
+  - **Find It**: Spot the one that matches before the clock does. Three mistakes and the run is over.
+  - **Geo Memory**: Flip two flags; matching pairs stay up.
+  - **Four in a Row**: Drop your colour and line up four, against the computer at three strengths or a friend beside you.
+
+**Made for everyone**
+
+- **Free, no account**: Free to use, with no sign-up.
+- **Install as an app**: Add it to a phone's home screen, and it reopens instantly.
+- **Your settings**: Light, dark or system theme, metric or imperial units, and less motion if you prefer.
+- **Command palette**: Press Ctrl or Cmd + K to reach any tool.
+- **Guide and tour**: A one-line guide to every tool, and a guided tour on a first visit.
 ## Quick start
 
 ```bash
@@ -17,12 +82,12 @@ The map, search, location identity, GIS evidence, property intelligence, weather
 
 ## Optional setup for AI and feedback
 
-The Copilot, the AI agents and the feedback form need two free services. Without them the app shows a clear "not configured yet" message rather than crashing, so this is genuinely optional.
+Ask maNOWj (the chat assistant, called the Copilot in the code), the AI agents and the feedback form need two free services. Without them the app shows a clear "not configured yet" message rather than crashing, so this is genuinely optional.
 
 Copy `.env.example` to `.env.local`, then:
 
 1. **Supabase.** Create a free project, run each file in `supabase/migrations/` against it in order (SQL Editor, paste and run). Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from Project Settings, API. Use the service-role key, never the anon key, and never put either in client code.
-2. **Seed the knowledge base.** `npm run seed:kb` inserts the documentation articles the Copilot cites from (`supabase/seed/kb-documents.json`). Safe to re-run, it skips what is already there.
+2. **Seed the knowledge base.** `npm run seed:kb` inserts the documentation articles Ask maNOWj cites from (`supabase/seed/kb-documents.json`). Safe to re-run, it skips what is already there.
 3. **OpenRouter.** Create a free API key and set `OPENROUTER_API_KEY`. `OPENROUTER_MODEL` defaults to `openrouter/free`, which is a router that picks whichever free model is available for each request rather than a model in its own right. The client re-rolls once when a model returns empty content, which reasoning models sometimes do when they spend their whole budget thinking.
 
 ## Architecture
@@ -57,7 +122,7 @@ npm run typecheck   # tsc -b --noEmit, strict, no `any`
 npm run build       # production build
 ```
 
-1,300 unit tests across 122 files. They cover the property analyzer (never fabricates a classification with no evidence, separates a verified subject from an inferred neighbourhood), the cache and rate limiter, every API handler's graceful-degradation path (a provider failure returns `{ok:false}` and never throws), the AI layer (missing key, provider error, empty response, leaked reasoning), the measurement math against known distances and areas, the travel provider URL builders, colour contrast against WCAG AA on every published air-quality band, and a set of guards that fail the build if a surface starts overclaiming.
+Over 2,000 unit tests across 181 files, plus 10 Playwright journeys run on a phone and a desktop screen. They cover the property analyzer (never fabricates a classification with no evidence, separates a verified subject from an inferred neighbourhood), the cache and rate limiter, every API handler's graceful-degradation path (a provider failure returns `{ok:false}` and never throws), the AI layer (missing key, provider error, empty response, leaked reasoning), the measurement math against known distances and areas, the travel provider URL builders, colour contrast against WCAG AA on every published air-quality band, and a set of guards that fail the build if a surface starts overclaiming.
 
 Network calls are mocked, so run the checklist below on a real connection before trusting a change that touches a provider.
 
@@ -70,7 +135,7 @@ Network calls are mocked, so run the checklist below on a real connection before
 5. Nearby returns results, and tapping a row opens Directions to that place.
 6. Directions draws a route with a distance and duration.
 7. Block `overpass-api.de` in devtools and reselect. GIS Evidence shows "temporarily unavailable" while the rest keeps working.
-8. Ask the Copilot "Why this classification?". The answer cites numbers already visible on screen.
+8. Ask maNOWj "Why this classification?". The answer cites numbers already visible on screen.
 9. Click bare ground on the map. An evidence popup appears with real counts for that point.
 10. Run a couple of AI agents. Each cites the same data shown elsewhere.
 11. Ctrl/Cmd+K opens the command palette and every listed command does something.
@@ -88,7 +153,7 @@ If something fails, the browser console and the `npm run dev` terminal name the 
 
 - **Property classification.** The subject building wins outright over its surroundings. A distance-weighted score decides what the clicked place is, with raw counts kept separately for the Evidence tab so the reader can check the working. Confidence is reported honestly: high when a subject was identified, capped when only the neighbourhood could be inferred, and "unavailable" rather than a guess when there is no evidence at all.
 - **3D buildings.** A separate Overpass query with `out geom;` fetches real footprint geometry within the visible bounds at zoom 16 and above, rendered as a MapLibre `fill-extrusion`. Height comes from `height` or `building:levels` tags when present and a per-type default otherwise, and every building reports which of the two it used.
-- **AI grounding.** The Copilot and the agents only reason over data already on screen plus knowledge-base excerpts. They say when they lack information instead of inventing an answer, and every answer names the model that produced it.
+- **AI grounding.** Ask maNOWj and the agents only reason over data already on screen plus knowledge-base excerpts. They say when they lack information instead of inventing an answer, and every answer names the model that produced it.
 - **Motion.** Panel transitions, a marker drop and a route-draw fade, all gated behind `useMotionPreference()`. The OS-level `prefers-reduced-motion` setting always wins, and when motion is off the Framer Motion code path is skipped entirely rather than run with zero duration.
 - **Nearby radius.** Where OpenStreetMap coverage is thin the server widens the search once instead of returning nothing, and the panel says so rather than quietly answering a different question.
 

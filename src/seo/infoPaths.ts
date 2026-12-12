@@ -8,6 +8,7 @@
  * tests/unit/infoPages.test.ts keeps the two lists identical.
  */
 export const INFO_PATHS: readonly string[] = [
+  "/features",
   "/area-report",
   "/tools/radius-search",
   "/tools/measure-area",

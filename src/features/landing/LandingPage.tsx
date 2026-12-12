@@ -233,7 +233,14 @@ const INSIDE = [
   { icon: "live", t: "Live layers", d: "Rain radar and earthquake feeds, drawn over the map as they update." },
   { icon: "measure", t: "Measure and draw", d: "Distance between points, area of a shape you trace out." },
   { icon: "report", t: "Area reports", d: "A printable summary of everything found at a location, sources included." },
-  { icon: "play", t: "maNOWj Daily", d: "Five satellite views a day. Guess where each one is. Free, no account." },
+  /*
+    maNOWj Daily was listed here after the map games were removed on request,
+    so this card advertised a game nobody could open. maNOWj PLAY holds the
+    games that are playable now (src/seo/productFeatures.ts, PLAY_GAMES).
+  */
+  { icon: "ask", t: "AI agents", d: "Six agents explain a place from checked facts, with their sources and confidence." },
+  { icon: "waves", t: "Water ripples", d: "On a computer, move the mouse over any sea, lake or river and the water ripples." },
+  { icon: "play", t: "maNOWj PLAY", d: "Ten free games, from Fly maNOWj and Cricket: Super Chase to World Quiz. No account." },
 ];
 
 /* Index safely into the tour. Callers pass an index they believe is in
@@ -355,7 +362,15 @@ const ICONS: Record<string, JSX.Element> = {
       <path d="M9 15.5v-3M12 15.5v-6M15 15.5v-4" />
     </>
   ),
-  // A tile with a marker: the daily guessing game.
+  // Three wave lines: the water ripples under the mouse.
+  waves: (
+    <>
+      <path d="M3 8.5c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0" />
+      <path d="M3 13.5c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0" />
+      <path d="M3 18.5c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0" />
+    </>
+  ),
+  // A tile with a play mark: maNOWj PLAY, the games.
   play: (
     <>
       <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />

@@ -20,9 +20,20 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://www.manowj.com/</loc>
-    <lastmod>2026-11-26</lastmod>
+    <lastmod>2026-12-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <!--
+    Everything the app does on one page, games and water ripples included:
+    what Google and the AI assistants read when someone asks about maNOWj
+    GeoIntel by name. Added 7 December 2026.
+  -->
+  <url>
+    <loc>https://www.manowj.com/features</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
   </url>
   <!--
     The landing page. Already indexed by Google under its own title before it

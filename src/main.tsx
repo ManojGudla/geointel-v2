@@ -8,6 +8,7 @@ import "@/styles/tokens.css";
 import "./App.css";
 import "@/styles/theme-accents.css";
 import { shouldRetryQuery } from "@/services/apiClient";
+import { startVisitCount } from "@/features/analytics/visitCount";
 
 // Sentry will be initialized AFTER consent is granted (see ConsentBanner.tsx)
 // This keeps it privacy-first: nothing loads until user opts in.
@@ -47,6 +48,11 @@ createRoot(rootEl).render(
     </ErrorBoundary>
   </StrictMode>
 );
+
+// The anonymous visit count (see visitCount.ts), started once the page has
+// loaded so it never competes with the map for the network.
+if (document.readyState === "complete") startVisitCount();
+else window.addEventListener("load", () => startVisitCount(), { once: true });
 
 // Registers the installability service worker (public/sw.js) so the app can
 // be "Added to Home Screen." Only in production builds - in dev it would

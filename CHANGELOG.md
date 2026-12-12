@@ -4,8 +4,7 @@
 
 Reported 9 December 2026, after v3.7.14 went live: Property Intelligence
 still said the building could not be checked at 17.390436, 78.454896 in
-Hyderabad. (v3.7.10 to v3.7.12 are in pull
-request #32.)
+Hyderabad.
 
 ### Why v3.7.14 was not enough
 - Nominatim, the first backup, only knows buildings with a name or an
@@ -43,8 +42,7 @@ request #32.)
 
 ## v3.7.14
 
-Reported 9 December 2026: Property Intelligence was not working. (v3.7.10 to
-v3.7.12 are in pull request #32.)
+Reported 9 December 2026: Property Intelligence was not working.
 
 ### Fixed
 - What's here and the Property Intelligence agent work again while
@@ -80,8 +78,7 @@ v3.7.12 are in pull request #32.)
 ## v3.7.13
 
 Reported 7 December 2026, during a maintenance window: line gaps and bold
-words could not be added to the maintenance message. (v3.7.10 to v3.7.12
-are in pull request #32.)
+words could not be added to the maintenance message.
 
 ### Fixed
 - The maintenance page shows the message the way it was typed. The admin
@@ -100,6 +97,140 @@ are in pull request #32.)
 - Unit tests for the rules, the B button and the plain-text version, and a
   real-browser check of the maintenance page on a phone and a desktop
   screen, with the maintenance setting answered by the test (mock).
+
+## v3.7.12
+
+Asked on 7 December 2026: when someone asks Google, ChatGPT or any other
+assistant about maNOWj GeoIntel, the answer should cover everything, the
+games and the water ripples included.
+
+### Added
+- An All features page (/features), in the sitemap and linked from every
+  guide page: all 28 features in 8 groups, each of the 10 games in maNOWj
+  PLAY with its tagline, the water ripples, the data sources, five questions
+  and answers (marked up for search) and what the app cannot do.
+- src/seo/productFeatures.ts: the one list behind every description of the
+  app, and a test that keeps the others in step with it.
+
+### Changed
+- Home page structured data: 28 features (was 11, with no AI agents, games or
+  ripples), a full description, and the names people type ("Manowj Geo
+  Intel", "Manowj GeoIntel").
+- The line Google shows under the home page now names the AI agents, live
+  navigation, 10 games and the water ripples (154 characters; the five
+  search phrases are kept).
+- The home page's built-in text, llms.txt, the landing page's cards and the
+  README describe the whole app from the same list.
+- maNOWj Daily, removed on request with the other map games, was still
+  advertised on the home page, in llms.txt and on the landing page; no
+  longer.
+- Visitor-facing names everywhere: "Ask maNOWj" is the chat assistant and
+  "Find things on the map" the plain-English map search ("Copilot" is a code
+  name only).
+
+### Verified, and not
+- Unit tests (2,002), type check, build (156 pages), colour contrast and the
+  20 end-to-end runs pass.
+- What Google, ChatGPT and other assistants say is up to them. They describe
+  the site from these pages once they read them again, which happens on
+  their own schedule; asking Google Search Console and Bing Webmaster Tools
+  to re-read the home page and /features after the merge speeds that up.
+
+## v3.7.11
+
+Asked on 6 December 2026: "some people are not clicking Allow, so they do
+not show in Google Analytics; how do I get real data?"
+
+### Added
+- An anonymous visit count for everyone, with Vercel Web Analytics (the
+  counting built into the site's host): no cookies, nothing stored on the
+  device, and Vercel says the data is not tied to an IP address. It keeps
+  the page, the site the visitor came from, country, region and city, and
+  device type, operating system and browser. Only the page name is sent,
+  never a shared link's coordinates; the admin page is not counted. The
+  Hobby plan includes 50,000 page views a month; past that, Vercel pauses
+  counting until the next month.
+- The six-hour live check warns when the counting is switched off in
+  Vercel (a WARN, not a failure).
+
+### Changed
+- The consent banner used to ask "Can we count this visit?". It now says
+  first that visits are counted anonymously, with no cookies, and asks
+  only whether to also use Google Analytics and error reports. Google's
+  tag still loads only after Allow.
+- Not counted, on purpose: anyone who said no to the old question (their
+  answer refused exactly this, so it stands, and they are not asked
+  again), browsers that send Do Not Track or Global Privacy Control, and
+  people whose blockers stop the script (it is not disguised to get past
+  them).
+- The privacy page describes the count and who it skips.
+
+### Owner's step
+- Vercel, project manowj-geointel, Analytics, Enable. Vercel serves the
+  counting script from the next deployment after that, so enable it
+  before merging, or redeploy after enabling.
+
+### Verified, and not
+- Unit tests, type check, build, colour contrast and end-to-end tests
+  pass, including new ones: a first-time visitor is counted and a shared
+  link's coordinates are cut off; someone who refused under the old
+  banner, and a browser sending Global Privacy Control, are not counted
+  (both shown to fail when the rule is removed). Vercel's script exists
+  only on Vercel, so the end-to-end tests use a stand-in for it (MOCK);
+  what Vercel records was not checked.
+
+## v3.7.10
+
+Asked on 6 December 2026, after v3.7.9 went live: "is anything missing?"
+for the four months the site is meant to run without changes.
+
+### Fixed
+- Rain radar: RainViewer cut back its free service on 1 January 2026 and
+  now serves radar tiles to zoom 7 only, but the map asked for them up to
+  zoom 10, so zooms 8 to 10 (city level) were asking for tiles that no
+  longer exist. The map now fetches to zoom 7 and stretches that image
+  beyond it (about 1.2 km a pixel, the radar's own grid, so nothing real is
+  lost), and the "past the radar's real detail" note starts at the same
+  zoom. Only observed frames are used: RainViewer's forecast frames were
+  discontinued the same day, and the newest-frame rule always picked one.
+- Alerts: the check that runs right after each deploy belongs to Vercel's
+  robot account, so GitHub's "run failed" email for it went to nobody. A
+  failed check (after a deploy or on the six-hour schedule) now opens one
+  issue, "Live site check failing", which GitHub emails to the owner, and
+  the next passing run closes it.
+- The six-hour check no longer stops after 60 quiet days: once the code
+  has been unchanged for 45 days, each scheduled run switches the workflow
+  on again through GitHub's API, which restarts GitHub's 60-day count.
+- GitHub Actions: checkout and setup-node v4 ran on Node 20, which GitHub
+  has retired and was forcing onto Node 24 with a warning on every run;
+  both are now v6, built for Node 24.
+
+### Checked, and left alone
+- npm audit reports one critical advisory in maplibre-gl 4.7.1
+  (GHSA-jrc7-96c5-q579): its HTML clean-up for map credit lines can be
+  fooled by a crafted credit line. It needs a credit line written by
+  someone else (a third-party style or a user-supplied one). Every credit
+  line in this app is fixed text in the code (OpenStreetMap, Esri, NASA
+  GIBS, RainViewer), and nothing puts outside HTML into the map, so it
+  cannot be triggered here. The fix is only in maplibre-gl 5.24.1 and
+  later, a major upgrade of the map engine that is better done after the
+  four months than right before them.
+- Node.js on Vercel: Node 20 was switched off on 1 October 2026; this
+  project already builds on a newer version (the 5 December deploy built),
+  and Node 22 is supported to April 2027.
+- The database (Supabase) stays awake: the status check reads it every
+  six hours, and the API reads its maintenance setting for visitors.
+
+### Verified, and not
+- Unit tests, type check, build, end-to-end tests and the colour-contrast
+  check pass. The radar change is tested against RainViewer's documented
+  limits, not against the live service. The workflow scripts were run
+  against a stand-in for GitHub's command-line tool (MOCK): opening one
+  issue, not opening a second, closing it, and switching the schedule on
+  only after 45 quiet days. They run for real on GitHub after the merge.
+  That switching the workflow on restarts the 60-day count is GitHub's
+  behaviour as reported by widely used keep-alive tools; GitHub does not
+  document it, so it is confirmed only when the 60 days pass.
 
 ## v3.7.9
 

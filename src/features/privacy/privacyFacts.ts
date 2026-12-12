@@ -64,7 +64,13 @@ export const REQUEST_FACTS: Fact[] = [
     where: "process.env in api/ only; no VITE_-prefixed secrets",
   },
   {
-    claim: "Analytics only if you say yes",
+    claim: "Visits are counted anonymously, without cookies",
+    detail:
+      "Since 6 December 2026 every visit is counted with Vercel Web Analytics, the counting built into this site's host, so the site knows how many people really use it, not only those who accept Google Analytics. It sets no cookies and stores nothing on your device. It records the page (never the part of a link that carries map coordinates), the site you came from, your country, region and city, and your device type, operating system and browser. Vercel tells visitors apart for one day by a code made from the connection, says it does not tie the data to your IP address, and discards that code after 24 hours. It skips you if your browser sends Do Not Track or Global Privacy Control, and it never counts anyone who said no while the banner asked \"Can we count this visit?\".",
+    where: "src/features/analytics/visitCount.ts; Vercel's Web Analytics privacy documentation",
+  },
+  {
+    claim: "Google Analytics only if you say yes",
     detail:
       "Google Analytics is available on this site, and it is NOT loaded until you accept the banner. Decline and nothing from Google is fetched, no cookies are set, and the site works identically. Your choice is remembered so you are not asked again.",
     where: "src/features/analytics/consent.ts (the tag loads only after consent)",

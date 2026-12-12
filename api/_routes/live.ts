@@ -91,7 +91,13 @@ async function radar() {
   if (!response.ok) throw new Error(`RainViewer returned HTTP ${response.status}`);
 
   const data = (await response.json()) as { host?: string; radar?: { past?: Array<{ time: number; path: string }>; nowcast?: Array<{ time: number; path: string }> } };
-  const frames = [...(data.radar?.past ?? []), ...(data.radar?.nowcast ?? [])];
+  /*
+    Observed frames only. RainViewer stopped serving its forecast ("nowcast")
+    radar on 1 January 2026, so a nowcast frame still listed in this file
+    would be a tile address with nothing behind it - and it would always be
+    the one picked, being the newest. The newest observed frame is real rain.
+  */
+  const frames = (data.radar?.past ?? []).filter((frame) => typeof frame?.path === "string" && frame.path.length > 0);
   if (!data.host || frames.length === 0) throw new Error("RainViewer returned no radar frames");
 
   // Only the newest frame is used: an animated loop needs a frame scheduler,
