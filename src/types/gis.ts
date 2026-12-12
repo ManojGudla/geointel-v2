@@ -165,11 +165,15 @@ export interface PropertySite {
    */
   incomplete?: boolean;
   /**
-   * Read from Nominatim because every Overpass server failed (9 December
-   * 2026). It knows only the one mapped object at the point, so `incomplete`
-   * is set too: what is inside the building and around it was not checked.
+   * Read from a backup because every Overpass server failed (9 December
+   * 2026), so `incomplete` is set too.
+   * - "nominatim": the one mapped object at the point, with its tags; what is
+   *   inside the building and around it was not checked.
+   * - "openfreemap": map tiles, which show that a building is drawn here and
+   *   the land use and places around it, but not the building's type, its
+   *   OpenStreetMap id or what is inside it.
    */
-  fallback?: "nominatim";
+  fallback?: "nominatim" | "openfreemap";
   source: string;
   /** How current the OpenStreetMap data was (the mirror's replica time), when known. */
   dataAsOf: string | null;

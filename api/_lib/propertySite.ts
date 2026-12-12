@@ -200,7 +200,7 @@ function areaRef(id: number): { osmType: "way" | "relation"; id: number } | null
 }
 
 /** Most specific first: a campus or a site says more about a building than a land-use zone does. */
-function areaRank(tags: Record<string, string>): number {
+export function areaRank(tags: Record<string, string>): number {
   if (tags.building) return 0;
   if (tags.amenity || tags.healthcare || tags.office || tags.shop || tags.tourism || tags.historic) return 1;
   if (tags.aeroway || tags.military || tags.industrial || tags.railway || tags.leisure || tags.power || tags.man_made) return 2;
