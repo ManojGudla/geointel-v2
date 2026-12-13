@@ -82,6 +82,14 @@ export interface GISEvidence {
    * cached responses predate it.
    */
   incomplete?: boolean;
+  /**
+   * Read from OpenFreeMap's map tiles because Overpass did not answer
+   * (14 December 2026). The tiles keep no building types and not every kind
+   * of shop, so `incomplete` is set too.
+   */
+  fallback?: "openfreemap";
+  /** When the map tiles were built from OpenStreetMap; set with `fallback`. */
+  dataAsOf?: string | null;
 }
 
 /**

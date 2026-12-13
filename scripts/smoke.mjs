@@ -36,6 +36,10 @@ const WAVE_ROCK = { lat: 17.4197, lon: 78.3475 };
 const qs = (o) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
 
 /** Each check: a request, and what a working answer must contain. */
+/** Said beside a PASS that came from a backup (api/_lib/tileBackups.ts, api/_lib/propertySiteNominatim.ts). */
+const backupNote = (fallback) =>
+  fallback === "openfreemap" ? "answered from the map-tile backup (Overpass is down)" : fallback === "nominatim" ? "answered from the Nominatim backup (Overpass is down)" : undefined;
+
 const CHECKS = [
   { name: "Home page", path: "/", html: true, expect: (t) => /maNOWj/i.test(t) },
   { name: "Health", path: "/api/health", expect: (d) => d && typeof d === "object" },
@@ -43,11 +47,11 @@ const CHECKS = [
   { name: "Search", path: `/api/geocode?${qs({ q: "Charminar" })}`, expect: (d) => Array.isArray(d.results) },
   { name: "Address of a point", path: `/api/reverse-geocode?${qs(HYD)}`, expect: (d) => d.location && typeof d.location.lat === "number" },
   { name: "Weather", path: `/api/weather?${qs(HYD)}`, expect: (d) => d.weather && typeof d.weather === "object" },
-  { name: "Area evidence (GIS)", path: `/api/gis?${qs({ ...HYD, radius: 500 })}`, expect: (d) => d.evidence && d.evidence.counts },
-  { name: "Property type", path: `/api/property?${qs(WAVE_ROCK)}`, expect: (d) => d.site && "building" in d.site },
-  { name: "Site and construction", path: `/api/site?${qs({ ...HYD, radius: 600 })}`, expect: (d) => Array.isArray(d.features) && d.counts },
-  { name: "Nearby places", path: `/api/nearby?${qs({ ...HYD, radius: 1000, category: "hospitals" })}`, expect: (d) => Array.isArray(d.items) },
-  { name: "3D buildings", path: `/api/buildings?${qs({ south: 17.384, west: 78.485, north: 17.386, east: 78.488 })}`, expect: (d) => Array.isArray(d.buildings) },
+  { name: "Area evidence (GIS)", path: `/api/gis?${qs({ ...HYD, radius: 500 })}`, expect: (d) => d.evidence && d.evidence.counts, noteIf: (d) => backupNote(d.evidence?.fallback) },
+  { name: "Property type", path: `/api/property?${qs(WAVE_ROCK)}`, expect: (d) => d.site && "building" in d.site, noteIf: (d) => backupNote(d.site?.fallback) },
+  { name: "Site and construction", path: `/api/site?${qs({ ...HYD, radius: 600 })}`, expect: (d) => Array.isArray(d.features) && d.counts, noteIf: (d) => backupNote(d.fallback) },
+  { name: "Nearby places", path: `/api/nearby?${qs({ ...HYD, radius: 1000, category: "hospitals" })}`, expect: (d) => Array.isArray(d.items), noteIf: (d) => backupNote(d.fallback) },
+  { name: "3D buildings", path: `/api/buildings?${qs({ south: 17.384, west: 78.485, north: 17.386, east: 78.488 })}`, expect: (d) => Array.isArray(d.buildings), noteIf: (d) => backupNote(d.fallback) },
   { name: "Population", path: `/api/population?${qs(HYD)}`, expect: (d) => "population" in d },
   { name: "Officials", path: `/api/officials?${qs({ country: "India", countryCode: "IN", state: "Telangana", city: "Hyderabad" })}`, expect: (d) => Array.isArray(d.officials) },
   { name: "News", path: `/api/news?${qs({ place: "Hyderabad", area: "Gachibowli" })}`, expect: (d) => Array.isArray(d.articles) && d.articles.length > 0 },
@@ -131,7 +135,8 @@ async function run(check) {
     const data = body?.data ?? body;
     if (!check.expect(data)) return { level: "FAIL", ms, why: "answered 200 without the data it promises" };
     const warn = check.warnIf?.(data);
-    return warn ? { level: "WARN", ms, why: warn } : { level: "PASS", ms };
+    // A pass that came from a backup says so, so a reader can see Overpass is still down.
+    return warn ? { level: "WARN", ms, why: warn } : { level: "PASS", ms, why: check.noteIf?.(data) };
   } catch (error) {
     const ms = Date.now() - started;
     return { level: ctrl.signal.aborted ? "WARN" : "FAIL", ms, why: ctrl.signal.aborted ? "timed out (slow outside service?)" : String(error) };

@@ -4,6 +4,7 @@ import { TrustBadge } from "@/components/TrustBadge";
 import { useGisEvidence } from "./useGisEvidence";
 import { totalEvidenceCount } from "./evidenceTotal";
 import type { GISEvidence } from "@/types/gis";
+import { mapBackupNote } from "@/lib/mapBackup";
 import "./GISEvidencePanel.css";
 
 const SCORE_LABELS: Record<keyof GISEvidence["scores"], string> = {
@@ -38,6 +39,14 @@ export function GISEvidencePanel() {
               <TrustBadge trust={evidence.trust} />
               <span>within {evidence.radiusMeters}m</span>
             </div>
+
+            {/* Said up front, not only under "Why this result?": these counts
+                come from the map tiles and some of them can be low. */}
+            {evidence.fallback === "openfreemap" && (
+              <p className="gis-evidence-panel__limitation" role="status">
+                {mapBackupNote("evidence", evidence.dataAsOf)}
+              </p>
+            )}
 
             <div className="gis-evidence-panel__scores">
               {(Object.entries(evidence.scores) as Array<[keyof GISEvidence["scores"], number]>).map(([key, value]) => (
@@ -96,7 +105,12 @@ export function GISEvidencePanel() {
                   railway/bus/transit features toward transport.
                 </p>
                 <p>
-                  <strong>Confidence:</strong> {evidence.trust === "verified" ? "based on live provider data" : "limited by sparse mapping in this area"}
+                  <strong>Confidence:</strong>{" "}
+                  {evidence.fallback === "openfreemap"
+                    ? "based on map tiles, a weekly copy of OpenStreetMap, while its live server is down"
+                    : evidence.trust === "verified"
+                      ? "based on live provider data"
+                      : "limited by sparse mapping in this area"}
                 </p>
                 <p>
                   <strong>Source:</strong> {evidence.source}, fetched {new Date(evidence.fetchedAt).toLocaleTimeString()}
@@ -104,7 +118,7 @@ export function GISEvidencePanel() {
                 <p className="gis-evidence-panel__limitation">
                   Limitation: OpenStreetMap coverage varies by area. Sparse mapping can under-count real features.
                 </p>
-                {evidence.incomplete && (
+                {evidence.incomplete && evidence.fallback !== "openfreemap" && (
                   <p className="gis-evidence-panel__limitation" role="status">
                     The map data server stopped this query part-way, so these counts may be low. Try again in a minute for the
                     full list.

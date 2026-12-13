@@ -134,7 +134,7 @@ Network calls are mocked, so run the checklist below on a real connection before
 4. Weather and News both populate for the selected location.
 5. Nearby returns results, and tapping a row opens Directions to that place.
 6. Directions draws a route with a distance and duration.
-7. Block `overpass-api.de` in devtools and reselect. GIS Evidence shows "temporarily unavailable" while the rest keeps working.
+7. With Overpass down (every public server has failed this app since 7 December 2026), GIS Evidence, Nearby, Site and 3D buildings answer from OpenFreeMap's map tiles and say so. If the tiles fail too, they say the map servers are busy while the rest keeps working.
 8. Ask maNOWj "Why this classification?". The answer cites numbers already visible on screen.
 9. Click bare ground on the map. An evidence popup appears with real counts for that point.
 10. Run a couple of AI agents. Each cites the same data shown elsewhere.
@@ -153,6 +153,7 @@ If something fails, the browser console and the `npm run dev` terminal name the 
 
 - **Property classification.** The subject building wins outright over its surroundings. A distance-weighted score decides what the clicked place is, with raw counts kept separately for the Evidence tab so the reader can check the working. Confidence is reported honestly: high when a subject was identified, capped when only the neighbourhood could be inferred, and "unavailable" rather than a guess when there is no evidence at all.
 - **3D buildings.** A separate Overpass query with `out geom;` fetches real footprint geometry within the visible bounds at zoom 16 and above, rendered as a MapLibre `fill-extrusion`. Height comes from `height` or `building:levels` tags when present and a per-type default otherwise, and every building reports which of the two it used.
+- **Map-data backup.** Every feature that reads Overpass also reads OpenFreeMap's map tiles (free, no key, built from OpenStreetMap about weekly) when Overpass fails, is slower than 3 seconds, or failed in the last ten minutes (`api/_lib/mapBackup.ts`, `api/_lib/tileBackups.ts`). The tiles keep no building types, no OpenStreetMap ids and no building sites, so every answer read from them is marked incomplete and each panel says what it could not check.
 - **AI grounding.** Ask maNOWj and the agents only reason over data already on screen plus knowledge-base excerpts. They say when they lack information instead of inventing an answer, and every answer names the model that produced it.
 - **Motion.** Panel transitions, a marker drop and a route-draw fade, all gated behind `useMotionPreference()`. The OS-level `prefers-reduced-motion` setting always wins, and when motion is off the Framer Motion code path is skipped entirely rather than run with zero duration.
 - **Nearby radius.** Where OpenStreetMap coverage is thin the server widens the search once instead of returning nothing, and the panel says so rather than quietly answering a different question.
