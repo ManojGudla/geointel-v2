@@ -33,6 +33,23 @@ function withFreshness(note: string, result: NearbyResult): string {
   return freshness ? `${note} ${freshness}` : note;
 }
 
+/**
+ * The server's count of everything it found, by kind, when it searched
+ * exactly the radius asked: the list it sends is only the 60 closest places,
+ * so in a busy area counting the list under-counts (14 December 2026: 13
+ * hospitals within 1 km of Koti, where there are 18). Null when it did not
+ * count (an answer from before it did) or searched a different radius.
+ */
+function fullCounts(result: NearbyResult, radiusMeters: number): Partial<Record<NearbyCategory, number>> | null {
+  if (!result.counts || result.widened || result.radiusMeters !== radiusMeters) return null;
+  return result.counts;
+}
+
+/** "The map shows the 60 closest.", when the list is shorter than the count. */
+function shownNote(shown: number, total: number): string {
+  return total > shown ? ` The map shows the ${shown} closest of ${total}.` : "";
+}
+
 /** Distance the "nearest" search is willing to look before reporting nothing found. */
 const NEAREST_SEARCH_RADIUS_METERS = 10_000;
 
@@ -65,8 +82,14 @@ export async function runAnalysis(
     const items = nearbyResult.items;
     const inside = within(toPoints(items), radiusMeters);
 
-    const byCategory = new Map<string, number>();
-    for (const item of items) byCategory.set(item.category, (byCategory.get(item.category) ?? 0) + 1);
+    const counted = fullCounts(nearbyResult, radiusMeters);
+    const byCategory = new Map<NearbyCategory, number>();
+    if (counted) {
+      for (const [cat, count] of Object.entries(counted) as Array<[NearbyCategory, number]>) if (count > 0) byCategory.set(cat, count);
+    } else {
+      for (const item of items) if (item.distanceMeters <= radiusMeters) byCategory.set(item.category, (byCategory.get(item.category) ?? 0) + 1);
+    }
+    const total = counted ? [...byCategory.values()].reduce((sum, n) => sum + n, 0) : inside.length;
 
     return {
       kind: "buffer",
@@ -74,16 +97,18 @@ export async function runAnalysis(
       origin,
       bufferMeters: radiusMeters,
       points: inside,
+      total,
+      counts: Object.fromEntries(byCategory) as Partial<Record<NearbyCategory, number>>,
       stats: [
-        { label: "Places inside", value: String(inside.length) },
+        { label: "Places inside", value: String(total) },
         { label: "Radius", value: formatDistance(radiusMeters, units) },
         { label: "Categories present", value: String(byCategory.size) },
         ...[...byCategory.entries()]
           .sort((a, b) => b[1] - a[1])
           .slice(0, 3)
-          .map(([cat, count]) => ({ label: categoryLabel(cat as NearbyCategory), value: String(count) })),
+          .map(([cat, count]) => ({ label: categoryLabel(cat), value: String(count) })),
       ],
-      note: withFreshness("Counts are mapped OpenStreetMap features inside the ring, not a census. Coverage varies by area.", nearbyResult),
+      note: withFreshness(`Counts are mapped OpenStreetMap features inside the ring, not a census. Coverage varies by area.${shownNote(inside.length, total)}`, nearbyResult),
     };
   }
 
@@ -91,6 +116,7 @@ export async function runAnalysis(
     const category = request.category ?? "hospitals";
     const nearbyResult = await fetchNearbyResult(origin.lat, origin.lon, radiusMeters, category);
     const inside = within(toPoints(nearbyResult.items), radiusMeters);
+    const total = Math.max(inside.length, fullCounts(nearbyResult, radiusMeters)?.[category] ?? 0);
 
     return {
       kind: "within",
@@ -98,12 +124,13 @@ export async function runAnalysis(
       origin,
       bufferMeters: radiusMeters,
       points: inside,
+      total,
       stats: [
-        { label: "Found", value: String(inside.length) },
+        { label: "Found", value: String(total) },
         { label: "Closest", value: inside[0] ? formatDistance(inside[0].distanceMeters, units) : "-" },
         { label: "Furthest", value: inside.length ? formatDistance(inside[inside.length - 1]!.distanceMeters, units) : "-" },
       ],
-      note: withFreshness("Results are features tagged in OpenStreetMap. Somewhere unmapped will not appear here.", nearbyResult),
+      note: withFreshness(`Results are features tagged in OpenStreetMap. Somewhere unmapped will not appear here.${shownNote(inside.length, total)}`, nearbyResult),
     };
   }
 

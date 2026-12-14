@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { SuitabilityFactor } from "@/features/analysis/spatialMath";
 import type { AnalysisRequest } from "@/features/analysis/runAnalysis";
+import type { NearbyCategory } from "@/types/intel";
 
 /**
  * The result of the most recent spatial analysis, held here so the map can
@@ -28,6 +29,13 @@ export interface AnalysisResult {
   /** Lines through several points in order, [lon, lat] - used by a trip plan, one line per day. */
   paths?: Array<Array<[number, number]>>;
   stats: Array<{ label: string; value: string }>;
+  /**
+   * How many places the search found in all. `points` holds at most the 60
+   * closest, so in a busy area this is the larger number (buffer and within).
+   */
+  total?: number;
+  /** How many of each kind were found in all (buffer). */
+  counts?: Partial<Record<NearbyCategory, number>>;
   suitability?: { score: number; band: string; factors: SuitabilityFactor[] };
   /**
    * Which map layers this analysis switched on, so the panel can show what
