@@ -1,5 +1,60 @@
 # Changelog
 
+## v3.7.18
+
+Asked for 14 December 2026: "if the person ask near by places … it need to
+show and chat bot also if i ask about any thing by using adress or
+coordinates or with any type it need to provide answer".
+
+### Added
+- Ask maNOWj reads the place in a question. It understands:
+  - a place name: "hospitals near Charminar", "is Gachibowli safe?",
+    "where is Golconda Fort", or just "Golconda Fort";
+  - an address ("Plot 12, Road No 3, Banjara Hills") or a PIN code;
+  - coordinates written any common way: "17.385, 78.4867", "17.385 N,
+    78.4867 E", degrees-minutes-seconds, "lat … lon …", and Google Maps,
+    OpenStreetMap and geo: links;
+  - a Plus Code ("CF7Q+2V Hyderabad");
+  - "near me", "my location" and "where am I";
+  - Telugu and Hindi word order: "Ameerpet lo restaurants", "Charminar
+    daggara hospitals", "Banjara Hills ke paas ATM", "mere paas ATM".
+
+  The map moves there, the same way as picking the place in the search box.
+  The AI then answers about that place, using the facts fetched for it.
+- Nearby questions are answered on the map. "Hospitals near Charminar",
+  "nearest metro station", "what's near me", "schools in this area" and
+  "what is within 1 km" mark the places on the map. The chat says how many
+  there are and names the three closest, with their distances. The answer
+  has "Show on map" and "Full list" buttons. A short follow-up such as "and
+  schools?" runs the same search for schools around the same place.
+
+  No AI writes these answers. They work even when the free AI is busy, and
+  the count is the map's own.
+- A short Google Maps link (maps.app.goo.gl) gets an explanation of how to
+  share the place instead. These links don't include where they point.
+- With no place picked, Ask maNOWj offers "What's near me?". It also says
+  you can name a place in your question.
+- A question that names somewhere the map search can't find gets a plain
+  answer saying so. The app doesn't search around a different place.
+
+### Fixed
+- The Analyse panel's counts use the full count. "Places inside" and
+  "Found" no longer stop at 60 in a busy area, and the note says when the
+  map shows only the 60 closest.
+- Nearby counts a place where the map draws it, at its middle. A hospital
+  campus whose grounds reached into the circle but whose middle was outside
+  it was counted, but no dot was drawn for it.
+- The conversation sent with a follow-up question is now only the part
+  about the current place. Before, a second question at a place sent the
+  whole thread, including turns about other places.
+
+### Checked live after v3.7.17
+- Nearby counts the full number: 18 hospitals and clinics within 1 km of
+  Koti (checked 14 December 2026; answered from the map-tile backup).
+- Not checked live: the Sreeja, Seema and Amruta answers. Questions to Ask
+  maNOWj are POST requests. The only way to send one to the live site from
+  here is the browser on Manoj's computer, and it was offline.
+
 ## v3.7.17
 
 Reported 14 December 2026: Ask maNOWj "not working properly".
