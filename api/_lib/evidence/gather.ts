@@ -144,7 +144,20 @@ export function snapRadius(radius: number | undefined): number {
 }
 
 type GisAnswer = RouteAnswer<{ evidence: GISEvidence & { source: string; fetchedAt: string; incomplete?: boolean } }>;
-type NearbyAnswer = RouteAnswer<{ items: Array<{ name: string; category: string; distanceMeters: number; lat: number; lon: number }>; radiusMeters: number; widened?: boolean; stale?: boolean; fetchedAt?: string; source?: string; fallback?: "openfreemap" }>;
+type NearbyPlace = { name: string; category: string; distanceMeters: number; lat: number; lon: number };
+type NearbyAnswer = RouteAnswer<{
+  items: NearbyPlace[];
+  /** Every place of each kind found, not only the 60 closest listed in `items`. Absent on answers from before 14 December 2026. */
+  counts?: Record<string, number>;
+  /** The closest place of each kind, from everything found. */
+  closest?: Record<string, Omit<NearbyPlace, "category">>;
+  radiusMeters: number;
+  widened?: boolean;
+  stale?: boolean;
+  fetchedAt?: string;
+  source?: string;
+  fallback?: "openfreemap";
+}>;
 
 /** The source line for an answer read from OpenFreeMap's map tiles while Overpass is down (api/_lib/tileBackups.ts). */
 const TILES_SOURCE_LINE = "OpenStreetMap via OpenFreeMap map tiles (backup while Overpass is down)";
@@ -427,7 +440,8 @@ const nearby: Tool = async (ctx) => {
     return { status: "failed", problem: "OpenStreetMap (Overpass) did not answer with nearby places." };
   }
   const within = `within ${distanceLabel(body.radiusMeters || NEARBY_RADIUS_M)}`;
-  const capped = body.items.length >= 60;
+  // Only an answer without full counts is a sample: the list holds the 60 closest places of every kind.
+  const capped = !body.counts && body.items.length >= 60;
   const notes = [
     capped ? "Only the 60 closest places were fetched, so this is a sample, not a full count." : "",
     body.widened ? "The search was widened because little was mapped closer." : "",
@@ -441,15 +455,24 @@ const nearby: Tool = async (ctx) => {
     list.push({ name: item.name, distanceMeters: item.distanceMeters });
     byCategory.set(item.category, list);
   }
-  if (byCategory.size === 0) {
+  /*
+    The count is every place of the kind found, the closest the closest of
+    them all. They used to be read off the list of the 60 closest places of
+    every kind, so the AI said 13 hospitals within 1 km of Koti, then 6,
+    where there are 18 (14 December 2026).
+  */
+  const counts: Record<string, number> = body.counts ?? Object.fromEntries([...byCategory].map(([category, list]) => [category, list.length]));
+  const closestOf = (category: string) => body.closest?.[category] ?? byCategory.get(category)?.[0];
+  if (Object.keys(counts).length === 0) {
     book.add({ label: `Places ${within}`, value: "None mapped", kind: "retrieved", source, retrievedAt: body.fetchedAt, note: "Nothing in the tracked categories is mapped here. That can mean it is not mapped yet." });
   }
-  for (const [category, list] of [...byCategory.entries()].sort((a, b) => b[1].length - a[1].length)) {
-    const closest = list[0]!;
+  for (const [category, count] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+    const closest = closestOf(category);
+    if (!closest || count <= 0) continue;
     const named = closest.name && closest.name !== category ? `${closest.name}, ` : "";
     book.add({
       label: `${NEARBY_LABELS[category] ?? category} ${within}`,
-      value: `${list.length} (closest: ${named}${distanceLabel(closest.distanceMeters)})`,
+      value: `${count} (closest: ${named}${distanceLabel(closest.distanceMeters)})`,
       kind: "retrieved",
       source,
       retrievedAt: body.fetchedAt,
@@ -474,7 +497,10 @@ async function nearestTarget(ctx: ToolContext): Promise<AgentAnchor["route"] | u
     ctx.book.add({ label: `Nearest ${wanted.label}`, value: "Unavailable", kind: "unavailable", source: "OpenStreetMap via Overpass", note: failureReason(answer) });
     return undefined;
   }
-  const match = items.filter((i) => i.category === wanted.category && Number.isFinite(i.lat) && Number.isFinite(i.lon)).sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
+  // The closest of everything found, when the answer says; it can lie beyond the 60 places listed.
+  const listed = items.filter((i) => i.category === wanted.category && Number.isFinite(i.lat) && Number.isFinite(i.lon)).sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
+  const known = answer.body!.closest?.[wanted.category];
+  const match = known && Number.isFinite(known.lat) && Number.isFinite(known.lon) ? { ...known, category: wanted.category } : listed;
   const fromTiles = answer.body!.fallback === "openfreemap";
   if (!match) {
     ctx.book.add({ label: `Nearest ${wanted.label}`, value: `None mapped within ${distanceLabel(answer.body!.radiusMeters || NEARBY_RADIUS_M)}`, kind: "retrieved", source: fromTiles ? TILES_SOURCE_LINE : "OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "None may be mapped yet; that is not proof there is none." });

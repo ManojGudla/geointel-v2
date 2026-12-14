@@ -131,12 +131,14 @@ export function useCopilotContext(): CopilotContext {
     const property = gisQuery.data || siteQuery.data ? analyzeProperty(gisQuery.data ?? null, siteQuery.data ?? null) : undefined;
 
     const nearbyItems = nearbyQuery.data?.items;
+    // The server's full counts when it gives them; counting the list (the 60 closest places) undercounts.
     const nearbyTopCategories = nearbyItems
       ? Object.entries(
-          nearbyItems.reduce<Record<string, number>>((acc, item) => {
-            acc[item.category] = (acc[item.category] ?? 0) + 1;
-            return acc;
-          }, {})
+          nearbyQuery.data?.counts ??
+            nearbyItems.reduce<Record<string, number>>((acc, item) => {
+              acc[item.category] = (acc[item.category] ?? 0) + 1;
+              return acc;
+            }, {})
         )
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5)
@@ -159,7 +161,7 @@ export function useCopilotContext(): CopilotContext {
       // The radius actually searched (it widens where mapping is sparse) and
       // whether the list was cut off, so a sample is never read as a count.
       nearbyRadiusMeters: nearbyQuery.data?.radiusMeters,
-      nearbyCapped: (nearbyItems?.length ?? 0) >= NEARBY_RESULT_CAP,
+      nearbyCapped: !nearbyQuery.data?.counts && (nearbyItems?.length ?? 0) >= NEARBY_RESULT_CAP,
       route: route?.from && route?.to && routeQuery.data
         ? { mode: routeQuery.data.mode, distanceMeters: routeQuery.data.distanceMeters, durationSeconds: routeQuery.data.durationSeconds }
         : undefined,

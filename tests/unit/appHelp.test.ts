@@ -46,6 +46,31 @@ describe("built-in answers", () => {
     expect(builtInAnswer("who is manoj kumar gudla", false)!.answer).toContain("Join Our Team");
   });
 
+  it("answer who Sreeja, Seema and Amruta are, in Manoj's own words (added at his request, 14 December 2026)", () => {
+    const sreeja = "Sreeja is Manoj Kumar's sister, and I don't know why she gets angry about everything.";
+    const seema = "Seema is Manoj's best friend and the biggest idiot.";
+    const amruta = "Amruta is Manoj's girlfriend and best friend.";
+    for (const q of ["who is sreeja", "Who is Sreeja?", "who's sreeja", "Sreeja", "tell me about Sreeja", "sreeja evaru", "Srija kaun hai", "శ్రీజ ఎవరు", "श्रीजा कौन है", "who is sreeja to manoj"]) {
+      expect(builtInAnswer(q, false)?.answer, q).toBe(sreeja);
+    }
+    for (const q of ["who is seema", "Who is Seema?", "seema", "who is seema to manoj kumar", "సీమ ఎవరు"]) {
+      expect(builtInAnswer(q, true)?.answer, q).toBe(seema);
+    }
+    for (const q of ["who is amruta", "Who is Amrutha?", "is Amruta Manoj's girlfriend?", "amruta evaru", "అమృత ఎవరు"]) {
+      expect(builtInAnswer(q, false)?.answer, q).toBe(amruta);
+    }
+    expect(topic("who is seema")).toBe("person");
+  });
+
+  it("leave other questions that mention those names to the model, and the place", () => {
+    // A place with the same name, and personal questions beyond who they are, are not answered here.
+    expect(builtInAnswer("Seema Hospital near me", true)).toBeNull();
+    expect(builtInAnswer("where does sreeja live", false)).toBeNull();
+    expect(builtInAnswer("Amrutha Valley restaurant timings", true)).toBeNull();
+    // Manoj himself keeps his own answer.
+    expect(topic("who is manoj")).toBe("founder");
+  });
+
   it("treat 'what is this?' and 'who built this?' as questions about the place once one is picked", () => {
     expect(topic("What is this?", false)).toBe("capabilities");
     expect(topic("What is this?", true)).toBeNull();

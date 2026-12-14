@@ -37,7 +37,8 @@ export type BuiltInTopic =
   | "score-accuracy"
   | "builder"
   | "co-founder"
-  | "founder";
+  | "founder"
+  | "person";
 
 export interface BuiltInAnswer {
   topic: BuiltInTopic;
@@ -171,6 +172,53 @@ const TOPICS: Array<{
   },
 ];
 
+/*
+  Three people in Manoj's life, in his own words, added at his request on
+  14 December 2026 after he confirmed they are fine with anyone on the site
+  reading them. Answered here because the model is told to keep Manoj's
+  private life private, and declined ("Personal information is private").
+  Only these three: every other personal question still goes to the model,
+  which still declines.
+
+  A question matches when it is the name, in any of its spellings or
+  scripts, with nothing around it but question words ("who is", "tell me
+  about", Telugu "evaru", Hindi "kaun hai", "Manoj's", "girlfriend"...). So
+  "Seema Hospital" or "where does Sreeja live" do not match.
+*/
+const PEOPLE: Array<{ names: Set<string>; answer: string }> = [
+  {
+    names: new Set(["sreeja", "srija", "shreeja", "sreja", "sreejaa", "శ్రీజ", "श्रीजा"]),
+    answer: "Sreeja is Manoj Kumar's sister, and I don't know why she gets angry about everything.",
+  },
+  {
+    names: new Set(["seema", "sima", "seemaa", "సీమ", "सीमा"]),
+    answer: "Seema is Manoj's best friend and the biggest idiot.",
+  },
+  {
+    names: new Set(["amruta", "amrutha", "amrita", "amritha", "అమృత", "అమృతా", "अमृता"]),
+    answer: "Amruta is Manoj's girlfriend and best friend.",
+  },
+];
+/** Words that can sit around a name in a question about who that person is. */
+const ABOUT_A_PERSON = new Set(
+  (
+    "who whos is was are about what tell me do you u know introduce the a of to for with and his her she he " +
+    "manoj manoj's manojs kumar kumar's gudla gudla's sister sis friend best bestfriend girlfriend gf lover relation relationship " +
+    "evaru ante enti emavutundi kaun kon hai h aa ఎవరు ఎవరూ कौन है"
+  ).split(" ")
+);
+
+function personAnswer(asked: string): string | null {
+  const words = asked.split(" ");
+  if (words.length > 8) return null;
+  for (const person of PEOPLE) {
+    const at = words.findIndex((w) => person.names.has(w) || person.names.has(w.replace(/'s$/, "")));
+    if (at === -1) continue;
+    if (words.every((w, i) => i === at || ABOUT_A_PERSON.has(w))) return person.answer;
+  }
+  return null;
+}
+
 function greetingWord(match: string): string {
   if (/^(namaste|namaskaram|namaskar|vanakkam)/.test(match)) return match.split(" ")[0]!.replace(/^./, (c) => c.toUpperCase());
   const timed = /^good (morning|afternoon|evening)/.exec(match);
@@ -208,7 +256,7 @@ function answerFor(topic: BuiltInTopic, hasPlace: boolean, greeting = "Hi"): str
     case "data-sources":
       return [
         "Everything comes from free, public sources, fetched live by the app's own server.",
-        "Place search: OpenStreetMap, through Nominatim and Photon. Buildings, shops, amenities and other mapped features: OpenStreetMap, through Overpass. Routes: OSRM. Weather and air quality: Open-Meteo, with rain radar from RainViewer. News: Google News. Population and government officials: Wikidata. Earthquakes: USGS. Satellite imagery: Esri, including its archive of past imagery, and NASA.",
+        "Place search: OpenStreetMap, through Nominatim and Photon. Buildings, shops, amenities and other mapped features: OpenStreetMap, through Overpass, or OpenFreeMap's map tiles while Overpass is down. Routes: OSRM. Weather and air quality: Open-Meteo, with rain radar from RainViewer. News: Google News. Population and government officials: Wikidata. Earthquakes: USGS. Satellite imagery: Esri, including its archive of past imagery, and NASA.",
         "The AI explains these facts; it is not a source of its own. It is told to use only them, and any sentence with a number that isn't in them is removed before you see it.",
       ].join("\n\n");
     case "score-accuracy":
@@ -223,6 +271,9 @@ function answerFor(topic: BuiltInTopic, hasPlace: boolean, greeting = "Hi"): str
       return "maNOWj doesn't have a co-founder right now. If you'd like to join the team, open More at the top of the app and choose Join Our Team.";
     case "founder":
       return "Manoj Kumar Gudla is the founder and developer of maNOWj GeoIntel. You can reach him through Feedback or Join Our Team, both under More at the top of the app.";
+    case "person":
+      // Answered by personAnswer; never reached.
+      return "";
   }
 }
 
@@ -240,6 +291,8 @@ export function builtInAnswer(question: string, hasPlace: boolean): BuiltInAnswe
   if (GOODBYE.test(base)) return { topic: "goodbye", answer: answerFor("goodbye", hasPlace) };
 
   const asked = base.replace(LEADING_FILLER, "").replace(TRAILING_FILLER, "").trim();
+  const person = personAnswer(asked);
+  if (person) return { topic: "person", answer: person };
   for (const { topic, patterns, noPlaceOnly = [] } of TOPICS) {
     const matches = patterns.some((p) => p.test(asked)) || (!hasPlace && noPlaceOnly.some((p) => p.test(asked)));
     if (matches) return { topic, answer: answerFor(topic, hasPlace) };

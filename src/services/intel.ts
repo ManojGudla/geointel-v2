@@ -62,6 +62,11 @@ export interface NearbyResult {
   fetchedAt: string | null;
   /** Read from OpenFreeMap's map tiles because Overpass did not answer; `dataAsOf` is then when the tiles were built. */
   fallback?: "openfreemap";
+  /**
+   * How many of each kind were found, all of them: `items` holds only the 60
+   * closest places. Absent on answers from before 14 December 2026.
+   */
+  counts?: Partial<Record<NearbyCategory, number>>;
 }
 
 export async function fetchNearbyResult(
@@ -87,7 +92,18 @@ export async function fetchNearbyResult(
     stale: data.stale ?? false,
     fetchedAt: data.fetchedAt ?? null,
     ...(data.fallback === "openfreemap" ? { fallback: "openfreemap" as const } : {}),
+    ...(data.counts && typeof data.counts === "object" ? { counts: data.counts } : {}),
   };
+}
+
+/**
+ * How many places of one kind are within the radius: the server's full
+ * count, or the length of the list on an answer from before it counted
+ * (that list stops at 60). City and compare pages show this number.
+ */
+export async function fetchNearbyCount(lat: number, lon: number, radiusMeters: number, category: NearbyCategory, signal?: AbortSignal): Promise<number> {
+  const result = await fetchNearbyResult(lat, lon, radiusMeters, category, signal);
+  return result.counts?.[category] ?? result.items.length;
 }
 
 /**

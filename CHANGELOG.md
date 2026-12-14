@@ -1,5 +1,32 @@
 # Changelog
 
+## v3.7.17
+
+Reported 14 December 2026: Ask maNOWj "not working properly".
+
+### Added
+- Ask maNOWj answers who Sreeja, Seema and Amruta are, in Manoj's own
+  words, after he confirmed they are fine with anyone on the site reading
+  them. They are built-in answers, so they come instantly, with no AI model.
+  They match the usual spellings, "who is", "tell me about", Telugu "evaru"
+  and Hindi "kaun hai", and the names in Telugu and Hindi script. Every
+  other personal question is still declined.
+
+### Fixed
+- Place counts. Asked about Koti in Hyderabad, Ask maNOWj said 13
+  hospitals within 1 km, then 6 a minute later; there are 18. It counted
+  the list of the 60 closest places of every kind, so how many hospitals
+  made the list depended on how many shops were closer. Nearby now returns
+  the full count of each kind and the closest place of each, and the AI
+  agents, Ask maNOWj, the city pages and the compare page use them. City
+  pages could never show more than 60 of anything within 5 km before.
+- The built-in answer about data sources now mentions the map-tile backup.
+
+### Checked live after v3.7.16
+- The live check after the merge: 21 passed, 0 warnings. Area evidence,
+  Property type, Site and construction, Nearby places and 3D buildings were
+  all answered from the map-tile backup, in 65 to 490 ms.
+
 ## v3.7.16
 
 Overpass, OpenStreetMap's free live data server, was still down on 14

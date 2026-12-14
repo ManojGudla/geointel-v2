@@ -23,7 +23,7 @@ import { INFO_PATHS } from "../../src/seo/infoPaths";
 /* Ground height rides on the weather answer. Kochi's is left out, as Open-Meteo
    might, to check the page says "Unavailable" rather than showing 0 m. */
 vi.mock("../../src/services/intel", () => ({
-  fetchNearby: vi.fn(async () => []),
+  fetchNearbyCount: vi.fn(async () => 0),
   fetchWeather: vi.fn(async (lat: number) => (lat < 10 ? { source: "Open-Meteo" } : { elevationM: 541.6, source: "Open-Meteo" })),
 }));
 vi.mock("../../src/services/live", () => ({ fetchAirQuality: vi.fn(async () => ({ europeanAqi: null })) }));

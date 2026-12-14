@@ -250,7 +250,7 @@ const handler: ApiHandler = async (req, res) => {
 
   const elements = search.elements;
 
-  const items = elements
+  const found = elements
     .map((el) => {
       const coords = normalizeElement(el);
       if (!coords) return null;
@@ -269,11 +269,31 @@ const handler: ApiHandler = async (req, res) => {
       };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
-    .sort((a, b) => a.distanceMeters - b.distanceMeters)
-    .slice(0, 60);
+    .sort((a, b) => a.distanceMeters - b.distanceMeters);
+  const items = found.slice(0, 60);
+
+  /*
+    How many of each kind there are, and the closest of each, counted over
+    everything found, not over the 60 closest places listed.
+
+    Reported 14 December 2026: Ask maNOWj said "13 hospitals and clinics
+    within 1 km" of Koti, then "6" a minute later. There are 18. The AI
+    counted the list, and the list is the 60 closest places of every kind,
+    so hospitals beyond the 60th place were left out, and how many depended
+    on how many shops happened to be closer. City pages counted the same
+    capped list and could never show more than 60.
+  */
+  const counts: Record<string, number> = {};
+  const closest: Record<string, { name: string; distanceMeters: number; lat: number; lon: number }> = {};
+  for (const item of found) {
+    counts[item.category] = (counts[item.category] ?? 0) + 1;
+    closest[item.category] ??= { name: item.name, distanceMeters: item.distanceMeters, lat: item.lat, lon: item.lon };
+  }
 
   ok(res, {
     items,
+    counts,
+    closest,
     source: fromTiles ? TILES_SOURCE : "OpenStreetMap / Overpass",
     // Read from OpenFreeMap's map tiles because Overpass did not answer: the
     // panel says so, and that some kinds of shop are not in the tiles.
