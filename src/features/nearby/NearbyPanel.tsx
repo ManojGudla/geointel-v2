@@ -10,6 +10,7 @@ import type { NearbyCategory } from "@/types/intel";
 import "./NearbyPanel.css";
 import { ExportButtons } from "@/features/export/ExportButtons";
 import { placeLabel } from "@/features/analysis/categories";
+import { MAP_BACKUP_SOURCE, mapBackupNote } from "@/lib/mapBackup";
 
 const CATEGORIES: Array<{ id: NearbyCategory; label: string; icon: string }> = [
   { id: "restaurants", label: "Restaurants", icon: "🍽️" },
@@ -88,6 +89,11 @@ export function NearbyPanel() {
                 {(result.radiusMeters / 1000).toFixed(0)} km instead.
               </p>
             )}
+            {result.fallback === "openfreemap" && (
+              <p className="nearby-panel__widened" role="status">
+                {mapBackupNote("nearby", result.dataAsOf)}
+              </p>
+            )}
           <ul className="nearby-panel__list">
             {result.items.slice(0, 20).map((item) => (
               <li key={item.id}>
@@ -125,7 +131,8 @@ export function NearbyPanel() {
           true the moment the server learned to widen the search. It now
           reports whatever was actually searched. */}
       <p className="nearby-panel__source">
-        Source: OpenStreetMap / Overpass, within {((query.data?.radiusMeters ?? 1500) / 1000).toFixed(1)} km
+        Source: {query.data?.fallback === "openfreemap" ? MAP_BACKUP_SOURCE : "OpenStreetMap / Overpass"}, within{" "}
+        {((query.data?.radiusMeters ?? 1500) / 1000).toFixed(1)} km
       </p>
     </div>
   );

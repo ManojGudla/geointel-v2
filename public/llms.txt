@@ -73,7 +73,7 @@ Free, no sign-up. Live at https://www.manowj.com. Google Analytics only with con
 - Guide and tour: A one-line guide to every tool, and a guided tour on a first visit.
 ## Where the data comes from
 
-- OpenStreetMap, through Nominatim and Photon (search and addresses) and Overpass (buildings, land use, nearby places)
+- OpenStreetMap, through Nominatim and Photon (search and addresses) and Overpass (buildings, land use, nearby places), with OpenFreeMap's map tiles as the backup whenever Overpass is down
 - OpenStreetMap-based routers (FOSSGIS routing and OSRM): directions and navigation
 - Open-Meteo: weather, air quality and ground height (Copernicus 90 m elevation model)
 - Wikidata: population with its census year, and current officials

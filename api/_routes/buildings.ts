@@ -5,6 +5,9 @@ import { TtlCache, RateLimiter } from "../_lib/cache.js";
 import { runOverpassQuery, buildBuildingGeometryQuery, type OverpassElement, type Bbox } from "../_lib/overpass.js";
 import { estimateBuildingHeight } from "../_lib/buildingHeight.js";
 import { closeRing, relationPolygons, ringAreaM2, type LonLat, type Ring } from "../_lib/geometry.js";
+import { overpassOrBackup, BACKUP_CACHE_CONTROL } from "../_lib/mapBackup.js";
+import { buildingsFromTiles } from "../_lib/tileBackups.js";
+import { TILES_SOURCE } from "../_lib/tileReader.js";
 
 // Caps how much viewport a single request can cover, so a fast pan/zoom
 // can't trigger a multi-megabyte Overpass geometry pull. ~0.03deg is
@@ -28,6 +31,11 @@ export const MAX_BUILDINGS_RETURNED = 2500;
 // it evaporates on a cold start - it reduces load and speeds up repeat views,
 // it is not a durability guarantee.
 const cache = new TtlCache<OverpassElement[]>(6 * 60 * 60 * 1000);
+/*
+  Footprints read from OpenFreeMap's map tiles while Overpass is down
+  (api/_lib/tileBackups.ts), kept ten minutes.
+*/
+const backupCache = new TtlCache<{ buildings: BuildingDto[]; dataAsOf: string | null; fetchedAt: string }>(10 * 60 * 1000);
 // 120: the map asks for up to sixteen fixed cells at once (see
 // src/features/map/buildings3d.ts), and repeat cells are answered by the CDN
 // without reaching this function at all.
@@ -117,14 +125,45 @@ const handler: ApiHandler = async (req, res) => {
   let elements = cache.get(cacheKey);
 
   if (!elements) {
-    try {
-      elements = await runOverpassQuery(buildBuildingGeometryQuery(bbox));
-      cache.set(cacheKey, elements);
-    } catch (error) {
-      console.error("[api/buildings]", error);
-      const reason = error instanceof Error ? error.message : "unknown reason";
+    const outcome = await overpassOrBackup(
+      async () => {
+        const found = await runOverpassQuery(buildBuildingGeometryQuery(bbox));
+        cache.set(cacheKey, found);
+        return found;
+      },
+      /*
+        Without Overpass: the outlines and heights in the map tiles. No names,
+        and heights the tiles made up (5 m) are marked estimated, so those
+        buildings show in the paler colours.
+      */
+      async () => {
+        const kept = backupCache.get(cacheKey);
+        if (kept) return kept;
+        const read = await buildingsFromTiles(bbox);
+        const value = {
+          buildings: read.buildings
+            .sort((a, b) => b.areaM2 - a.areaM2)
+            .slice(0, MAX_BUILDINGS_RETURNED)
+            .map(({ areaM2: _area, ...dto }): BuildingDto => dto),
+          dataAsOf: read.dataAsOf,
+          fetchedAt: new Date().toISOString(),
+        };
+        backupCache.set(cacheKey, value);
+        return value;
+      },
+      { label: "api/buildings" }
+    );
+    if (outcome.kind === "failed") {
+      console.error("[api/buildings]", outcome.error);
+      const reason = outcome.error instanceof Error ? outcome.error.message : "unknown reason";
       return err(res, 502, `3D building data is temporarily unavailable (${reason}).`, "PROVIDER_UNAVAILABLE");
     }
+    if (outcome.kind === "backup") {
+      res.setHeader("Cache-Control", BACKUP_CACHE_CONTROL);
+      const { buildings, dataAsOf, fetchedAt } = outcome.value;
+      return ok(res, { buildings, source: TILES_SOURCE, fallback: "openfreemap", dataAsOf, fetchedAt });
+    }
+    elements = outcome.value;
   }
 
   /* When an area has more buildings than the cap, the ones left out used

@@ -3,6 +3,9 @@ import { withMaintenanceGuard } from "../_lib/maintenance.js";
 import { ok, err, getQueryParam, getClientIp, withEdgeCache, readLatLon } from "../_lib/http.js";
 import { TtlCache, RateLimiter } from "../_lib/cache.js";
 import { runOverpassQueryDetailed, normalizeElement, OverpassUnavailableError, type OverpassElement } from "../_lib/overpass.js";
+import { overpassOrBackup, BACKUP_CACHE_CONTROL } from "../_lib/mapBackup.js";
+import { nearbyFromTiles } from "../_lib/tileBackups.js";
+import { TILES_SOURCE } from "../_lib/tileReader.js";
 
 interface TagFilter {
   key: string;
@@ -63,6 +66,13 @@ const cache = new TtlCache<CachedSearch>(6 * 60 * 60 * 1000);
  * what every visitor got during the November 2026 Overpass overload.
  */
 const lastGood = new TtlCache<CachedSearch>(7 * 24 * 60 * 60 * 1000);
+/*
+  Answers read from OpenFreeMap's map tiles while Overpass is down
+  (api/_lib/tileBackups.ts), kept ten minutes: long enough to spare the tiles
+  a repeat read, short enough that the full answer returns soon after
+  Overpass does.
+*/
+const backupCache = new TtlCache<CachedSearch & { radiusMeters: number }>(10 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 20);
 
 function haversineMeters(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -170,45 +180,73 @@ const handler: ApiHandler = async (req, res) => {
     return entry;
   };
 
-  let search: CachedSearch;
-  let searchedRadius = radius;
-  let widened = false;
-  let stale = false;
-
-  try {
-    search = await searchAt(radius);
-    if (search.elements.length === 0 && shouldWiden) {
-      const wider = await searchAt(WIDENED_RADIUS_METERS);
-      if (wider.elements.length > 0) {
-        search = wider;
-        searchedRadius = WIDENED_RADIUS_METERS;
-        widened = true;
-      }
-    }
-  } catch (error) {
-    console.error("[api/nearby]", error);
-    const fallback = lastGood.get(keyFor(radius));
-    if (fallback) {
-      search = fallback;
-      stale = true;
-    } else {
-      /*
-        Plain language, no internals. The old message was "Nearby places are
-        temporarily unavailable (All 6 OpenStreetMap data mirrors failed to
-        respond.)" - accurate, but it told a visitor about mirrors, and not
-        what to do. This says what happened and the one useful action.
-      */
-      const message =
-        error instanceof OverpassUnavailableError
-          ? "OpenStreetMap's free map-data servers are overloaded right now, so places can't be counted. Please try again in a minute."
-          : "Nearby places could not be loaded just now. Please try again in a minute.";
-      return err(res, 502, message, "PROVIDER_UNAVAILABLE");
-    }
+  interface Answer {
+    search: CachedSearch;
+    searchedRadius: number;
+    widened: boolean;
+    stale?: boolean;
+    fromTiles?: boolean;
   }
+
+  const fromOverpass = async (): Promise<Answer> => {
+    const first = await searchAt(radius);
+    if (first.elements.length === 0 && shouldWiden) {
+      const wider = await searchAt(WIDENED_RADIUS_METERS);
+      if (wider.elements.length > 0) return { search: wider, searchedRadius: WIDENED_RADIUS_METERS, widened: true };
+    }
+    return { search: first, searchedRadius: radius, widened: false };
+  };
+
+  /*
+    Without a fresh Overpass answer: the last good one for this search, then
+    the map tiles. The tiles hold every kind of place, so only the ones in
+    the categories asked for are kept, and the search widens once on an
+    empty answer, the same rule as above.
+  */
+  const inCategories = (el: OverpassElement) => filters.some((f) => matchesFilter(el.tags ?? {}, f));
+  const fromTilesAt = async (metres: number) => {
+    const key = keyFor(metres);
+    const kept = backupCache.get(key);
+    if (kept) return kept;
+    const read = await nearbyFromTiles(lat, lon, metres);
+    const found = { elements: read.elements.filter(inCategories), dataAsOf: read.dataAsOf, fetchedAt: new Date().toISOString(), radiusMeters: read.radiusMeters };
+    backupCache.set(key, found);
+    return found;
+  };
+  const fromBackup = async (): Promise<Answer | null> => {
+    const earlier = lastGood.get(keyFor(radius));
+    if (earlier) return { search: earlier, searchedRadius: radius, widened: false, stale: true };
+    const first = await fromTilesAt(radius);
+    if (first.elements.length === 0 && shouldWiden) {
+      const wider = await fromTilesAt(WIDENED_RADIUS_METERS);
+      if (wider.elements.length > 0) return { search: wider, searchedRadius: wider.radiusMeters, widened: true, fromTiles: true };
+    }
+    return { search: first, searchedRadius: first.radiusMeters, widened: false, fromTiles: true };
+  };
+
+  const outcome = await overpassOrBackup(fromOverpass, fromBackup, { label: "api/nearby" });
+  if (outcome.kind === "failed") {
+    console.error("[api/nearby]", outcome.error);
+    /*
+      Plain language, no internals. The old message was "Nearby places are
+      temporarily unavailable (All 6 OpenStreetMap data mirrors failed to
+      respond.)" - accurate, but it told a visitor about mirrors, and not
+      what to do. This says what happened and the one useful action.
+    */
+    const message =
+      outcome.error instanceof OverpassUnavailableError
+        ? "OpenStreetMap's free map-data servers are overloaded right now, so places can't be counted. Please try again in a minute."
+        : "Nearby places could not be loaded just now. Please try again in a minute.";
+    return err(res, 502, message, "PROVIDER_UNAVAILABLE");
+  }
+  const { search, searchedRadius, widened } = outcome.value;
+  const stale = Boolean(outcome.value.stale);
+  const fromTiles = Boolean(outcome.value.fromTiles);
 
   // A fallback answer must not be pinned in the CDN for six hours: the next
   // visitor should get a fresh one as soon as the mirrors recover.
   if (stale) res.setHeader("Cache-Control", "public, max-age=0, s-maxage=120");
+  else if (fromTiles) res.setHeader("Cache-Control", BACKUP_CACHE_CONTROL);
 
   const elements = search.elements;
 
@@ -220,7 +258,8 @@ const handler: ApiHandler = async (req, res) => {
       const cat = categoryOf(tags);
       if (!cat) return null;
       return {
-        id: `${el.type}/${el.id}`,
+        // Places read from the map tiles have no OpenStreetMap id (see api/_lib/tileBackups.ts).
+        id: el.id > 0 ? `${el.type}/${el.id}` : `tiles/${-el.id}`,
         name: tags.name || cat,
         category: cat,
         lat: coords.lat,
@@ -235,7 +274,10 @@ const handler: ApiHandler = async (req, res) => {
 
   ok(res, {
     items,
-    source: "OpenStreetMap / Overpass",
+    source: fromTiles ? TILES_SOURCE : "OpenStreetMap / Overpass",
+    // Read from OpenFreeMap's map tiles because Overpass did not answer: the
+    // panel says so, and that some kinds of shop are not in the tiles.
+    ...(fromTiles ? { fallback: "openfreemap" as const } : {}),
     // The radius the results actually came from, which is not always the one
     // that was asked for. `requestedRadiusMeters` is kept alongside it so the
     // UI can tell the reader the search was widened rather than silently

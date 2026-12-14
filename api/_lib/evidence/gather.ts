@@ -144,7 +144,10 @@ export function snapRadius(radius: number | undefined): number {
 }
 
 type GisAnswer = RouteAnswer<{ evidence: GISEvidence & { source: string; fetchedAt: string; incomplete?: boolean } }>;
-type NearbyAnswer = RouteAnswer<{ items: Array<{ name: string; category: string; distanceMeters: number; lat: number; lon: number }>; radiusMeters: number; widened?: boolean; stale?: boolean; fetchedAt?: string; source?: string }>;
+type NearbyAnswer = RouteAnswer<{ items: Array<{ name: string; category: string; distanceMeters: number; lat: number; lon: number }>; radiusMeters: number; widened?: boolean; stale?: boolean; fetchedAt?: string; source?: string; fallback?: "openfreemap" }>;
+
+/** The source line for an answer read from OpenFreeMap's map tiles while Overpass is down (api/_lib/tileBackups.ts). */
+const TILES_SOURCE_LINE = "OpenStreetMap via OpenFreeMap map tiles (backup while Overpass is down)";
 type PlaceAnswer = RouteAnswer<{ location: { name?: string; displayName?: string; source?: string; address?: Record<string, string | undefined> } }>;
 
 interface ToolContext {
@@ -203,7 +206,13 @@ const gis: Tool = async (ctx) => {
     return { status: "failed", problem: "OpenStreetMap (Overpass) did not answer, so there are no counts." };
   }
   const within = `within ${distanceLabel(evidence.radiusMeters)}`;
-  const caveat = evidence.incomplete ? "Overpass stopped part-way, so this may be low." : undefined;
+  const fromTiles = evidence.fallback === "openfreemap";
+  const source = fromTiles ? TILES_SOURCE_LINE : "OpenStreetMap via Overpass";
+  const caveat = fromTiles
+    ? "Read from map tiles while Overpass is down: they keep no building types and not every kind of shop, so this may be low."
+    : evidence.incomplete
+      ? "Overpass stopped part-way, so this may be low."
+      : undefined;
   for (const [key, label] of Object.entries(GIS_COUNT_LABELS) as Array<[keyof GISEvidence["counts"], string]>) {
     const count = finite(evidence.counts?.[key]);
     if (count === null) continue;
@@ -211,7 +220,7 @@ const gis: Tool = async (ctx) => {
       label: `Mapped ${label} ${within}`,
       value: String(count),
       kind: "retrieved",
-      source: "OpenStreetMap via Overpass",
+      source,
       retrievedAt: evidence.fetchedAt,
       note: caveat ?? (count === 0 ? "Zero can mean nothing is there or that nobody has mapped it yet." : undefined),
     });
@@ -237,6 +246,7 @@ const gis: Tool = async (ctx) => {
     classified CENTRE, and it once named a house for an office tower. The
     building at the exact point is the Property tool's, checked by footprint.
   */
+  if (fromTiles) return { status: "partial", problem: "Overpass did not answer, so the counts were read from map tiles, which keep no building types and not every kind of shop." };
   return evidence.incomplete ? { status: "partial", problem: "Overpass stopped part-way, so counts may be low." } : { status: "ok" };
 };
 
@@ -422,7 +432,9 @@ const nearby: Tool = async (ctx) => {
     capped ? "Only the 60 closest places were fetched, so this is a sample, not a full count." : "",
     body.widened ? "The search was widened because little was mapped closer." : "",
     body.stale ? "Overpass did not answer, so this is an older saved copy." : "",
+    body.fallback === "openfreemap" ? "Overpass did not answer, so these were read from map tiles, which leave out some kinds of shop." : "",
   ].filter(Boolean);
+  const source = body.fallback === "openfreemap" ? TILES_SOURCE_LINE : "OpenStreetMap via Overpass";
   const byCategory = new Map<string, Array<{ name: string; distanceMeters: number }>>();
   for (const item of body.items) {
     const list = byCategory.get(item.category) ?? [];
@@ -430,7 +442,7 @@ const nearby: Tool = async (ctx) => {
     byCategory.set(item.category, list);
   }
   if (byCategory.size === 0) {
-    book.add({ label: `Places ${within}`, value: "None mapped", kind: "retrieved", source: "OpenStreetMap via Overpass", retrievedAt: body.fetchedAt, note: "Nothing in the tracked categories is mapped here. That can mean it is not mapped yet." });
+    book.add({ label: `Places ${within}`, value: "None mapped", kind: "retrieved", source, retrievedAt: body.fetchedAt, note: "Nothing in the tracked categories is mapped here. That can mean it is not mapped yet." });
   }
   for (const [category, list] of [...byCategory.entries()].sort((a, b) => b[1].length - a[1].length)) {
     const closest = list[0]!;
@@ -439,11 +451,12 @@ const nearby: Tool = async (ctx) => {
       label: `${NEARBY_LABELS[category] ?? category} ${within}`,
       value: `${list.length} (closest: ${named}${distanceLabel(closest.distanceMeters)})`,
       kind: "retrieved",
-      source: "OpenStreetMap via Overpass",
+      source,
       retrievedAt: body.fetchedAt,
       note: notes.join(" ") || undefined,
     });
   }
+  if (body.fallback === "openfreemap") return { status: "partial", problem: "Overpass did not answer, so nearby places were read from map tiles." };
   return body.stale ? { status: "partial", problem: "Nearby places come from an older saved copy." } : { status: "ok" };
 };
 
@@ -462,12 +475,13 @@ async function nearestTarget(ctx: ToolContext): Promise<AgentAnchor["route"] | u
     return undefined;
   }
   const match = items.filter((i) => i.category === wanted.category && Number.isFinite(i.lat) && Number.isFinite(i.lon)).sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
+  const fromTiles = answer.body!.fallback === "openfreemap";
   if (!match) {
-    ctx.book.add({ label: `Nearest ${wanted.label}`, value: `None mapped within ${distanceLabel(answer.body!.radiusMeters || NEARBY_RADIUS_M)}`, kind: "retrieved", source: "OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "None may be mapped yet; that is not proof there is none." });
+    ctx.book.add({ label: `Nearest ${wanted.label}`, value: `None mapped within ${distanceLabel(answer.body!.radiusMeters || NEARBY_RADIUS_M)}`, kind: "retrieved", source: fromTiles ? TILES_SOURCE_LINE : "OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "None may be mapped yet; that is not proof there is none." });
     return undefined;
   }
   const name = match.name && match.name !== match.category ? match.name : `Unnamed ${wanted.label}`;
-  ctx.book.add({ label: `Nearest ${wanted.label}`, value: `${name}, ${distanceLabel(match.distanceMeters)} away in a straight line`, kind: "computed", source: "maNOWj, from OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "Closest mapped place of this kind within the nearby search." });
+  ctx.book.add({ label: `Nearest ${wanted.label}`, value: `${name}, ${distanceLabel(match.distanceMeters)} away in a straight line`, kind: "computed", source: fromTiles ? `maNOWj, from ${TILES_SOURCE_LINE}` : "maNOWj, from OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "Closest mapped place of this kind within the nearby search." });
   ctx.shared.routeTarget = { name, lat: match.lat, lon: match.lon, mode: "car" };
   return { fromLat: ctx.anchor.lat, fromLon: ctx.anchor.lon, toLat: match.lat, toLon: match.lon, mode: "car" };
 }

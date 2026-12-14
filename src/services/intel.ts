@@ -1,5 +1,6 @@
 import { apiGet, ApiUnavailableError } from "@/services/apiClient";
 import type { WeatherData, NewsItem, NearbyItem, NearbyCategory } from "@/types/intel";
+import { mapBackupNote } from "@/lib/mapBackup";
 
 export async function fetchWeather(lat: number, lon: number, signal?: AbortSignal): Promise<WeatherData> {
   const { weather } = await apiGet<{ weather: WeatherData }>("/api/weather", { lat, lon }, signal);
@@ -59,6 +60,8 @@ export interface NearbyResult {
   stale: boolean;
   /** When the server fetched this answer from OpenStreetMap. */
   fetchedAt: string | null;
+  /** Read from OpenFreeMap's map tiles because Overpass did not answer; `dataAsOf` is then when the tiles were built. */
+  fallback?: "openfreemap";
 }
 
 export async function fetchNearbyResult(
@@ -83,6 +86,7 @@ export async function fetchNearbyResult(
     dataAsOf: data.dataAsOf ?? null,
     stale: data.stale ?? false,
     fetchedAt: data.fetchedAt ?? null,
+    ...(data.fallback === "openfreemap" ? { fallback: "openfreemap" as const } : {}),
   };
 }
 
@@ -91,7 +95,8 @@ export async function fetchNearbyResult(
  * worth saying. The site promises "every answer shows its source and its
  * date", so a saved answer served during an outage says so plainly.
  */
-export function nearbyFreshnessNote(result: Pick<NearbyResult, "stale" | "fetchedAt" | "dataAsOf">): string | null {
+export function nearbyFreshnessNote(result: Pick<NearbyResult, "stale" | "fetchedAt" | "dataAsOf" | "fallback">): string | null {
+  if (result.fallback === "openfreemap") return mapBackupNote("nearby", result.dataAsOf);
   const day = (iso: string | null) => {
     if (!iso || !/^\d{4}-\d{2}-\d{2}T/.test(iso)) return null;
     return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

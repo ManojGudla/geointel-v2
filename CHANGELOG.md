@@ -1,5 +1,46 @@
 # Changelog
 
+## v3.7.16
+
+Overpass, OpenStreetMap's free live data server, was still down on 14
+December 2026: the live check had shown four features failing for days
+(Nearby places, Area evidence, Site and construction, 3D buildings). The
+owner chose the free fix: the same map-tile backup that brought Property
+Intelligence back in v3.7.15.
+
+### Fixed
+- Nearby places, Area evidence, Site and construction, and 3D buildings now
+  read OpenFreeMap's map tiles when Overpass fails, is slower than 3
+  seconds, or has failed on the server in the last ten minutes. The AI
+  agents use the same answers, inside their 8 seconds per source.
+- Every answer read from the tiles says so: the source line, a note in the
+  panel with the date the tiles were built, and what the tiles cannot show.
+  The site panel counts "roads being built", not "under construction", and
+  says building sites, construction areas, greenfield land, railways being
+  built and planned roads could not be checked, instead of showing none.
+- Records read from the tiles have no OpenStreetMap id, so their links open
+  the map at the spot instead of an entry that does not exist.
+- The property lookup's tile reader no longer calls unknown places shops: a
+  Hindu temple next to a building read as "a hindu shop". Places of
+  worship, pitches, metro stations and subway entrances are read correctly.
+- Reading a wide circle (a 1.5 km Nearby search) used to take only the
+  tiles under its four corners; it now reads every tile it covers, up to 36
+  (the 5 km search in Hyderabad), and reports a smaller radius where 36 do
+  not reach.
+- The status page lists OpenFreeMap's map tiles, with the date they were
+  built, and the live check says when a pass came from a backup.
+
+### Correction
+- v3.7.15 said the tiles merge buildings into blocks. They group buildings
+  of the same height into one tile feature, but each keeps its own outline,
+  which is what the 3D buildings backup draws.
+
+### What the tiles cannot do
+- No building types, so residential and industrial counts come from land
+  use alone and can be low; not every kind of shop; no names on buildings.
+- Answers from the tiles are kept ten minutes, not six hours, so the full
+  answer returns soon after Overpass does.
+
 ## v3.7.15
 
 Reported 9 December 2026, after v3.7.14 went live: Property Intelligence

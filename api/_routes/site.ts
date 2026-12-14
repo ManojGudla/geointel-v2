@@ -3,6 +3,8 @@ import { withMaintenanceGuard } from "../_lib/maintenance.js";
 import { ok, err, getQueryParam, getClientIp, withEdgeCache, readLatLon } from "../_lib/http.js";
 import { TtlCache, RateLimiter } from "../_lib/cache.js";
 import { runOverpassQueryDetailed, type OverpassElement } from "../_lib/overpass.js";
+import { overpassOrBackup, BACKUP_CACHE_CONTROL } from "../_lib/mapBackup.js";
+import { siteFromTiles } from "../_lib/tileBackups.js";
 
 /**
  * What is on the ground here, and what is being built.
@@ -56,6 +58,11 @@ const MAX_WIDE_RADIUS = 5000;
   dependency this project has.
 */
 const cache = new TtlCache<SiteResult>(6 * 60 * 60 * 1000);
+/*
+  Answers read from OpenFreeMap's map tiles while Overpass is down
+  (api/_lib/tileBackups.ts), kept ten minutes.
+*/
+const backupCache = new TtlCache<SiteResult>(10 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 15);
 
 interface RoadGroup {
@@ -80,7 +87,10 @@ interface SiteFeature {
   operator?: string;
   lat?: number;
   lon?: number;
+  /** "way/123"; "tiles/3" for a record read from the map tiles, which keep no OpenStreetMap id. */
   osm: string;
+  /** Where to see it: set for records read from the map tiles, which open the map at the spot instead of an OpenStreetMap entry. */
+  url?: string;
   /** When this record was last edited in OpenStreetMap. How fresh the claim is. */
   updatedAt?: string;
   /**
@@ -105,6 +115,13 @@ interface SiteResult {
   dataAsOf?: string | null;
   /** The map server flagged its answer as cut short: something may be missing, and it is not cached. */
   incomplete?: boolean;
+  /**
+   * Read from OpenFreeMap's map tiles because Overpass did not answer. The
+   * tiles show roads, roads being built and brownfield land; building sites,
+   * construction areas, greenfield land, railways being built and proposed
+   * roads are not in them, and the panel says so rather than counting none.
+   */
+  fallback?: "openfreemap";
 }
 
 /**
@@ -183,6 +200,8 @@ const ROAD_RANK: Record<string, number> = {
   secondary: 3,
   tertiary: 4,
   unclassified: 5,
+  // The map tiles' one class for unclassified roads, residential streets, living streets and plain roads.
+  minor: 5,
   residential: 6,
   living_street: 7,
   pedestrian: 8,
@@ -196,6 +215,7 @@ const ROAD_LABEL: Record<string, string> = {
   secondary: "Secondary road",
   tertiary: "Tertiary road",
   unclassified: "Minor road",
+  minor: "Minor road or street",
   residential: "Residential street",
   living_street: "Living street",
   pedestrian: "Pedestrian street",
@@ -239,15 +259,22 @@ export function mayBeFinished(f: Pick<SiteFeature, "kind" | "endDate" | "updated
 
 export function classify(el: OverpassElement): SiteFeature | null {
   const tags = (el.tags ?? {}) as Record<string, string>;
-  const osm = `${el.type}/${el.id}`;
+  const lat = el.center?.lat ?? el.lat;
+  const lon = el.center?.lon ?? el.lon;
+  // Records read from the map tiles carry made-up negative ids (api/_lib/tileBackups.ts): no OpenStreetMap entry to link to.
+  const fromTiles = el.id <= 0;
+  const osm = fromTiles ? `tiles/${-el.id}` : `${el.type}/${el.id}`;
   const base = {
     name: tags.name ?? tags["construction:name"] ?? null,
     startDate: tags.start_date,
     endDate: tags.end_date,
     operator: tags.operator,
-    lat: el.center?.lat ?? el.lat,
-    lon: el.center?.lon ?? el.lon,
+    lat,
+    lon,
     osm,
+    ...(fromTiles && lat !== undefined && lon !== undefined
+      ? { url: `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lon.toFixed(6)}#map=18/${lat.toFixed(6)}/${lon.toFixed(6)}` }
+      : {}),
     updatedAt: el.timestamp,
   };
 
@@ -348,23 +375,37 @@ const handler: ApiHandler = async (req, res) => {
   const cached = cache.get(key);
   if (cached) return ok(res, cached);
 
-  let elements: OverpassElement[];
-  let dataAsOf: string | null = null;
-  let incomplete = false;
-  try {
-    const answer = await runOverpassQueryDetailed(
-      constructionOnly ? buildConstructionQuery(lat, lon, radius) : buildSiteQuery(lat, lon, radius)
-    );
-    elements = answer.elements;
-    dataAsOf = answer.dataAsOf ?? null;
-    incomplete = Boolean(answer.incomplete);
-  } catch {
+  type Reading = { elements: OverpassElement[]; dataAsOf: string | null; incomplete: boolean; radiusMeters: number };
+  const outcome = await overpassOrBackup<Reading, Reading | { kept: SiteResult }>(
+    async () => {
+      const answer = await runOverpassQueryDetailed(
+        constructionOnly ? buildConstructionQuery(lat, lon, radius) : buildSiteQuery(lat, lon, radius)
+      );
+      return { elements: answer.elements, dataAsOf: answer.dataAsOf ?? null, incomplete: Boolean(answer.incomplete), radiusMeters: radius };
+    },
+    // Without a fresh Overpass answer: the map tiles (api/_lib/tileBackups.ts), always marked incomplete.
+    async () => {
+      const kept = backupCache.get(key);
+      if (kept) return { kept };
+      const read = await siteFromTiles(lat, lon, radius, constructionOnly);
+      return { elements: read.elements, dataAsOf: read.dataAsOf, incomplete: true, radiusMeters: read.radiusMeters };
+    },
+    { label: "api/site" }
+  );
+  if (outcome.kind === "failed") {
     // Honest failure. The free Overpass mirrors go through rough patches and
     // the panel says "couldn't reach OpenStreetMap" rather than "nothing here",
     // because those two mean completely different things to someone deciding
     // whether a plot is being built on.
     return err(res, 503, "OpenStreetMap's servers didn't answer. This usually clears in a minute.");
   }
+  const fromTiles = outcome.kind === "backup";
+  if ("kept" in outcome.value) {
+    res.setHeader("Cache-Control", BACKUP_CACHE_CONTROL);
+    return ok(res, outcome.value.kept);
+  }
+  const answer = outcome.value;
+  const { elements, dataAsOf, incomplete } = answer;
 
   const roads = groupRoads(elements);
   const now = new Date();
@@ -397,11 +438,18 @@ const handler: ApiHandler = async (req, res) => {
       awaitingDevelopment,
       mayBeFinished: building.filter((f) => f.mayBeFinished).length,
     },
-    radiusMeters: radius,
+    radiusMeters: answer.radiusMeters,
     fetchedAt: now.toISOString(),
     dataAsOf,
     ...(incomplete ? { incomplete: true } : {}),
+    ...(fromTiles ? { fallback: "openfreemap" as const } : {}),
   };
+
+  if (fromTiles) {
+    backupCache.set(key, result);
+    res.setHeader("Cache-Control", BACKUP_CACHE_CONTROL);
+    return ok(res, result);
+  }
 
   // A cut-short answer is never kept: the next person asking should get the
   // whole one, not the same gap for six hours. It used to be cached like any

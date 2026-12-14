@@ -3,6 +3,9 @@ import { withMaintenanceGuard } from "../_lib/maintenance.js";
 import { ok, err, getQueryParam, getClientIp, withEdgeCache, readLatLon, OUT_OF_RANGE_MESSAGE } from "../_lib/http.js";
 import { TtlCache, RateLimiter } from "../_lib/cache.js";
 import { runOverpassQueryDetailed, buildEvidenceQuery, normalizeElement, OverpassUnavailableError, type OverpassElement } from "../_lib/overpass.js";
+import { overpassOrBackup, BACKUP_CACHE_CONTROL } from "../_lib/mapBackup.js";
+import { evidenceFromTiles } from "../_lib/tileBackups.js";
+import { TILES_SOURCE } from "../_lib/tileReader.js";
 
 const ALLOWED_RADII = [100, 250, 500, 1000, 2000, 5000];
 const MAX_CUSTOM_RADIUS = 5000;
@@ -29,9 +32,19 @@ export interface GISFeatureDto {
   fetched this second, and the panel's "retrieved at" was a claim about the
   request, not about the data.
 */
-const cache = new TtlCache<{ elements: OverpassElement[]; fetchedAt: string; incomplete?: boolean }>(6 * 60 * 60 * 1000);
+interface Reading {
+  elements: OverpassElement[];
+  fetchedAt: string;
+  incomplete?: boolean;
+}
+const cache = new TtlCache<Reading>(6 * 60 * 60 * 1000);
 // The last good answer for each place, kept a day as a stand-in when every map-data server is down (see property.ts).
-const lastGood = new TtlCache<{ elements: OverpassElement[]; fetchedAt: string; incomplete?: boolean }>(24 * 60 * 60 * 1000);
+const lastGood = new TtlCache<Reading>(24 * 60 * 60 * 1000);
+/*
+  Readings from OpenFreeMap's map tiles while Overpass is down
+  (api/_lib/tileBackups.ts), kept ten minutes, with the radius they cover.
+*/
+const backupCache = new TtlCache<Reading & { radiusMeters: number; dataAsOf: string | null }>(10 * 60 * 1000);
 const limiter = new RateLimiter(60_000, 20);
 
 /** Score buckets, shared by the weighted totals and the subject feature. */
@@ -379,45 +392,68 @@ const handler: ApiHandler = async (req, res) => {
   if (!rate.allowed) return err(res, 429, "Too many GIS requests. Please slow down.", "RATE_LIMITED");
 
   const cacheKey = `${lat.toFixed(4)},${lon.toFixed(4)},${radius}`;
-  let cached = cache.get(cacheKey);
+  let cached: Reading | undefined = cache.get(cacheKey);
+  let stale = false;
+  let tiles: { radiusMeters: number; dataAsOf: string | null } | null = null;
 
   if (!cached) {
-    try {
-      const answer = await runOverpassQueryDetailed(buildEvidenceQuery(lat, lon, radius));
-      cached = { elements: answer.elements, fetchedAt: new Date().toISOString(), incomplete: Boolean(answer.incomplete) };
-      /*
-        An empty answer is not kept for six hours. Overpass mirrors do
-        occasionally return nothing for a well-mapped place, and caching that
-        here and at the CDN made the spot read "Unknown" for hours after the
-        mirror had recovered. Empty results are rare and cheap to ask again.
-      */
-      // A result Overpass flagged as cut short is not kept either: the next
-      // request may well get the whole list.
-      if (cached.elements.length > 0 && !cached.incomplete) {
-        cache.set(cacheKey, cached);
-        lastGood.set(cacheKey, cached);
-      }
-    } catch (error) {
-      console.error("[api/gis]", error);
-      const earlier = lastGood.get(cacheKey);
-      if (earlier) {
-        // The last good answer, as it was and with the time it was read (fetchedAt), kept by nobody.
-        res.setHeader("Cache-Control", "no-store");
-        cached = { ...earlier, stale: true } as typeof earlier;
-      } else {
-        // Plain language, same as /api/nearby: say what happened and what to do,
-        // not which internal mirrors failed.
-        const message =
-          error instanceof OverpassUnavailableError
-            ? "OpenStreetMap's free map-data servers are overloaded right now, so this place can't be analysed. Please try again in a minute."
-            : "Map data for this place could not be loaded just now. Please try again in a minute.";
-        return err(res, 502, message, "PROVIDER_UNAVAILABLE");
-      }
+    const outcome = await overpassOrBackup(
+      async () => {
+        const answer = await runOverpassQueryDetailed(buildEvidenceQuery(lat, lon, radius));
+        const reading: Reading = { elements: answer.elements, fetchedAt: new Date().toISOString(), incomplete: Boolean(answer.incomplete) };
+        /*
+          An empty answer is not kept for six hours. Overpass mirrors do
+          occasionally return nothing for a well-mapped place, and caching that
+          here and at the CDN made the spot read "Unknown" for hours after the
+          mirror had recovered. Empty results are rare and cheap to ask again.
+        */
+        // A result Overpass flagged as cut short is not kept either: the next
+        // request may well get the whole list.
+        if (reading.elements.length > 0 && !reading.incomplete) {
+          cache.set(cacheKey, reading);
+          lastGood.set(cacheKey, reading);
+        }
+        return reading;
+      },
+      // Without a fresh Overpass answer: the last good one for this place, then the map tiles.
+      async () => {
+        const earlier = lastGood.get(cacheKey);
+        if (earlier) return { reading: earlier, stale: true };
+        let read = backupCache.get(cacheKey);
+        if (!read) {
+          const fromTiles = await evidenceFromTiles(lat, lon, radius);
+          // Always incomplete: tiles keep no building types and not every kind of shop.
+          read = { elements: fromTiles.elements, fetchedAt: new Date().toISOString(), incomplete: true, radiusMeters: fromTiles.radiusMeters, dataAsOf: fromTiles.dataAsOf };
+          backupCache.set(cacheKey, read);
+        }
+        return { reading: read, tiles: { radiusMeters: read.radiusMeters, dataAsOf: read.dataAsOf } };
+      },
+      { label: "api/gis" }
+    );
+
+    if (outcome.kind === "failed") {
+      console.error("[api/gis]", outcome.error);
+      // Plain language, same as /api/nearby: say what happened and what to do,
+      // not which internal mirrors failed.
+      const message =
+        outcome.error instanceof OverpassUnavailableError
+          ? "OpenStreetMap's free map-data servers are overloaded right now, so this place can't be analysed. Please try again in a minute."
+          : "Map data for this place could not be loaded just now. Please try again in a minute.";
+      return err(res, 502, message, "PROVIDER_UNAVAILABLE");
+    }
+    if (outcome.kind === "overpass") cached = outcome.value;
+    else {
+      cached = outcome.value.reading;
+      stale = Boolean(outcome.value.stale);
+      tiles = outcome.value.tiles ?? null;
     }
   }
 
   const { elements, fetchedAt, incomplete } = cached;
   if (elements.length === 0 || incomplete) res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=60");
+  // The last good answer, as it was and with the time it was read (fetchedAt), kept by nobody.
+  if (stale) res.setHeader("Cache-Control", "no-store");
+  else if (tiles) res.setHeader("Cache-Control", BACKUP_CACHE_CONTROL);
   const features: GISFeatureDto[] = elements
     .map((el) => {
       const coords = normalizeElement(el);
@@ -427,22 +463,27 @@ const handler: ApiHandler = async (req, res) => {
     .filter((f): f is GISFeatureDto => f !== null);
 
   // The point being asked about, and the radius, so the scores are weighted
-  // toward what is actually at that point. See classifyFeatures.
-  const { counts, scores, subject } = classifyFeatures(elements, { lat, lon }, radius);
+  // toward what is actually at that point. See classifyFeatures. A tile
+  // reading can cover a smaller circle than the one asked for.
+  const radiusRead = tiles?.radiusMeters ?? radius;
+  const { counts, scores, subject } = classifyFeatures(elements, { lat, lon }, radiusRead);
 
   ok(res, {
     evidence: {
       trust: "verified" as const,
-      radiusMeters: radius,
+      radiusMeters: radiusRead,
       counts,
       scores,
       subject,
       features,
-      source: "OpenStreetMap / Overpass",
+      source: tiles ? TILES_SOURCE : "OpenStreetMap / Overpass",
       fetchedAt,
       // Overpass stopped part-way, so the counts above may be low. The panels
       // say so instead of presenting them as complete.
       incomplete: Boolean(incomplete),
+      // Read from OpenFreeMap's map tiles because Overpass did not answer,
+      // and when the tiles were built. The panels say which counts can be low.
+      ...(tiles ? { fallback: "openfreemap" as const, dataAsOf: tiles.dataAsOf } : {}),
     },
     allowedRadii: ALLOWED_RADII,
   });

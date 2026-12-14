@@ -22,6 +22,7 @@ import { approvalPortals, coverageNote, portalGroups, type Portal } from "./port
 import { copernicusPhotoUrl, photoAge, photoDate } from "./satellite";
 import "./SitePanel.css";
 import { track } from "@/services/analytics";
+import { mapBackupNote } from "@/lib/mapBackup";
 
 /**
  * Site and development.
@@ -65,6 +66,8 @@ const ROAD_LABEL: Record<string, string> = {
   secondary: "Secondary road",
   tertiary: "Tertiary road",
   unclassified: "Minor road",
+  // The map tiles' one class for minor roads and residential streets (used while Overpass is down).
+  minor: "Minor road or street",
   residential: "Residential street",
   living_street: "Living street",
   pedestrian: "Pedestrian street",
@@ -234,13 +237,14 @@ function FeatureRow({ f, distance, checks }: { f: SiteFeature; distance: number 
           <p className="site__record-source">
             This record was drawn by volunteers on OpenStreetMap
             {updated ? `, last edited ${updated}` : ""}. It shows what someone mapped, not an official status.{" "}
+            {/* Read from the map tiles: no OpenStreetMap entry to open, so the map at the spot. */}
             <a
-              href={`https://www.openstreetmap.org/${f.osm}`}
+              href={f.url ?? `https://www.openstreetmap.org/${f.osm}`}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`The volunteer map entry for ${title}, on OpenStreetMap`}
+              aria-label={f.url ? `${title} on the OpenStreetMap map` : `The volunteer map entry for ${title}, on OpenStreetMap`}
             >
-              See the map entry
+              {f.url ? "See it on the map" : "See the map entry"}
             </a>
           </p>
         </div>
@@ -301,8 +305,15 @@ function WiderSearch({ at, searchedMeters, checks, startStep = 0 }: { at: Point;
   }
 
   const nearby = nearestFirst(wide.data.features, at).slice(0, 12);
+  const fromTiles = wide.data.fallback === "openfreemap";
   if (nearby.length === 0) {
-    return (
+    // From the map tiles, "nothing" covers only what the tiles hold: say which.
+    return fromTiles ? (
+      <p className="site__wider" role="status">
+        No roads being built or brownfield land are mapped within {km} km of this place. {mapBackupNote("construction", wide.data.dataAsOf)} The
+        official portals below are the place to check an approved plan.
+      </p>
+    ) : (
       <p className="site__wider" role="status">
         No construction or development is mapped within {km} km of this place. That can mean nothing is being built, or that
         nobody has mapped it yet. The official portals below are the place to check an approved plan.
@@ -320,6 +331,11 @@ function WiderSearch({ at, searchedMeters, checks, startStep = 0 }: { at: Point;
           <FeatureRow key={f.osm} f={f} distance={f.distance} checks={checks} />
         ))}
       </ul>
+      {fromTiles && (
+        <p className="site__notice" role="status">
+          {mapBackupNote("construction", wide.data.dataAsOf)}
+        </p>
+      )}
     </>
   );
 }
@@ -673,8 +689,9 @@ export function SitePanel() {
                   <span>
                     <strong>{data.counts.roads}</strong> named road{data.counts.roads === 1 ? "" : "s"}
                   </span>
+                  {/* From the map tiles only roads being built can be counted, so the label says that, not "under construction". */}
                   <span>
-                    <strong>{data.counts.underConstruction}</strong> under construction
+                    <strong>{data.counts.underConstruction}</strong> {data.fallback === "openfreemap" ? "roads being built" : "under construction"}
                   </span>
                   {data.counts.mayBeFinished ? (
                     <span title="Records still marked as being built whose end date has passed or that nobody has updated for years">
@@ -682,17 +699,26 @@ export function SitePanel() {
                     </span>
                   ) : null}
                   <span>
-                    <strong>{data.counts.awaitingDevelopment}</strong> awaiting development
+                    <strong>{data.counts.awaitingDevelopment}</strong> {data.fallback === "openfreemap" ? "brownfield" : "awaiting development"}
                   </span>
                 </div>
 
-                {data.incomplete && (
+                {data.fallback === "openfreemap" ? (
                   <p className="site__notice" role="status">
-                    The map server&apos;s answer was cut short, so something mapped here may be missing.{" "}
+                    {mapBackupNote("site", data.dataAsOf)}{" "}
                     <button type="button" className="site__more" onClick={() => void query.refetch()}>
                       Try again
                     </button>
                   </p>
+                ) : (
+                  data.incomplete && (
+                    <p className="site__notice" role="status">
+                      The map server&apos;s answer was cut short, so something mapped here may be missing.{" "}
+                      <button type="button" className="site__more" onClick={() => void query.refetch()}>
+                        Try again
+                      </button>
+                    </p>
+                  )
                 )}
 
                 {data.features.length > 0 ? (

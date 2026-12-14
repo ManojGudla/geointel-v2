@@ -111,7 +111,7 @@ export const INFO_PAGES: InfoPage[] = [
       {
         heading: "Where the data comes from",
         paragraphs: [
-          "Places and buildings come from OpenStreetMap (through Nominatim, Photon and Overpass), routes from OpenStreetMap-based routers, population and officials from Wikidata, weather and air quality from Open-Meteo, rain radar from RainViewer, earthquakes from USGS, satellite imagery from Esri, NASA and Copernicus Sentinel-2, and local news from Google News. AI answers are written by Groq, Google Gemini or OpenRouter models from that evidence alone.",
+          "Places and buildings come from OpenStreetMap (through Nominatim, Photon and Overpass, with OpenFreeMap's map tiles as the backup when Overpass is down), routes from OpenStreetMap-based routers, population and officials from Wikidata, weather and air quality from Open-Meteo, rain radar from RainViewer, earthquakes from USGS, satellite imagery from Esri, NASA and Copernicus Sentinel-2, and local news from Google News. AI answers are written by Groq, Google Gemini or OpenRouter models from that evidence alone.",
         ],
       },
     ],

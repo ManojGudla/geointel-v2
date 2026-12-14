@@ -1,7 +1,7 @@
-import type { VectorTileFeature } from "@mapbox/vector-tile";
 import { loadTile, tilesAround, type LoadedTile } from "./openfreemap.js";
-import { distanceToRingM, metresBetween, pointInPolygon, type LonLat, type PolygonRings } from "./geometry.js";
+import { distanceToRingM, metresBetween, pointInPolygon, type LonLat } from "./geometry.js";
 import { NEARBY_PLACES_MAX, NEXT_TO_M, areaRank } from "./propertySite.js";
+import { TILES_SOURCE, featuresOf, poiTagsFromTile, pointOf, polygonsOf } from "./tileReader.js";
 import type { PropertySite, SiteFeature } from "../../src/types/gis.js";
 
 /*
@@ -10,72 +10,26 @@ import type { PropertySite, SiteFeature } from "../../src/types/gis.js";
   Nominatim knows nothing at the point: whether a building is drawn there,
   the land use around it, and the named places nearby.
 
-  Tiles merge buildings into blocks and keep neither a building's type nor
-  its OpenStreetMap id, so the building is "a building" (building=yes), with
-  no size, and nothing is read as inside it. Ids are 0 for everything read
-  here: the classifier then names "map tiles" as the source rather than an
-  OpenStreetMap object, and the links open the map at the spot.
+  Tiles keep neither a building's type nor any OpenStreetMap id, and not
+  which business is in which building, so the building is "a building"
+  (building=yes), with no size, and nothing is read as inside it. Ids are 0
+  for everything read here: the classifier then names "map tiles" as the
+  source rather than an OpenStreetMap object, and the links open the map at
+  the spot.
 */
 
-export const TILES_SITE_SOURCE = "OpenStreetMap / OpenFreeMap map tiles (backup while Overpass is down)";
+export const TILES_SITE_SOURCE = TILES_SOURCE;
 /** How far the nearby places are looked for, and so which neighbouring tiles are read. */
 export const TILES_NEARBY_RADIUS_M = 150;
 
 const at = (lat: number, lon: number, zoom: number) =>
   `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lon.toFixed(6)}#map=${zoom}/${lat.toFixed(6)}/${lon.toFixed(6)}`;
 
-function* featuresOf(tile: LoadedTile, layer: string): Generator<VectorTileFeature> {
-  const l = tile.tile.layers[layer];
-  if (!l) return;
-  for (let i = 0; i < l.length; i++) yield l.feature(i);
-}
-
-function polygonsOf(feature: VectorTileFeature, t: LoadedTile): PolygonRings[] {
-  if (feature.type !== 3) return [];
-  const g = feature.toGeoJSON(t.x, t.y, t.zoom).geometry;
-  const polygons = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-  return polygons
-    .filter((rings) => rings.length && rings[0]!.length >= 4)
-    .map((rings) => ({ outer: rings[0] as LonLat[], holes: rings.slice(1) as LonLat[][] }));
-}
-
-function pointOf(feature: VectorTileFeature, t: LoadedTile): LonLat | null {
-  if (feature.type !== 1) return null;
-  const g = feature.toGeoJSON(t.x, t.y, t.zoom).geometry;
-  if (g.type === "Point") return g.coordinates as LonLat;
-  if (g.type === "MultiPoint" && g.coordinates.length) return g.coordinates[0] as LonLat;
-  return null;
-}
-
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 
-// OpenMapTiles keeps a place's OpenStreetMap value (`subclass`) but not its key; these sets put the key back.
-const AMENITY = new Set(
-  "restaurant fast_food cafe bar pub biergarten food_court ice_cream bank atm bureau_de_change pharmacy hospital clinic doctors dentist veterinary school college university kindergarten childcare library place_of_worship police fire_station post_office townhall courthouse community_centre theatre cinema arts_centre marketplace fuel charging_station parking bus_station car_wash car_rental bicycle_rental toilets drinking_water shelter nursing_home social_facility driving_school prison embassy".split(" ")
-);
-const TOURISM = new Set("hotel motel hostel guest_house apartment museum attraction viewpoint artwork gallery zoo theme_park information camp_site caravan_site chalet".split(" "));
-const LEISURE = new Set("park playground sports_centre stadium pitch swimming_pool fitness_centre garden golf_course water_park dog_park ice_rink marina nature_reserve recreation_ground track".split(" "));
-const HISTORIC = new Set("monument memorial castle ruins archaeological_site fort".split(" "));
-const BARRIER = new Set("gate lift_gate entrance bollard".split(" "));
-
-/** A place from the tiles' poi layer, as OpenStreetMap tags. */
+/** A place from the tiles' poi layer, as OpenStreetMap tags (see poiTagsFromTile). */
 export function poiTags(props: Record<string, unknown>): Record<string, string> {
-  const cls = text(props.class) ?? "";
-  const sub = text(props.subclass) ?? cls;
-  const tags: Record<string, string> = {};
-  if (!sub) return tags;
-  if (AMENITY.has(sub)) tags.amenity = sub;
-  else if (TOURISM.has(sub)) tags.tourism = sub;
-  else if (LEISURE.has(sub)) tags.leisure = sub;
-  else if (HISTORIC.has(sub)) tags.historic = sub;
-  else if (BARRIER.has(sub)) tags.barrier = sub;
-  else if (cls === "railway") tags.railway = sub;
-  else if (cls === "bus") tags.highway = sub;
-  else if (cls === "office") tags.office = sub;
-  else tags.shop = sub;
-  const name = text(props["name:en"]) ?? text(props.name);
-  if (name) tags.name = name;
-  return tags;
+  return poiTagsFromTile(props);
 }
 
 const LANDUSE_AS: Record<string, [string, string]> = {

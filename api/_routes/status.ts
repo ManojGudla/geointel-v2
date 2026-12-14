@@ -3,6 +3,7 @@ import { ok, err, getClientIp } from "../_lib/http.js";
 import { TtlCache, RateLimiter, fetchWithTimeout, withTimeout } from "../_lib/cache.js";
 import { configuredAiProviders } from "../_lib/ai.js";
 import { OVERPASS_ENDPOINTS, getOverpassHealth, runOverpassQueryDetailed } from "../_lib/overpass.js";
+import { tilesBuiltAt } from "../_lib/openfreemap.js";
 import { getSupabaseClient } from "../_lib/supabase.js";
 
 /**
@@ -113,9 +114,25 @@ async function probeOverpass(): Promise<{ status: DependencyStatus["status"]; de
   } catch {
     return {
       status: "down",
-      detail: `None of the ${OVERPASS_ENDPOINTS.length} public mirrors answered. Nearby and What's here will show saved answers where they have them, and an error otherwise`,
+      detail: `None of the ${OVERPASS_ENDPOINTS.length} public mirrors answered. Nearby places, area evidence, site details, 3D buildings and property type are read from OpenFreeMap's map tiles instead, with less detail`,
     };
   }
+}
+
+/**
+ * OpenFreeMap's map tiles: the backup for every map-data feature while
+ * Overpass is down (api/_lib/tileBackups.ts). Its TileJSON names the current
+ * tiles and when they were built, so one small request shows both that it
+ * answers and how old the backup's data is.
+ */
+async function probeOpenFreeMap(): Promise<{ status: DependencyStatus["status"]; detail: string }> {
+  const response = await fetchWithTimeout("https://tiles.openfreemap.org/planet", { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } }, PROBE_TIMEOUT_MS);
+  if (!response.ok) return { status: "down", detail: `HTTP ${response.status}` };
+  const json = (await response.json()) as { tiles?: unknown };
+  const url = Array.isArray(json.tiles) && typeof json.tiles[0] === "string" ? json.tiles[0] : null;
+  if (!url) return { status: "degraded", detail: "Responding, but without a tile address" };
+  const built = tilesBuiltAt(url);
+  return { status: "operational", detail: `Map tiles answering${built ? ` (built from OpenStreetMap on ${built.slice(0, 10)})` : ""}` };
 }
 
 async function probeNominatim(): Promise<{ status: DependencyStatus["status"]; detail: string }> {
@@ -221,6 +238,7 @@ const handler: ApiHandler = async (req, res) => {
 
   const dependencies = await Promise.all([
     probe("overpass", "OpenStreetMap Overpass", "GIS evidence, Nearby places, click-to-inspect, 3D buildings", probeOverpass),
+    probe("openfreemap", "OpenFreeMap map tiles", "Nearby places, area evidence, site details, 3D buildings and property type, while Overpass is down", probeOpenFreeMap),
     probe("nominatim", "Nominatim geocoding", "Location search and address lookup", probeNominatim),
     probe("wikidata", "Wikidata", "Official / Authority Intelligence", probeWikidata),
     probe("openrouter", "AI providers", "Copilot, Ask maNOWj and the six AI agents", probeOpenRouter),

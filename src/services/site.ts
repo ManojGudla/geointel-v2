@@ -35,7 +35,10 @@ export interface SiteFeature {
   operator?: string;
   lat?: number;
   lon?: number;
+  /** "way/123"; "tiles/3" for a record read from the map tiles, which keep no OpenStreetMap id. */
   osm: string;
+  /** Set for records read from the map tiles: opens the map at the spot, as there is no OpenStreetMap entry. */
+  url?: string;
   /** When this record was last edited in OpenStreetMap. */
   updatedAt?: string;
   /** Why the work may already be finished (end date passed, or not updated for years). */
@@ -54,6 +57,12 @@ export interface SiteResult {
   dataAsOf?: string | null;
   /** The map server's answer was cut short, so something may be missing. */
   incomplete?: boolean;
+  /**
+   * Read from OpenFreeMap's map tiles because Overpass did not answer. Road
+   * names, roads being built and brownfield land only: the panel says what
+   * could not be checked rather than showing none.
+   */
+  fallback?: "openfreemap";
 }
 
 export async function fetchSite(
