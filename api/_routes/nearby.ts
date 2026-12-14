@@ -286,6 +286,11 @@ const handler: ApiHandler = async (req, res) => {
   const counts: Record<string, number> = {};
   const closest: Record<string, { name: string; distanceMeters: number; lat: number; lon: number }> = {};
   for (const item of found) {
+    // Counted where the map draws it, at its middle. OpenStreetMap's search
+    // also returns a building or campus that only reaches into the circle,
+    // with its middle outside; counting those made Ask maNOWj say one or two
+    // more than the dots it marked on the map (14 December 2026).
+    if (item.distanceMeters > searchedRadius) continue;
     counts[item.category] = (counts[item.category] ?? 0) + 1;
     closest[item.category] ??= { name: item.name, distanceMeters: item.distanceMeters, lat: item.lat, lon: item.lon };
   }

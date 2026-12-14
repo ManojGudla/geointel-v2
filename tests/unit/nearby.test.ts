@@ -151,6 +151,21 @@ describe("counting every place, not the 60 listed", () => {
     expect(body.closest.hospitals!.name).toBe("Hospital 0");
     expect(body.closest.hospitals!.distanceMeters).toBeGreaterThan(500);
   });
+
+  it("counts a place by its middle, the way the map draws it, not by any part reaching into the circle", async () => {
+    // A hospital campus whose outline reaches into the 1 km circle while its middle is about 1.1 km away.
+    // A point of its own: answers are cached by place.
+    mockOverpassResponse([
+      { type: "node", id: 1, lat: 12.001, lon: 22, tags: { amenity: "hospital", name: "Inside" } },
+      { type: "way", id: 2, center: { lat: 12.0099, lon: 22 }, tags: { amenity: "hospital", name: "Reaches in" } },
+    ]);
+    const result = fakeReqRes({ lat: "12", lon: "22", radius: "1000" });
+    await handler(result.req, result.res);
+    const body = result.body as { items: Array<{ name: string }>; counts: Record<string, number>; closest: Record<string, { name: string }> };
+    expect(body.items.map((i) => i.name)).toEqual(["Inside", "Reaches in"]);
+    expect(body.counts).toEqual({ hospitals: 1 });
+    expect(body.closest.hospitals!.name).toBe("Inside");
+  });
 });
 
 describe("thin OpenStreetMap coverage", () => {
