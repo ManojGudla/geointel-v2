@@ -18,6 +18,7 @@ export function ChatAnswer({
   removedSentences,
   animate,
   factsOnly = false,
+  mapActions,
 }: {
   text: string;
   sources?: string[];
@@ -30,6 +31,8 @@ export function ChatAnswer({
    * so it starts open and the text reads as a notice.
    */
   factsOnly?: boolean;
+  /** For an answer from a map search: see the places on the map, or their full list. */
+  mapActions?: { onShowMap: () => void; onShowList: () => void };
 }) {
   const motionEnabled = useMotionPreference();
   const words = text.split(/(\s+)/);
@@ -70,6 +73,16 @@ export function ChatAnswer({
         </p>
         {done && (
           <div className="chat-answer__actions">
+            {mapActions && (
+              <>
+                <button type="button" className="chat-answer__map-action" onClick={mapActions.onShowMap}>
+                  🗺 Show on map
+                </button>
+                <button type="button" className="chat-answer__map-action" onClick={mapActions.onShowList}>
+                  ☰ Full list
+                </button>
+              </>
+            )}
             <button type="button" onClick={() => void copy()} aria-label={copied ? "Copied" : "Copy answer"}>
               {copied ? "✓ Copied" : "⧉ Copy"}
             </button>

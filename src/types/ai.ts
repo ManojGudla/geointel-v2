@@ -51,6 +51,13 @@ export interface CopilotContext {
  */
 export const BUILT_IN_HELP_MODEL = "built-in help";
 
+/**
+ * The "model" of an Ask maNOWj answer written from a map search (a nearby
+ * question: src/features/ai/mapAnswer.ts), or of a notice the chat wrote
+ * itself. Plain text, shown as written.
+ */
+export const MAP_SEARCH_MODEL = "map search";
+
 export interface CopilotMessage {
   role: "user" | "assistant";
   content: string;
@@ -72,6 +79,8 @@ export interface CopilotMessage {
    * the reason, in words a visitor can read. The evidence is still real.
    */
   aiUnavailable?: string;
+  /** An answer from a map search: its places are marked on the map. */
+  mapResult?: boolean;
 }
 
 export type AgentKind = "search" | "gis" | "property" | "navigation" | "travel" | "makeMyTrip";

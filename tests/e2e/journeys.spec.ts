@@ -153,3 +153,45 @@ test("the tools under the search box are one row; Nearby holds the near-you sear
   // The location button keeps its name for screen readers, though it shows only its icon.
   await expect(page.getByRole("button", { name: "Use my location" })).toBeVisible();
 });
+
+test("Ask maNOWj: a nearby question that names a place moves the map there, marks the places and counts every one", async ({ page }) => {
+  // Registered after stubApi, so they answer instead of its 503.
+  const searched: string[] = [];
+  await page.route("**/api/geocode**", (route) => {
+    searched.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, results: [{ name: "Charminar", displayName: "Charminar, Hyderabad, Telangana, India", lat: 17.3616, lon: 78.4747, type: "attraction" }] }),
+    });
+  });
+  const nearbyAt: string[] = [];
+  await page.route("**/api/nearby**", (route) => {
+    const url = new URL(route.request().url());
+    nearbyAt.push(`${url.searchParams.get("lat")},${url.searchParams.get("lon")},${url.searchParams.get("radius")},${url.searchParams.get("category")}`);
+    const hospital = (i: number, metres: number) => ({ id: `node/${i}`, name: `Hospital ${i}`, category: "hospitals", lat: 17.3616 + metres / 111_000, lon: 78.4747, distanceMeters: metres, tags: {} });
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, items: [hospital(1, 240), hospital(2, 380), hospital(3, 455)], counts: { hospitals: 18 }, radiusMeters: 2000, requestedRadiusMeters: 2000, widened: false, dataAsOf: null }),
+    });
+  });
+
+  // No place picked yet: the question names one.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Ask maNOWj" }).first().click();
+  const chat = page.getByRole("dialog", { name: "Ask maNOWj" });
+  await expect(chat).toContainText('Name one in your question ("hospitals near Charminar")');
+  await chat.getByLabel("Ask maNOWj a question").fill("hospitals near Charminar");
+  await chat.getByRole("button", { name: "Ask", exact: true }).click();
+
+  await expect(chat).toContainText("There are 18 hospitals and clinics within 2 km of Charminar.");
+  await expect(chat).toContainText("The closest are Hospital 1 (240 m), Hospital 2 (380 m) and Hospital 3 (455 m).");
+  expect(searched).toEqual(["Charminar"]);
+  // Searched around Charminar (the app sends points rounded to about 100 m).
+  expect(nearbyAt).toEqual(["17.362,78.475,2000,hospitals"]);
+
+  // The chat covers much of the map on a phone: "Show on map" closes it.
+  await chat.getByRole("button", { name: "🗺 Show on map" }).click();
+  await expect(chat).toBeHidden();
+});

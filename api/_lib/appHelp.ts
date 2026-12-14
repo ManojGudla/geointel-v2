@@ -231,20 +231,22 @@ function answerFor(topic: BuiltInTopic, hasPlace: boolean, greeting = "Hi"): str
     case "greeting":
       return hasPlace
         ? `${greeting}! Ask me anything about the place you've picked: what's there, what the area is like, the weather, or how to get around. You can also ask how the app works.`
-        : `${greeting}! I'm Ask maNOWj. Search for a place or tap the map, then ask me anything about it: what's there, what the area is like, the weather, or how to get around. You can also ask how the app works.`;
+        : `${greeting}! I'm Ask maNOWj. Ask me about any place: name it ("hospitals near Charminar"), give an address or coordinates, or search for it or tap the map first. I can tell you what's there, what the area is like, the weather, or how to get around. You can also ask how the app works.`;
     case "thanks":
       return hasPlace ? "You're welcome! Ask me anything else about this place or the app." : "You're welcome! Pick a place on the map whenever you like, and ask me about it.";
     case "goodbye":
       return "Bye! Come back any time.";
     case "assistant":
-      return "I'm Ask maNOWj, the assistant inside maNOWj GeoIntel. I answer questions about the place you pick on the map, using real map data the app fetches for it, and questions about how the app works.";
+      return "I'm Ask maNOWj, the assistant inside maNOWj GeoIntel. I answer questions about the place you pick on the map, or one you name in your question (a place name, an address, coordinates, a Plus Code or \"near me\"), using real map data the app fetches for it. Ask what's nearby and I mark it on the map. I also answer questions about how the app works.";
     case "capabilities":
       return [
         "maNOWj GeoIntel shows you what any place is really like, using real, public map data.",
         "Search for a place or tap the map. Explore then shows its intelligence score, its property type with the evidence behind it, nearby places, weather and news. You can also get directions by car, on foot or by bike.",
         "Analyse measures distances and areas, finds what's nearby or nearest, and scores a site for a use such as a shop, a school or a clinic. Layers adds satellite imagery, 3D buildings and data layers.",
         "In the AI tab, six AI agents explain the place in plain words, and Make My Trip plans a trip from real, mapped places nearby. Plan opens real booking sites for flights, trains, buses, hotels and cinemas.",
-        hasPlace ? "Ask me anything about the place you've picked." : "Pick a place, then ask me anything about it.",
+        hasPlace
+          ? "Ask me anything about the place you've picked, or name another place, an address or coordinates. Ask what's nearby (\"hospitals near Charminar\", \"ATM near me\") and I'll mark it on the map."
+          : "Ask me about any place: name it, or give an address or coordinates. Ask what's nearby (\"hospitals near Charminar\", \"ATM near me\") and I'll mark it on the map.",
       ].join("\n\n");
     case "getting-started":
       return [
