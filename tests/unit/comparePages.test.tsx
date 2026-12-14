@@ -28,7 +28,7 @@ import { CITY_BY_SLUG } from "../../src/data/cities";
  * about a real city.
  */
 
-vi.mock("../../src/services/intel", () => ({ fetchNearby: vi.fn(async () => []) }));
+vi.mock("../../src/services/intel", () => ({ fetchNearbyCount: vi.fn(async () => 0) }));
 vi.mock("../../src/services/live", () => ({ fetchAirQuality: vi.fn(async () => ({ europeanAqi: null })) }));
 vi.mock("../../src/services/apiClient", () => ({
   apiGet: vi.fn(async () => ({ population: null })),

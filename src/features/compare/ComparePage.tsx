@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/services/apiClient";
 import { fetchAirQuality } from "@/services/live";
-import { fetchNearby } from "@/services/intel";
+import { fetchNearbyCount } from "@/services/intel";
 import { compareMeta, compareSchema, compareSchemaId } from "@/seo/routeMeta";
 import { usePageMeta, useJsonLd } from "@/hooks/usePageMeta";
 import { buildShareUrl } from "@/features/share/viewState";
@@ -61,11 +61,11 @@ function useCityData(city: City) {
       // allSettled, so one category failing does not blank the other three.
       // A missing count shows as unknown, never as zero.
       const r = await Promise.allSettled(
-        COUNT_CATEGORIES.map((c) => fetchNearby(city.lat, city.lon, COUNT_RADIUS, c.id, signal))
+        COUNT_CATEGORIES.map((c) => fetchNearbyCount(city.lat, city.lon, COUNT_RADIUS, c.id, signal))
       );
       return COUNT_CATEGORIES.map((c, i) => {
         const x = r[i]!;
-        return { ...c, count: x.status === "fulfilled" ? x.value.length : null };
+        return { ...c, count: x.status === "fulfilled" ? x.value : null };
       });
     },
     staleTime: 6 * 60 * 60 * 1000,

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/services/apiClient";
 import { fetchAirQuality } from "@/services/live";
-import { fetchNearby, fetchWeather } from "@/services/intel";
+import { fetchNearbyCount, fetchWeather } from "@/services/intel";
 import { cityMeta, citySchema, citySchemaId, cityToolLinks } from "@/seo/routeMeta";
 import { INFO_PAGE_BY_PATH } from "@/seo/infoPages";
 import { usePageMeta, useJsonLd } from "@/hooks/usePageMeta";
@@ -117,11 +117,11 @@ export function CityPage({ city }: Props) {
         someone might act on.
       */
       const results = await Promise.allSettled(
-        COUNT_CATEGORIES.map((c) => fetchNearby(city.lat, city.lon, COUNT_RADIUS, c.id, signal))
+        COUNT_CATEGORIES.map((c) => fetchNearbyCount(city.lat, city.lon, COUNT_RADIUS, c.id, signal))
       );
       return COUNT_CATEGORIES.map((c, i) => {
         const r = results[i]!;
-        return { ...c, count: r.status === "fulfilled" ? r.value.length : null };
+        return { ...c, count: r.status === "fulfilled" ? r.value : null };
       });
     },
     staleTime: 6 * 60 * 60 * 1000,

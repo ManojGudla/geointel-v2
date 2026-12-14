@@ -104,6 +104,29 @@ describe("evidence the agents gather themselves (mock providers)", () => {
     expect(g.outcomes.every((o) => o.status === "ok")).toBe(true);
   });
 
+  it("gives the full count of each kind and its closest place, not what is in the list of the 60 closest", async () => {
+    // Reported 14 December 2026: "13 hospitals within 1 km", then "6", where there are 18.
+    const full = {
+      status: 200,
+      body: {
+        ...NEARBY.body,
+        counts: { hospitals: 18, cafes: 1, police: 1 },
+        closest: {
+          hospitals: { name: "Urban Primary Health Centre", distanceMeters: 258, lat: 17.4, lon: 78.44 },
+          cafes: { name: "Chai Point", distanceMeters: 120, lat: 17.41, lon: 78.44 },
+          police: { name: "Sultan Bazar Police Station", distanceMeters: 940, lat: 17.39, lon: 78.44 },
+        },
+      },
+    };
+    routes.answers = { "reverse-geocode": PLACE, weather: WEATHER, nearby: full };
+    const g = await gatherForAgent("travel", BANJARA, request());
+    const clinics = g.items.find((i) => i.label === "Hospitals and clinics within 1 km")!;
+    expect(clinics.value).toBe("18 (closest: Urban Primary Health Centre, 258 m)");
+    expect(clinics.note ?? "").not.toMatch(/sample/);
+    // A kind with no place in the list of 60 is still counted.
+    expect(g.items.some((i) => /police/i.test(i.label) && i.value.startsWith("1 (closest: Sultan Bazar Police Station"))).toBe(true);
+  });
+
   it("numbers the evidence in a fixed order, whatever answered first", async () => {
     routes.answers = { "reverse-geocode": PLACE, weather: WEATHER, nearby: NEARBY };
     const g = await gatherForAgent("travel", BANJARA, request());

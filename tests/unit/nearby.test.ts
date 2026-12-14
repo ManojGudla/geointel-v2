@@ -125,6 +125,34 @@ describe("api/nearby handler", () => {
   });
 });
 
+describe("counting every place, not the 60 listed", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /*
+    Reported 14 December 2026: Ask maNOWj said 13 hospitals within 1 km of
+    Koti, then 6, where there are 18. It counted the list, which holds only
+    the 60 closest places of every kind.
+  */
+  it("counts every place of each kind and names the closest, though the list stops at 60", async () => {
+    const restaurants = Array.from({ length: 65 }, (_, i) => ({ type: "node", id: 100 + i, lat: 11 + i * 0.00001, lon: 21, tags: { amenity: "restaurant", name: `Diner ${i}` } }));
+    const hospitals = Array.from({ length: 5 }, (_, i) => ({ type: "node", id: 900 + i, lat: 11.005 + i * 0.0005, lon: 21, tags: { amenity: "hospital", name: `Hospital ${i}` } }));
+    mockOverpassResponse([...hospitals, ...restaurants]);
+    const result = fakeReqRes({ lat: "11", lon: "21", radius: "1000" });
+    await handler(result.req, result.res);
+    const body = result.body as {
+      items: Array<{ category: string }>;
+      counts: Record<string, number>;
+      closest: Record<string, { name: string; distanceMeters: number }>;
+    };
+    expect(body.items).toHaveLength(60);
+    // Every listed place is a restaurant: the hospitals are further than the 60th.
+    expect(body.items.filter((i) => i.category === "hospitals")).toHaveLength(0);
+    expect(body.counts).toEqual({ restaurants: 65, hospitals: 5 });
+    expect(body.closest.hospitals!.name).toBe("Hospital 0");
+    expect(body.closest.hospitals!.distanceMeters).toBeGreaterThan(500);
+  });
+});
+
 describe("thin OpenStreetMap coverage", () => {
   /**
    * OSM coverage is wildly uneven. In a dense city a 1.5km search returns
