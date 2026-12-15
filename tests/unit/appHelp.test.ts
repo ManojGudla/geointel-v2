@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { builtInAnswer, normaliseQuestion } from "../../api/_lib/appHelp";
 import { copilotSuggestions } from "../../src/features/ai/copilotSuggestions";
+import { planQuestion } from "../../src/features/ai/placeInQuestion";
 
 /**
  * Reported 25 November 2026: "What can this app do?", the first suggestion
@@ -13,7 +14,9 @@ const topic = (question: string, hasPlace = false) => builtInAnswer(question, ha
 describe("built-in answers", () => {
   it("answer every suggestion offered before a place is picked, without the AI", () => {
     const chips = copilotSuggestions({ placeName: null, radiusMeters: 500, activeLayers: [], hasAnalysis: false, analysisTitle: null, is3D: false });
-    expect(chips.map((chip) => topic(chip))).toEqual(["capabilities", "getting-started", "data-sources", "score-accuracy"]);
+    // "What's near me?" (14 December 2026) is a map search, answered from the map, also without the AI.
+    expect(chips.filter((chip) => planQuestion(chip).command).map((chip) => [chip, planQuestion(chip).command])).toEqual([["What's near me?", { operation: "buffer", radiusMeters: 1000 }]]);
+    expect(chips.filter((chip) => !planQuestion(chip).command).map((chip) => topic(chip))).toEqual(["capabilities", "getting-started", "data-sources", "score-accuracy"]);
   });
 
   it("recognise the ways people ask what the app is", () => {
@@ -25,7 +28,7 @@ describe("built-in answers", () => {
   it("greet back, echoing a greeting in the visitor's own word", () => {
     expect(builtInAnswer("Namaste 🙏", false)?.answer).toMatch(/^Namaste! /);
     expect(builtInAnswer("good morning!", true)?.answer).toMatch(/^Good morning! Ask me anything about the place you've picked/);
-    expect(builtInAnswer("hii", false)?.answer).toMatch(/^Hi! I'm Ask maNOWj\. Search for a place or tap the map/);
+    expect(builtInAnswer("hii", false)?.answer).toMatch(/^Hi! I'm Ask maNOWj\. Ask me about any place: name it \("hospitals near Charminar"\), give an address or coordinates/);
     expect(topic("Hello maNOWj")).toBe("greeting");
   });
 

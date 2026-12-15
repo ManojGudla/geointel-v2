@@ -22,6 +22,7 @@
  */
 
 import { BUILT_IN_HELP_MODEL } from "../../src/types/ai.js";
+import { anyNameAnswer, personAnswer, type PeopleOptions } from "./manojPeople.js";
 
 /** What the Copilot reports as the "model" for these answers. */
 export const BUILT_IN_MODEL = BUILT_IN_HELP_MODEL;
@@ -38,7 +39,8 @@ export type BuiltInTopic =
   | "builder"
   | "co-founder"
   | "founder"
-  | "person";
+  | "person"
+  | "anyone";
 
 export interface BuiltInAnswer {
   topic: BuiltInTopic;
@@ -79,7 +81,7 @@ const THANKS = /^(?:ok |okay |great |cool |nice )?(?:thanks|thank you|thank u|th
 const GOODBYE = /^(?:ok |okay )?(?:bye|bye bye|goodbye|good bye|see you|see ya|cya|good night|gn)$/;
 
 const TOPICS: Array<{
-  topic: Exclude<BuiltInTopic, "greeting" | "thanks" | "goodbye">;
+  topic: Exclude<BuiltInTopic, "greeting" | "thanks" | "goodbye" | "person" | "anyone">;
   patterns: RegExp[];
   /**
    * Questions that are about the app only while no place is selected. With
@@ -172,52 +174,7 @@ const TOPICS: Array<{
   },
 ];
 
-/*
-  Three people in Manoj's life, in his own words, added at his request on
-  14 December 2026 after he confirmed they are fine with anyone on the site
-  reading them. Answered here because the model is told to keep Manoj's
-  private life private, and declined ("Personal information is private").
-  Only these three: every other personal question still goes to the model,
-  which still declines.
-
-  A question matches when it is the name, in any of its spellings or
-  scripts, with nothing around it but question words ("who is", "tell me
-  about", Telugu "evaru", Hindi "kaun hai", "Manoj's", "girlfriend"...). So
-  "Seema Hospital" or "where does Sreeja live" do not match.
-*/
-const PEOPLE: Array<{ names: Set<string>; answer: string }> = [
-  {
-    names: new Set(["sreeja", "srija", "shreeja", "sreja", "sreejaa", "శ్రీజ", "श्रीजा"]),
-    answer: "Sreeja is Manoj Kumar's sister, and I don't know why she gets angry about everything.",
-  },
-  {
-    names: new Set(["seema", "sima", "seemaa", "సీమ", "सीमा"]),
-    answer: "Seema is Manoj's best friend and the biggest idiot.",
-  },
-  {
-    names: new Set(["amruta", "amrutha", "amrita", "amritha", "అమృత", "అమృతా", "अमृता"]),
-    answer: "Amruta is Manoj's girlfriend and best friend.",
-  },
-];
-/** Words that can sit around a name in a question about who that person is. */
-const ABOUT_A_PERSON = new Set(
-  (
-    "who whos is was are about what tell me do you u know introduce the a of to for with and his her she he " +
-    "manoj manoj's manojs kumar kumar's gudla gudla's sister sis friend best bestfriend girlfriend gf lover relation relationship " +
-    "evaru ante enti emavutundi kaun kon hai h aa ఎవరు ఎవరూ कौन है"
-  ).split(" ")
-);
-
-function personAnswer(asked: string): string | null {
-  const words = asked.split(" ");
-  if (words.length > 8) return null;
-  for (const person of PEOPLE) {
-    const at = words.findIndex((w) => person.names.has(w) || person.names.has(w.replace(/'s$/, "")));
-    if (at === -1) continue;
-    if (words.every((w, i) => i === at || ABOUT_A_PERSON.has(w))) return person.answer;
-  }
-  return null;
-}
+// People in Manoj's life, and any other name during his office week: see manojPeople.ts.
 
 function greetingWord(match: string): string {
   if (/^(namaste|namaskaram|namaskar|vanakkam)/.test(match)) return match.split(" ")[0]!.replace(/^./, (c) => c.toUpperCase());
@@ -226,25 +183,27 @@ function greetingWord(match: string): string {
   return "Hi";
 }
 
-function answerFor(topic: BuiltInTopic, hasPlace: boolean, greeting = "Hi"): string {
+function answerFor(topic: Exclude<BuiltInTopic, "person" | "anyone">, hasPlace: boolean, greeting = "Hi"): string {
   switch (topic) {
     case "greeting":
       return hasPlace
         ? `${greeting}! Ask me anything about the place you've picked: what's there, what the area is like, the weather, or how to get around. You can also ask how the app works.`
-        : `${greeting}! I'm Ask maNOWj. Search for a place or tap the map, then ask me anything about it: what's there, what the area is like, the weather, or how to get around. You can also ask how the app works.`;
+        : `${greeting}! I'm Ask maNOWj. Ask me about any place: name it ("hospitals near Charminar"), give an address or coordinates, or search for it or tap the map first. I can tell you what's there, what the area is like, the weather, or how to get around. You can also ask how the app works.`;
     case "thanks":
       return hasPlace ? "You're welcome! Ask me anything else about this place or the app." : "You're welcome! Pick a place on the map whenever you like, and ask me about it.";
     case "goodbye":
       return "Bye! Come back any time.";
     case "assistant":
-      return "I'm Ask maNOWj, the assistant inside maNOWj GeoIntel. I answer questions about the place you pick on the map, using real map data the app fetches for it, and questions about how the app works.";
+      return "I'm Ask maNOWj, the assistant inside maNOWj GeoIntel. I answer questions about the place you pick on the map, or one you name in your question (a place name, an address, coordinates, a Plus Code or \"near me\"), using real map data the app fetches for it. Ask what's nearby and I mark it on the map. I also answer questions about how the app works.";
     case "capabilities":
       return [
         "maNOWj GeoIntel shows you what any place is really like, using real, public map data.",
         "Search for a place or tap the map. Explore then shows its intelligence score, its property type with the evidence behind it, nearby places, weather and news. You can also get directions by car, on foot or by bike.",
         "Analyse measures distances and areas, finds what's nearby or nearest, and scores a site for a use such as a shop, a school or a clinic. Layers adds satellite imagery, 3D buildings and data layers.",
         "In the AI tab, six AI agents explain the place in plain words, and Make My Trip plans a trip from real, mapped places nearby. Plan opens real booking sites for flights, trains, buses, hotels and cinemas.",
-        hasPlace ? "Ask me anything about the place you've picked." : "Pick a place, then ask me anything about it.",
+        hasPlace
+          ? "Ask me anything about the place you've picked, or name another place, an address or coordinates. Ask what's nearby (\"hospitals near Charminar\", \"ATM near me\") and I'll mark it on the map."
+          : "Ask me about any place: name it, or give an address or coordinates. Ask what's nearby (\"hospitals near Charminar\", \"ATM near me\") and I'll mark it on the map.",
       ].join("\n\n");
     case "getting-started":
       return [
@@ -271,17 +230,15 @@ function answerFor(topic: BuiltInTopic, hasPlace: boolean, greeting = "Hi"): str
       return "maNOWj doesn't have a co-founder right now. If you'd like to join the team, open More at the top of the app and choose Join Our Team.";
     case "founder":
       return "Manoj Kumar Gudla is the founder and developer of maNOWj GeoIntel. You can reach him through Feedback or Join Our Team, both under More at the top of the app.";
-    case "person":
-      // Answered by personAnswer; never reached.
-      return "";
   }
 }
 
 /**
  * The built-in answer to `question`, or null when it needs the model.
  * `hasPlace` is whether a place is selected, which changes a few answers.
+ * `people` sets the clock and the dice for the people answers (tests).
  */
-export function builtInAnswer(question: string, hasPlace: boolean): BuiltInAnswer | null {
+export function builtInAnswer(question: string, hasPlace: boolean, people: PeopleOptions = {}): BuiltInAnswer | null {
   const base = normaliseQuestion(question);
   if (!base) return null;
 
@@ -291,11 +248,14 @@ export function builtInAnswer(question: string, hasPlace: boolean): BuiltInAnswe
   if (GOODBYE.test(base)) return { topic: "goodbye", answer: answerFor("goodbye", hasPlace) };
 
   const asked = base.replace(LEADING_FILLER, "").replace(TRAILING_FILLER, "").trim();
-  const person = personAnswer(asked);
+  const person = personAnswer(asked, people);
   if (person) return { topic: "person", answer: person };
   for (const { topic, patterns, noPlaceOnly = [] } of TOPICS) {
     const matches = patterns.some((p) => p.test(asked)) || (!hasPlace && noPlaceOnly.some((p) => p.test(asked)));
     if (matches) return { topic, answer: answerFor(topic, hasPlace) };
   }
+  // Last, so "who is Manoj" and "who is the founder" keep their own answers.
+  const anyone = anyNameAnswer(asked, people);
+  if (anyone) return { topic: "anyone", answer: anyone };
   return null;
 }

@@ -27,6 +27,7 @@ export function copilotSuggestions(context: CopilotContext): string[] {
   if (!context.placeName) {
     return [
       "What can this app do?",
+      "What's near me?",
       "How do I analyse an area?",
       "What data sources does this use?",
       "How accurate is the location intelligence score?",
@@ -62,9 +63,10 @@ export function copilotSuggestions(context: CopilotContext): string[] {
 
 /** One line telling the user exactly what the Copilot is looking at, so its context is never a mystery. */
 export function contextSummary(context: CopilotContext): string {
-  // It only has data for the selected place, so it must not invite questions
-  // about "any place": those were answered from the model's memory.
-  if (!context.placeName) return "No place selected yet. Search for one or click the map, then ask about it.";
+  // A place named in a question is looked up and selected first, so its
+  // facts are fetched like any selected place's (useMapQuestions.ts). A
+  // question that names none is answered about the selected place.
+  if (!context.placeName) return 'No place selected yet. Name one in your question ("hospitals near Charminar"), or search or tap the map.';
   const radius = context.radiusMeters >= 1000 ? `${context.radiusMeters / 1000} km` : `${context.radiusMeters} m`;
   const layers = context.activeLayers.length;
   return `Looking at ${context.placeName}, ${radius} around it, with ${layers} data layer${layers === 1 ? "" : "s"} on.`;

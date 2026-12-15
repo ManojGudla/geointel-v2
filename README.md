@@ -25,7 +25,7 @@ The same list as the app's [All features](https://www.manowj.com/features) page 
 
 - **Six AI agents**: Search Intelligence, GIS Intelligence, Property Intelligence, Navigation, Travel Intelligence and Make My Trip (plans of 1 to 3 days from real nearby places); every answer shows its evidence, sources, confidence and the model that wrote it.
 - **Ask the agents together**: One question answered by the agents suited to it, in a single combined answer.
-- **Ask maNOWj**: A chat assistant for the app and the place you chose, whose answers cite a knowledge base.
+- **Ask maNOWj**: A chat assistant for the app and for any place: the one you chose, or one named in the question (a name, an address, coordinates, a Plus Code or "near me"). Nearby questions are marked on the map and counted; other answers cite a knowledge base.
 
 **Map and imagery**
 

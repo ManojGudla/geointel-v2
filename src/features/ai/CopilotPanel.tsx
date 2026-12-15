@@ -13,9 +13,11 @@ import { useGisUiStore } from "@/stores/gisUiStore";
 import { useMapStore } from "@/stores/mapStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import type { GISLayerId } from "@/types/gis";
-import { BUILT_IN_HELP_MODEL } from "@/types/ai";
+import { BUILT_IN_HELP_MODEL, MAP_SEARCH_MODEL } from "@/types/ai";
+import { useShellStore } from "@/stores/shellStore";
 import "./CopilotPanel.css";
 import { describeAiFailure } from "./aiErrors";
+import { placeKeyOf, useMapQuestions } from "./useMapQuestions";
 
 export function CopilotPanel() {
   const isOpen = useAiStore((s) => s.isCopilotOpen);
@@ -36,8 +38,20 @@ export function CopilotPanel() {
   const motionEnabled = useMotionPreference();
   /** Which place the conversation so far was about. */
   const historyPlace = useRef<string | null>(null);
+  /** Where in the thread the conversation about that place starts. */
+  const historyStart = useRef(0);
   // Set when an answer arrives in this session, so only that answer types out.
   const justAnswered = useRef(false);
+  /** What the chat is doing while it answers, when there is more to say than dots: "Finding Charminar on the map…". */
+  const [pending, setPending] = useState<string | null>(null);
+  const mapQuestions = useMapQuestions();
+  const openSection = useShellStore((s) => s.openSection);
+
+  const clearThread = () => {
+    clearConversation();
+    historyPlace.current = null;
+    historyStart.current = 0;
+  };
 
   const ask = async (question: string) => {
     const trimmed = question.trim();
@@ -51,26 +65,61 @@ export function CopilotPanel() {
     }
 
     /*
+      A question that says where ("hospitals near Charminar", coordinates, a
+      Plus Code, "near me") or asks what is nearby is read here first: the
+      map moves there, and a nearby question is answered from the map search
+      itself (see useMapQuestions.ts). Read now, before anything is awaited,
+      so "near me" asks for the location inside the tap.
+    */
+    const started = mapQuestions.start(trimmed);
+    const threadLength = messages.length;
+
+    /*
       Earlier turns go with the question so a follow-up ("and schools?") is
-      understood, but only while the same place is selected. After moving to
+      understood, but only the turns about the same place. After moving to
       another place, the old turns describe somewhere else, and sending them
       would invite the model to answer with the previous place's numbers.
       Failed attempts are left out; they carry no information. So are
       facts-only replies: their text is a notice, not an answer to follow.
     */
-    const placeKey = location ? `${location.lat},${location.lon}` : "none";
-    const history =
-      historyPlace.current === placeKey
-        ? messages.filter((m) => !m.isError && !m.aiUnavailable).map((m) => ({ role: m.role, content: m.content }))
-        : [];
-    historyPlace.current = placeKey;
+    const historyFor = (placeKey: string) => {
+      if (historyPlace.current !== placeKey) {
+        historyPlace.current = placeKey;
+        historyStart.current = threadLength;
+      }
+      return messages
+        .slice(Math.min(historyStart.current, threadLength))
+        .filter((m) => !m.isError && !m.aiUnavailable)
+        .map((m) => ({ role: m.role, content: m.content }));
+    };
 
     addMessage({ role: "user", content: trimmed });
     setDraft("");
     setAsking(true);
 
     try {
-      const { answer, sources, model, generatedAt, evidence, removedSentences, aiUnavailable } = await askCopilot(trimmed, anchor, undefined, history);
+      let question = trimmed;
+      let askAnchor = anchor;
+      let placeKey = placeKeyOf(location);
+      if (started) {
+        const outcome = await started.finish(setPending);
+        for (const notice of outcome.notices) addMessage({ role: "assistant", content: notice, model: MAP_SEARCH_MODEL });
+        placeKey = outcome.placeKey;
+        if (outcome.reply) {
+          historyFor(placeKey);
+          justAnswered.current = true;
+          addMessage({ role: "assistant", content: outcome.reply.content, model: MAP_SEARCH_MODEL, mapResult: outcome.reply.mapResult, isError: outcome.reply.isError });
+          if (outcome.reply.isError) setDraft((current) => current || trimmed);
+          return;
+        }
+        if (outcome.ask) {
+          question = outcome.ask.question;
+          askAnchor = outcome.ask.anchor;
+        }
+      }
+      setPending(null);
+      const history = historyFor(placeKey);
+      const { answer, sources, model, generatedAt, evidence, removedSentences, aiUnavailable } = await askCopilot(question, askAnchor, undefined, history);
       justAnswered.current = true;
       addMessage({ role: "assistant", content: answer, sources, model, generatedAt, evidence, removedSentences, aiUnavailable });
     } catch (error) {
@@ -80,8 +129,12 @@ export function CopilotPanel() {
       setDraft((current) => current || trimmed);
     } finally {
       setAsking(false);
+      setPending(null);
     }
   };
+
+  /** Only the newest map answer gets the map buttons: the map and Analyse show its result, not an older one's. */
+  const lastMapAnswer = analysisResult ? messages.reduce((last, m, i) => (m.mapResult ? i : last), -1) : -1;
 
   const copilotContext = {
     placeName: location?.name ?? null,
@@ -99,7 +152,7 @@ export function CopilotPanel() {
         <h2>✨ Ask maNOWj</h2>
         <div className="copilot-panel__headactions">
           {messages.length > 0 && (
-            <button type="button" className="copilot-panel__clear" onClick={clearConversation}>
+            <button type="button" className="copilot-panel__clear" onClick={clearThread}>
               Clear
             </button>
           )}
@@ -135,12 +188,24 @@ export function CopilotPanel() {
               key={i}
               // The app's own help text is already clean, and formatAiText
               // would join its paragraphs into one block.
-              text={m.model === BUILT_IN_HELP_MODEL ? m.content : formatAiText(m.content)}
+              text={m.model === BUILT_IN_HELP_MODEL || m.model === MAP_SEARCH_MODEL ? m.content : formatAiText(m.content)}
               sources={m.sources}
               evidence={m.evidence}
               removedSentences={m.removedSentences}
               animate={i === messages.length - 1 && !!justAnswered.current}
               factsOnly={!!m.aiUnavailable}
+              mapActions={
+                i === lastMapAnswer
+                  ? {
+                      // The chat covers much of the map on a phone: closing it shows the marked places.
+                      onShowMap: close,
+                      onShowList: () => {
+                        openSection("tools");
+                        close();
+                      },
+                    }
+                  : undefined
+              }
             />
           ) : (
             <div key={i} className={`copilot-panel__message copilot-panel__message--${m.role}${m.isError ? " copilot-panel__message--error" : ""}`}>
@@ -149,7 +214,7 @@ export function CopilotPanel() {
           )
         )}
         {isAsking && (
-          <div className="chat-answer chat-answer--pending" aria-label="Thinking">
+          <div className="chat-answer chat-answer--pending" aria-label={pending ?? "Thinking"}>
             <span className="chat-answer__mark" aria-hidden="true">
               ✨
             </span>
@@ -158,6 +223,7 @@ export function CopilotPanel() {
               <i />
               <i />
             </span>
+            {pending && <span className="chat-answer__pending-label">{pending}</span>}
           </div>
         )}
       </div>

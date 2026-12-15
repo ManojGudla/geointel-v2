@@ -399,3 +399,21 @@
   background: var(--color-warning-bg);
   color: var(--color-text);
 }
+
+/* An answer from a map search: its two map buttons read as actions, not as quiet links. */
+.chat-answer__actions .chat-answer__map-action {
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  background: var(--color-surface-2);
+}
+
+/* What the chat is doing while a question that named a place is answered: "Finding Charminar on the map…". */
+.chat-answer__pending-label {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.chat-answer__actions {
+  flex-wrap: wrap;
+}

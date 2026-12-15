@@ -1,5 +1,102 @@
 # Changelog
 
+## v3.7.19
+
+Asked for 15 December 2026, for one week while Manoj's office tries Ask
+maNOWj. He confirmed the people named are fine with their lines being
+public.
+
+### Added
+- Ask maNOWj answers about more people in Manoj's life, in his words, with
+  a little extra warmth and fun. No AI model is used, so the answers are
+  instant.
+  - Best friends: Akhila, and Shaik Dileep, whose chicken curry Manoj
+    loves.
+  - Mahesh: Manoj's heart, love, strength and inspiration, and like God to
+    him. The closing line changes each time.
+  - Manoj's leads: Chandan, Pramod, Sandeep, Vali, Dileep, Varun, Vinay,
+    Quddus, Kiran Penkay and Shaheen. Each has a supportive line of their
+    own.
+  - Bhavya, a colleague and good friend (and brain eater). Nagula Mahesh
+    and the office door. Anitha, a friend from once upon a time. Sailaja:
+    jaan, love, best friend and ATM.
+  - Questions about groups: "who are Manoj's best friends", "who are
+    Manoj's leads", "who broke the office door".
+
+  Each name matches its usual spellings and its Telugu and Hindi script,
+  with "who is", "tell me about", "evaru" or "kaun hai". The two Dileeps
+  and the two Maheshes are told apart. Mahesh Babu, the film star, is not
+  confused with Mahesh.
+- "Who is" with any other name gets one of 25 funny answers ("Hi Jyothi!
+  I think you'll be the next prime minister…"). A name typed on its own,
+  which is not a place, is asked the same way. Questions about famous
+  people and roles ("who is the mayor of Hyderabad") still go to the AI.
+
+### Ends by itself
+- All of today's additions stop answering after 22 December 2026
+  (midnight in India), with no deploy needed. Sreeja, Seema and Amruta
+  stay.
+
+### Fixed
+- A name typed on its own ("Jyothi") no longer moves the map to a place
+  that only starts with it ("Jyothi Nagar"). One word now has to match a
+  place's name exactly.
+
+## v3.7.18
+
+Asked for 14 December 2026: "if the person ask near by places … it need to
+show and chat bot also if i ask about any thing by using adress or
+coordinates or with any type it need to provide answer".
+
+### Added
+- Ask maNOWj reads the place in a question. It understands:
+  - a place name: "hospitals near Charminar", "is Gachibowli safe?",
+    "where is Golconda Fort", or just "Golconda Fort";
+  - an address ("Plot 12, Road No 3, Banjara Hills") or a PIN code;
+  - coordinates written any common way: "17.385, 78.4867", "17.385 N,
+    78.4867 E", degrees-minutes-seconds, "lat … lon …", and Google Maps,
+    OpenStreetMap and geo: links;
+  - a Plus Code ("CF7Q+2V Hyderabad");
+  - "near me", "my location" and "where am I";
+  - Telugu and Hindi word order: "Ameerpet lo restaurants", "Charminar
+    daggara hospitals", "Banjara Hills ke paas ATM", "mere paas ATM".
+
+  The map moves there, the same way as picking the place in the search box.
+  The AI then answers about that place, using the facts fetched for it.
+- Nearby questions are answered on the map. "Hospitals near Charminar",
+  "nearest metro station", "what's near me", "schools in this area" and
+  "what is within 1 km" mark the places on the map. The chat says how many
+  there are and names the three closest, with their distances. The answer
+  has "Show on map" and "Full list" buttons. A short follow-up such as "and
+  schools?" runs the same search for schools around the same place.
+
+  No AI writes these answers. They work even when the free AI is busy, and
+  the count is the map's own.
+- A short Google Maps link (maps.app.goo.gl) gets an explanation of how to
+  share the place instead. These links don't include where they point.
+- With no place picked, Ask maNOWj offers "What's near me?". It also says
+  you can name a place in your question.
+- A question that names somewhere the map search can't find gets a plain
+  answer saying so. The app doesn't search around a different place.
+
+### Fixed
+- The Analyse panel's counts use the full count. "Places inside" and
+  "Found" no longer stop at 60 in a busy area, and the note says when the
+  map shows only the 60 closest.
+- Nearby counts a place where the map draws it, at its middle. A hospital
+  campus whose grounds reached into the circle but whose middle was outside
+  it was counted, but no dot was drawn for it.
+- The conversation sent with a follow-up question is now only the part
+  about the current place. Before, a second question at a place sent the
+  whole thread, including turns about other places.
+
+### Checked live after v3.7.17
+- Nearby counts the full number: 18 hospitals and clinics within 1 km of
+  Koti (checked 14 December 2026; answered from the map-tile backup).
+- Not checked live: the Sreeja, Seema and Amruta answers. Questions to Ask
+  maNOWj are POST requests. The only way to send one to the live site from
+  here is the browser on Manoj's computer, and it was offline.
+
 ## v3.7.17
 
 Reported 14 December 2026: Ask maNOWj "not working properly".
