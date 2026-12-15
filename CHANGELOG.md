@@ -1,5 +1,47 @@
 # Changelog
 
+## v3.7.19
+
+Asked for 15 December 2026, for one week while Manoj's office tries Ask
+maNOWj. He confirmed the people named are fine with their lines being
+public.
+
+### Added
+- Ask maNOWj answers about more people in Manoj's life, in his words, with
+  a little extra warmth and fun. No AI model is used, so the answers are
+  instant.
+  - Best friends: Akhila, and Shaik Dileep, whose chicken curry Manoj
+    loves.
+  - Mahesh: Manoj's heart, love, strength and inspiration, and like God to
+    him. The closing line changes each time.
+  - Manoj's leads: Chandan, Pramod, Sandeep, Vali, Dileep, Varun, Vinay,
+    Quddus, Kiran Penkay and Shaheen. Each has a supportive line of their
+    own.
+  - Bhavya, a colleague and good friend (and brain eater). Nagula Mahesh
+    and the office door. Anitha, a friend from once upon a time. Sailaja:
+    jaan, love, best friend and ATM.
+  - Questions about groups: "who are Manoj's best friends", "who are
+    Manoj's leads", "who broke the office door".
+
+  Each name matches its usual spellings and its Telugu and Hindi script,
+  with "who is", "tell me about", "evaru" or "kaun hai". The two Dileeps
+  and the two Maheshes are told apart. Mahesh Babu, the film star, is not
+  confused with Mahesh.
+- "Who is" with any other name gets one of 25 funny answers ("Hi Jyothi!
+  I think you'll be the next prime minister…"). A name typed on its own,
+  which is not a place, is asked the same way. Questions about famous
+  people and roles ("who is the mayor of Hyderabad") still go to the AI.
+
+### Ends by itself
+- All of today's additions stop answering after 22 December 2026
+  (midnight in India), with no deploy needed. Sreeja, Seema and Amruta
+  stay.
+
+### Fixed
+- A name typed on its own ("Jyothi") no longer moves the map to a place
+  that only starts with it ("Jyothi Nagar"). One word now has to match a
+  place's name exactly.
+
 ## v3.7.18
 
 Asked for 14 December 2026: "if the person ask near by places … it need to
