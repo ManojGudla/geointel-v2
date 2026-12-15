@@ -130,6 +130,14 @@ const TOPICS =
 /** The app, its maker and the people the built-in help knows: never a place to look up. */
 const NOT_LOOKED_UP =
   /\b(?:manoj|manowj|geointel|sreeja|seema|amruta|amrutha|claude|chatgpt|gemini|openai|openstreetmap|osm|overpass|nominatim|openfreemap|wikipedia|wikidata|google|apple maps|bing)\b/i;
+/**
+ * The people Ask maNOWj answers about (api/_lib/manojPeople.ts), typed on
+ * their own: "Nagula Mahesh" is a person to ask the server about, not a
+ * place to look up. Only the whole phrase, so "Mahesh Nagar" is still a place.
+ */
+const PEOPLE_NAMES =
+  /^(?:(?:shaik|shaikh|sheikh)\s+)?(?:dileep|dilip)$|^(?:nagula\s+)?mahesh$|^kiran(?:\s+(?:penkay|penke|penkey))?$|^(?:akhila|akila|bhavya|anitha|anita|sailaja|shailaja|chandan|pramod|pramodh|sandeep|sandip|vali|wali|varun|vinay|quddus|kuddus|shaheen|shahin|sreeja|srija|seema|amruta|amrutha)$/i;
+
 /** The app's own features and words: "show me 3D buildings", "explain the property score". */
 const APP_WORDS =
   /\b(?:3d|2d|layers?|satellite|directions?|routes?|report|scores?|analysis|analy[sz]e|dashboard|settings?|theme|dark mode|light mode|features?|app|apps|website|web ?site|page|panel|button|tab|chat|chatbot|bot|ai|model|data|sources?|evidence|suitability|buffer|heat ?map|legend|labels?|terrain|compass|tour|login|account|api|code|github|vercel|bug|error|issue|answer|question|yourself|feature|option|options|search|results?|list|screen)\b/i;
@@ -138,6 +146,7 @@ function plausible(phrase: string): boolean {
   if (phrase.length < 2 || phrase.length > 120) return false;
   if (!/\p{L}/u.test(phrase)) return false;
   if (NOT_A_PLACE.test(phrase) || TOPICS.test(phrase) || ONLY_KINDS.test(phrase) || NOT_LOOKED_UP.test(phrase) || APP_WORDS.test(phrase)) return false;
+  if (PEOPLE_NAMES.test(phrase)) return false;
   // A phrase that starts with a preposition is the end of a sentence, not a name ("on the map", "for me").
   if (/^(?:on|in|at|to|for|of|by|with|from|into|onto|me|my|your|our|their)\b/i.test(phrase) || /^it\b/.test(phrase)) return false;
   // A distance: "in 2 km".

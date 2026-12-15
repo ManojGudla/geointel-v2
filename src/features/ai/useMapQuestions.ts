@@ -6,6 +6,7 @@ import { useRouteStore } from "@/stores/routeStore";
 import { useSearchStore } from "@/stores/searchStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useLiveLocationStore, waitForFix, type LiveFix } from "@/features/location/liveLocationStore";
+import { inOfficeWeek } from "@/lib/officeWeek";
 import { useRunAnalysis } from "@/features/analysis/useRunAnalysis";
 import { formatCoordinateLabel } from "@/features/search/coordinateSearch";
 import { selectSuggestion } from "@/features/search/SearchBar";
@@ -67,14 +68,27 @@ function areaOf(location: Location | null): string | null {
   return parts.length ? [...new Set(parts)].join(", ") : null;
 }
 
-/** The result's name agrees with what was typed: "Charminar" found "Charminar", not "Charminar Bakery, Pune". */
+/**
+ * The result's name agrees with what was typed: "Charminar" found
+ * "Charminar", not "Charminar Bakery, Pune". One word must match exactly:
+ * a person's name typed alone ("Jyothi") must not move the map to
+ * "Jyothi Nagar".
+ */
 function sameName(typed: string, found: { name: string; displayName: string }): boolean {
   const norm = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const want = norm(typed);
   const first = norm(found.displayName.split(",")[0] ?? "");
   const name = norm(found.name);
-  return !!want && (name === want || first === want || name.startsWith(`${want} `) || first.startsWith(`${want} `) || want.startsWith(`${name} `));
+  if (!want) return false;
+  if (name === want || first === want) return true;
+  if (!want.includes(" ")) return false;
+  return name.startsWith(`${want} `) || first.startsWith(`${want} `) || want.startsWith(`${name} `);
 }
+
+const routeNow = () => {
+  const route = useRouteStore.getState();
+  return { from: route.from, to: route.to, mode: route.mode };
+};
 
 type Found =
   | { kind: "found"; point: Point; name: string }
@@ -186,7 +200,9 @@ export function useMapQuestions() {
             const centre = mapCentre();
             origin = fallback ? { lat: fallback.lat, lon: fallback.lon, name: fallback.name } : { ...centre, name: "the centre of the map" };
             notices.push(`I couldn't get your location, so this is about ${origin.name} instead. ${found.reason}`);
-          } else if (mapCommand || asksNothingElse(rest)) {
+          } else if ((place.kind !== "place" || place.strong || looksLikeAddress(place.text)) && (mapCommand || asksNothingElse(rest))) {
+            // Clearly a place (a Plus Code, an address, a name after "near"): say it wasn't found.
+            // A name typed on its own may be a person ("Jyothi"), and is asked as written, below.
             const where = place.kind === "plus-code" ? `the Plus Code ${place.text}` : `"${place.text}"`;
             const city = selected()?.address.city;
             const example = city ? ` (for example "${place.text}, ${city}")` : "";
@@ -195,6 +211,9 @@ export function useMapQuestions() {
               reply: { content: `I couldn't find ${where} on the map. Try adding the area or city after it${example}, or paste its coordinates.` },
               placeKey: placeKeyOf(selected()),
             };
+          } else if (place.kind === "place" && asksNothingElse(rest) && inOfficeWeek()) {
+            // A name on its own that is no place: during Manoj's office week, asked as who it is ("Jyothi" → "who is Jyothi").
+            return { notices, ask: { question: `who is ${place.text}`, anchor: buildAgentAnchor(selected(), useLocationStore.getState().radiusMeters, routeNow(), "") }, placeKey: placeKeyOf(selected()) };
           } else {
             // Perhaps not a place at all: asked as written, about the selected place.
             return { notices, placeKey: placeKeyOf(selected()) };
@@ -221,9 +240,8 @@ export function useMapQuestions() {
         }
 
         // A question about the place itself: the AI answers it, with the facts fetched there.
-        const route = useRouteStore.getState();
         const radius = useLocationStore.getState().radiusMeters;
-        const anchor = buildAgentAnchor(origin, radius, { from: route.from, to: route.to, mode: route.mode }, origin?.name ?? "");
+        const anchor = buildAgentAnchor(origin, radius, routeNow(), origin?.name ?? "");
         return {
           notices,
           ask: { question: asksNothingElse(rest) ? "Tell me about this place." : question, anchor },
