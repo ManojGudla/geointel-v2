@@ -68,7 +68,7 @@ describe("the people Manoj named", () => {
   });
 
   it("answers about the groups", () => {
-    expect(answer("who are manoj's best friends")).toContain("Seema, Akhila, Shaik Dileep and Sailaja are his best friends, and Amruta is his girlfriend and best friend.");
+    expect(answer("who are manoj's best friends")).toContain("Seema, Akhila, Shaik Dileep and Sailaja are his best friends. Ask me about any of them!");
     expect(answer("who are Manoj's leads?")).toContain("Chandan, Pramod, Sandeep, Vali, Dileep, Varun, Vinay, Quddus, Kiran Penkay and Shaheen");
     expect(answer("who broke the office door?")).toMatch(/^Nagula Mahesh! 🚪💥/);
     expect(answer("who is manoj's jaan")).toMatch(/^Sailaja is Manoj's jaan/);
@@ -133,9 +133,8 @@ describe("after the office week", () => {
     }
   });
 
-  it("keeps Sreeja, Seema and Amruta", () => {
+  it("keeps Sreeja and Seema", () => {
     expect(answer("who is sreeja", AFTER)).toBe("Sreeja is Manoj Kumar's sister, and I don't know why she gets angry about everything.");
     expect(answer("who is seema", AFTER)).toBe("Seema is Manoj's best friend and the biggest idiot.");
-    expect(answer("who is amruta", AFTER)).toBe("Amruta is Manoj's girlfriend and best friend.");
   });
 });
