@@ -3,8 +3,10 @@
  * an AI model: the model is told to keep Manoj's private life private, and
  * declines ("Personal information is private").
  *
- *  - Sreeja, Seema and Amruta: added 14 December 2026, after Manoj
- *    confirmed they are fine with anyone on the site reading them.
+ *  - Sreeja and Seema: added 14 December 2026, after Manoj confirmed
+ *    they are fine with anyone on the site reading them. One more answer
+ *    from that day, and every mention of a girlfriend, were taken out at
+ *    his request on 16 December 2026.
  *  - Everyone else, and a funny answer for any other name: added 15
  *    December 2026 for a week, while his office tries the chat ("my office
  *    people start using this soo I will remove this after a week"). He
@@ -77,10 +79,6 @@ const PEOPLE: Person[] = [
   {
     names: ["seema", "sima", "seemaa", "సీమ", "सीमा"],
     answer: () => "Seema is Manoj's best friend and the biggest idiot.",
-  },
-  {
-    names: ["amruta", "amrutha", "amrita", "amritha", "అమృత", "అమృతా", "अमृता"],
-    answer: () => "Amruta is Manoj's girlfriend and best friend.",
   },
 
   // The office week.
@@ -174,7 +172,7 @@ const GROUPS: Array<{ pattern: RegExp; answer: (pick: Pick) => string }> = [
   {
     pattern: /^(?:who (?:is|are) )?(?:manoj(?:'s|s)? |his )?(?:best ?friends?|close friends?|bffs?)(?: of manoj)?$/,
     answer: () =>
-      "Manoj is lucky in friends. ❤️\n\nSeema, Akhila, Shaik Dileep and Sailaja are his best friends, and Amruta is his girlfriend and best friend. Ask me about any of them!",
+      "Manoj is lucky in friends. ❤️\n\nSeema, Akhila, Shaik Dileep and Sailaja are his best friends. Ask me about any of them!",
   },
   {
     pattern: /^(?:who (?:is|are) )?(?:manoj(?:'s|s)? |his )?(?:leads|team leads|tls|leaders)(?: of manoj)?$|^(?:who (?:is|are) )?(?:manoj(?:'s|s)? |his )(?:lead|team lead|tl|leader)$/,
@@ -193,7 +191,7 @@ const GROUPS: Array<{ pattern: RegExp; answer: (pick: Pick) => string }> = [
 const ABOUT_A_PERSON = new Set(
   (
     "who whos is was are about what tell me do you u know introduce the a of to for with and his her she he my our " +
-    "manoj manoj's manojs kumar kumar's gudla gudla's sister sis friend friends best bestfriend girlfriend gf lover relation relationship " +
+    "manoj manoj's manojs kumar kumar's gudla gudla's sister sis friend friends best bestfriend lover relation relationship " +
     "lead leads tl team colleague colleagues co-worker coworker office inspiration hero god heart love strength jaan atm brain eater " +
     "bro anna akka garu gaaru sir madam mam ji " +
     "evaru ante enti emavutundi kaun kon hai h aa ఎవరు ఎవరూ कौन है"

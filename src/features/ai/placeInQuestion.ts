@@ -129,14 +129,14 @@ const TOPICS =
   /^(?:(?:the|its|it's|this|that)\s+)?(?:weather|temperature|climate|traffic|rent|rents|price|prices|cost|costs|population|crime|safety|air|air quality|pollution|aqi|water|electricity|power|internet|food|life|nightlife|infrastructure|connectivity|transport|commute|news|history|area|locality|neighbou?rhood|property|land|soil|elevation|time|distance|route|way|road)$/i;
 /** The app, its maker and the people the built-in help knows: never a place to look up. */
 const NOT_LOOKED_UP =
-  /\b(?:manoj|manowj|geointel|sreeja|seema|amruta|amrutha|claude|chatgpt|gemini|openai|openstreetmap|osm|overpass|nominatim|openfreemap|wikipedia|wikidata|google|apple maps|bing)\b/i;
+  /\b(?:manoj|manowj|geointel|sreeja|seema|claude|chatgpt|gemini|openai|openstreetmap|osm|overpass|nominatim|openfreemap|wikipedia|wikidata|google|apple maps|bing)\b/i;
 /**
  * The people Ask maNOWj answers about (api/_lib/manojPeople.ts), typed on
  * their own: "Nagula Mahesh" is a person to ask the server about, not a
  * place to look up. Only the whole phrase, so "Mahesh Nagar" is still a place.
  */
 const PEOPLE_NAMES =
-  /^(?:(?:shaik|shaikh|sheikh)\s+)?(?:dileep|dilip)$|^(?:nagula\s+)?mahesh$|^kiran(?:\s+(?:penkay|penke|penkey))?$|^(?:akhila|akila|bhavya|anitha|anita|sailaja|shailaja|chandan|pramod|pramodh|sandeep|sandip|vali|wali|varun|vinay|quddus|kuddus|shaheen|shahin|sreeja|srija|seema|amruta|amrutha)$/i;
+  /^(?:(?:shaik|shaikh|sheikh)\s+)?(?:dileep|dilip)$|^(?:nagula\s+)?mahesh$|^kiran(?:\s+(?:penkay|penke|penkey))?$|^(?:akhila|akila|bhavya|anitha|anita|sailaja|shailaja|chandan|pramod|pramodh|sandeep|sandip|vali|wali|varun|vinay|quddus|kuddus|shaheen|shahin|sreeja|srija|seema)$/i;
 
 /** The app's own features and words: "show me 3D buildings", "explain the property score". */
 const APP_WORDS =
