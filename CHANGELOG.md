@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.7.20
+
+Asked for 16 December 2026.
+
+### Removed
+- One person's answer, and every mention of a girlfriend, from Ask
+  maNOWj. Questions about a girlfriend go to the AI, which keeps Manoj's
+  private life private. The best-friends answer now lists Seema, Akhila,
+  Shaik Dileep and Sailaja.
+
 ## v3.7.19
 
 Asked for 15 December 2026, for one week while Manoj's office tries Ask
@@ -34,8 +44,7 @@ public.
 
 ### Ends by itself
 - All of today's additions stop answering after 22 December 2026
-  (midnight in India), with no deploy needed. Sreeja, Seema and Amruta
-  stay.
+  (midnight in India), with no deploy needed. Sreeja and Seema stay.
 
 ### Fixed
 - A name typed on its own ("Jyothi") no longer moves the map to a place
@@ -93,7 +102,7 @@ coordinates or with any type it need to provide answer".
 ### Checked live after v3.7.17
 - Nearby counts the full number: 18 hospitals and clinics within 1 km of
   Koti (checked 14 December 2026; answered from the map-tile backup).
-- Not checked live: the Sreeja, Seema and Amruta answers. Questions to Ask
+- Not checked live: the people answers. Questions to Ask
   maNOWj are POST requests. The only way to send one to the live site from
   here is the browser on Manoj's computer, and it was offline.
 
@@ -102,9 +111,8 @@ coordinates or with any type it need to provide answer".
 Reported 14 December 2026: Ask maNOWj "not working properly".
 
 ### Added
-- Ask maNOWj answers who Sreeja, Seema and Amruta are, in Manoj's own
-  words, after he confirmed they are fine with anyone on the site reading
-  them. They are built-in answers, so they come instantly, with no AI model.
+- Ask maNOWj answers who Sreeja and Seema are, in Manoj's own words,
+  after he confirmed they are fine with anyone on the site reading them. They are built-in answers, so they come instantly, with no AI model.
   They match the usual spellings, "who is", "tell me about", Telugu "evaru"
   and Hindi "kaun hai", and the names in Telugu and Hindi script. Every
   other personal question is still declined.
