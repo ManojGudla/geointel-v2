@@ -136,7 +136,7 @@ const NOT_LOOKED_UP =
  * place to look up. Only the whole phrase, so "Mahesh Nagar" is still a place.
  */
 const PEOPLE_NAMES =
-  /^(?:(?:shaik|shaikh|sheikh)\s+)?(?:dileep|dilip)$|^(?:nagula\s+)?mahesh$|^kiran(?:\s+(?:penkay|penke|penkey))?$|^(?:akhila|akila|bhavya|anitha|anita|sailaja|shailaja|chandan|pramod|pramodh|sandeep|sandip|vali|wali|varun|vinay|quddus|kuddus|shaheen|shahin|sreeja|srija|seema)$/i;
+  /^(?:(?:shaik|shaikh|sheikh)\s+)?(?:dileep|dilip)$|^(?:nagula\s+)?mahesh$|^kiran(?:\s+(?:penkay|penke|penkey))?$|^(?:akhila|akila|bhavya|sailaja|shailaja|chandan|pramod|pramodh|sandeep|sandip|vali|wali|varun|vinay|quddus|kuddus|shaheen|shahin|sreeja|srija|seema)$/i;
 
 /** The app's own features and words: "show me 3D buildings", "explain the property score". */
 const APP_WORDS =

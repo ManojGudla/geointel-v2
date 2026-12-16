@@ -31,7 +31,6 @@ describe("the people Manoj named", () => {
     ["who is shaheen", /^Shaheen is one of Manoj's leads/],
     ["who is bhavya", /^Bhavya is Manoj's colleague, a good friend, and a certified brain eater\. 🧠😂/],
     ["is bhavya a brain eater?", /^Bhavya is Manoj's colleague/],
-    ["who is anitha", /^Once upon a time, Manoj and Anitha were friends, and they don't know why they separated\. 🍂/],
     ["who is sailaja", /^Sailaja is Manoj's jaan, his love, his best friend and his ATM\. 😂💸/],
     ["శైలజ ఎవరు", /^Sailaja is Manoj's jaan/],
     ["tell me about Akhila", /^Akhila is one of Manoj's best friends/],

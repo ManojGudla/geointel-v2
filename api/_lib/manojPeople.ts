@@ -6,7 +6,8 @@
  *  - Sreeja and Seema: added 14 December 2026, after Manoj confirmed
  *    they are fine with anyone on the site reading them. One more answer
  *    from that day, and every mention of a girlfriend, were taken out at
- *    his request on 16 December 2026.
+ *    his request on 16 December 2026, and one answer from the office week
+ *    the same evening.
  *  - Everyone else, and a funny answer for any other name: added 15
  *    December 2026 for a week, while his office tries the chat ("my office
  *    people start using this soo I will remove this after a week"). He
@@ -157,12 +158,6 @@ const PEOPLE: Person[] = [
     names: ["bhavya", "bavya", "bhavyaa", "భవ్య", "भव्या", "भव्य"],
     answer: () =>
       "Bhavya is Manoj's colleague, a good friend, and a certified brain eater. 🧠😂\n\nOne conversation with Bhavya and Manoj's brain needs a holiday, but somehow he still comes back for more. Every office needs a Bhavya, and Manoj's office is lucky to have the original.",
-  },
-  {
-    officeWeek: true,
-    names: ["anitha", "anita", "aneetha", "అనిత", "अनीता", "अनिता"],
-    answer: () =>
-      "Once upon a time, Manoj and Anitha were friends, and they don't know why they separated. 🍂\n\nSome friendships fade without a reason, but the good memories stay.",
   },
   { officeWeek: true, names: ["sailaja", "shailaja", "sylaja", "sailu", "శైలజ", "शैलजा"], answer: () => SAILAJA },
 ];
