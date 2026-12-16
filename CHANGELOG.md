@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.7.21
+
+Asked for 16 December 2026.
+
+### Removed
+- One more person's answer, from those added for the office week.
+
 ## v3.7.20
 
 Asked for 16 December 2026.
@@ -28,8 +35,7 @@ public.
     Quddus, Kiran Penkay and Shaheen. Each has a supportive line of their
     own.
   - Bhavya, a colleague and good friend (and brain eater). Nagula Mahesh
-    and the office door. Anitha, a friend from once upon a time. Sailaja:
-    jaan, love, best friend and ATM.
+    and the office door. Sailaja: jaan, love, best friend and ATM.
   - Questions about groups: "who are Manoj's best friends", "who are
     Manoj's leads", "who broke the office door".
 
