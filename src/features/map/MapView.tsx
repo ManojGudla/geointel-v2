@@ -978,7 +978,21 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     // The location PDF's picture of the map (see mapSnapshot.ts).
     setMapSnapshotSource(snapshotOf(map));
 
+    /*
+      On a phone the map credit opens across the bottom of the map, and since
+      v3.7.22 added the backup tiles' credit it runs to two lines and covered
+      the basemap button (seen 17 December 2026). MapLibre folds it to its (i)
+      button on the first drag; it now also folds 5 seconds after the map
+      shows, which the OSMF's attribution guidelines allow. The (i) still
+      opens it, so the credit is always one tap away.
+    */
+    // Counted from when the credit first shows, which is when the map is made.
+    const creditTimer = window.setTimeout(() => {
+      map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact")?.classList.remove("maplibregl-compact-show");
+    }, 5000);
+
     return () => {
+      window.clearTimeout(creditTimer);
       setMapSnapshotSource(null);
       // Set first: a queued frame or timeout from forceResize must not touch
       // a map that is about to be removed.
