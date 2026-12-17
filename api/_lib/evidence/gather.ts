@@ -324,7 +324,9 @@ const property: Tool = async (ctx) => {
         note:
           b.heightSource === "floors"
             ? `Worked out from ${b.levels} mapped floors at 3.2 m each; the height itself is not mapped.`
-            : b.heightSource === "type"
+            : b.heightSource === "tiles"
+              ? "From the map's building data in OpenFreeMap's tiles, rounded up to a whole metre (it may have been worked out from the floors)."
+              : b.heightSource === "type"
               ? "Estimated: the usual height for this type of building. No height or floors are mapped."
               : b.heightSource === "assumed"
                 ? "Assumed: one floor (3.2 m), because no height or floors are mapped."

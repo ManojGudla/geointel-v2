@@ -215,7 +215,7 @@ export interface BuildingFacts {
    * of floors; "type" = the usual height for its mapped type; "assumed" =
    * nothing mapped, so one floor (3.2 m), the owner's rule.
    */
-  heightSource: "mapped" | "floors" | "type" | "assumed" | null;
+  heightSource: "mapped" | "floors" | "tiles" | "type" | "assumed" | null;
   levels: number | null;
   footprintM2: number;
   /** "12, Main Road" from the building's own address tags, when mapped. */
