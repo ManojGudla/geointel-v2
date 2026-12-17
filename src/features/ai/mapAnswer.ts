@@ -3,6 +3,8 @@ import type { NearbyCategory } from "@/types/intel";
 import { formatDistance } from "@/features/map/geo";
 import { bearingDegrees } from "@/features/analysis/spatialMath";
 import type { MapCommand } from "./mapCommands";
+import type { RouteMode, RouteResult } from "@/types/intel";
+import { formatDuration } from "@/features/routing/turnIcon";
 
 /**
  * Ask maNOWj's answer to a nearby question, written from the map search
@@ -65,6 +67,25 @@ export interface MapAnswerContext {
   units: "metric" | "imperial";
   /** Said first, when the search is not around what was asked: "I couldn't get your location…". */
   lead?: string;
+  /** A dish or drink the question asked for ("biryani"), when it named one. */
+  dish?: string;
+}
+
+/** Dishes and drinks a food question may name. The map lists no menus, only names. */
+const DISHES = /\b(biryani|pizza|burger|dosa|idli|haleem|shawarma|kebab|momo|noodle|ice ?cream|bakery|cake|chai|tea|coffee|juice)s?\b/i;
+
+/** The dish a question names, if any: "where can I eat biryani" → "biryani". */
+export function dishIn(question: string): string | undefined {
+  const m = DISHES.exec(question);
+  return m ? m[1]!.toLowerCase().replace(/\s+/g, " ") : undefined;
+}
+
+/** The found places with the dish in their name ("Shah Ghouse Biryani"), closest first. */
+export function placesWithDish<T extends { label: string }>(points: T[], dish: string | undefined): T[] {
+  if (!dish) return [];
+  const word = dish.replace(/\s+/g, "\\s*");
+  const re = new RegExp(`\\b${word}`, "i");
+  return points.filter((p) => re.test(p.label));
 }
 
 /** How many of the closest places to name in the chat. */
@@ -89,6 +110,14 @@ export function describeMapResult(command: MapCommand, result: AnalysisResult, c
         `There ${total === 1 ? "is" : "are"} ${total} ${kindWords(command.category, total)} within ${radius} of ${from}. ${total === 1 ? "It is" : closestNames.length > 1 ? "The closest are" : "The closest is"} ${joinWords(closestNames)}.`
       );
       paragraphs.push(total > shown ? `The ${shown} closest are marked on the map.` : `${total === 1 ? "It's" : "They're all"} marked on the map.`);
+      if (context.dish) {
+        const named = placesWithDish(result.points, context.dish).slice(0, NAMED);
+        paragraphs.push(
+          named.length
+            ? `With "${context.dish}" in the name: ${joinWords(named.map((p) => `${p.label} (${formatDistance(p.distanceMeters, units)})`))}. The map doesn't list menus, so others may serve it too.`
+            : `The map doesn't list menus, so I can't tell which of them serve ${context.dish}.`
+        );
+      }
     }
   } else if (command.operation === "nearest") {
     const one = kindWords(command.category, 1);
@@ -145,4 +174,35 @@ export function describeSearching(command: MapCommand, from: string | null): str
     default:
       return `Scoring the site${from ? ` at ${from}` : ""}…`;
   }
+}
+
+const MODE_WORDS: Record<RouteMode, string> = { car: "By car", walk: "On foot", bike: "By bike" };
+
+/**
+ * The answer to "how far is Golconda Fort from here?" (17 December 2026):
+ * the straight line and its direction, then the route by the asked mode,
+ * from the routing provider, with its typical speeds said to be typical.
+ */
+export function describeDistance(input: {
+  from: { lat: number; lon: number; name: string };
+  to: { lat: number; lon: number; name: string };
+  straightMeters: number;
+  route: RouteResult | null;
+  mode: RouteMode;
+  units: "metric" | "imperial";
+}): string {
+  const { from, to, straightMeters, route, mode, units } = input;
+  if (straightMeters < 50) return `${to.name} is right here: ${formatDistance(straightMeters, units)} from ${from.name}.`;
+  const direction = directionWords(bearingDegrees(from, to));
+  const paragraphs = [`${to.name} is ${formatDistance(straightMeters, units)} ${direction} of ${from.name} in a straight line.`];
+  if (route) {
+    paragraphs.push(
+      `${MODE_WORDS[mode]} it's about ${formatDistance(route.distanceMeters, units)} and ${formatDuration(route.durationSeconds)} at typical speeds, from ${route.source || "the routing provider"}. There's no live traffic in that time.`
+    );
+    if (route.note) paragraphs.push(route.note);
+  } else {
+    paragraphs.push("I couldn't measure the route just now. Directions will try again.");
+  }
+  paragraphs.push("Tap Directions for the route and its turns.");
+  return paragraphs.join("\n\n");
 }

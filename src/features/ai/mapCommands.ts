@@ -44,8 +44,9 @@ const CATEGORY_WORDS: Array<[RegExp, NearbyCategory]> = [
   [/\bpolice stations?\b|\bpolice\b/, "police"],
   [/\bbanks?\b/, "banks"],
   [/\batms?\b|\bcash machines?\b/, "atms"],
-  [/\brestaurants?\b|\bplaces to eat\b|\beateries\b|\bfood\b/, "restaurants"],
-  [/\bcaf[eé]s?\b|\bcoffee\b/, "cafes"],
+  // Eating words and dishes too (17 December 2026: "where can I eat biryani near here?" went to the AI, which only knew the closest restaurant).
+  [/\brestaurants?\b|\bplaces to eat\b|\beateries\b|\bfood\b|\beat\b|\blunch\b|\bdinner\b|\bbreakfast\b|\bmeals?\b|\bhungry\b|\bbiryani\b|\bpizzas?\b|\bburgers?\b|\bdosas?\b|\bhaleem\b|\bshawarma\b|\bdhabas?\b/, "restaurants"],
+  [/\bcaf[eé]s?\b|\bcoffee\b|\bchai\b|\btea\b/, "cafes"],
   [/\bhotels?\b|\bguest ?houses?\b|\bplaces to stay\b|\blodging\b/, "hotels"],
   [/\bshops?\b|\bstores?\b|\bshopping\b|\bmarkets?\b|\bsupermarkets?\b|\bmalls?\b|\bretail\b/, "shopping"],
   [/\bparks?\b|\bgardens?\b|\bgreen spaces?\b/, "parks"],

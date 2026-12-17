@@ -17,6 +17,11 @@ import { buildAgentAnchor } from "./agentAnchor";
 import { commandToRequest, looseMapCommand, type MapCommand } from "./mapCommands";
 import { describeMapResult, describeSearching } from "./mapAnswer";
 import { asksNothingElse, looksLikeAddress, planQuestion, type PlaceInQuestion } from "./placeInQuestion";
+import { parseDistanceQuestion, type DistanceQuestion } from "./distanceQuestion";
+import { describeDistance, dishIn, placesWithDish } from "./mapAnswer";
+import { fetchRoute } from "@/services/route";
+import { distanceMeters as metresBetween } from "@/features/analysis/spatialMath";
+import type { RouteResult } from "@/types/intel";
 
 /**
  * Ask maNOWj, for questions that say where or ask what is nearby
@@ -155,12 +160,107 @@ export function useMapQuestions() {
     return { kind: "found", point: { lat: best.lat, lon: best.lon }, name: best.name || place.text };
   }
 
+  /** A place named in a trip question, found near `near`; the selected place when it is that place. */
+  async function findNamed(text: string, near: Point): Promise<(Point & { name: string }) | null> {
+    const current = selected();
+    if (current && current.name !== "Coordinates" && current.name !== "My Location" && sameName(text, current)) {
+      return { lat: current.lat, lon: current.lon, name: current.name };
+    }
+    let results: SearchSuggestion[];
+    try {
+      results = await searchLocations(text, undefined, near);
+    } catch {
+      return null;
+    }
+    const best = results.find((r) => sameName(text, r)) ?? results[0];
+    return best ? { lat: best.lat, lon: best.lon, name: best.name || text } : null;
+  }
+
+  /**
+   * "How far is Golconda Fort from here?": both ends found on the map, the
+   * straight line and the route measured, and a Directions button (17
+   * December 2026). No AI: every number is the map's or the router's own.
+   */
+  async function answerDistance(
+    trip: DistanceQuestion,
+    fix: Promise<{ fix?: LiveFix; error?: string }> | null,
+    onProgress: (label: string) => void
+  ): Promise<MapQuestionOutcome> {
+    const notices: string[] = [];
+    const placeKey = placeKeyOf(selected());
+    const current = selected();
+
+    let origin: (Point & { name: string }) | null = null;
+    if (trip.from) {
+      onProgress(`Finding ${trip.from} on the map…`);
+      origin = await findNamed(trip.from, current ?? mapCentre());
+      if (!origin) return { notices, reply: { content: `I couldn't find "${trip.from}" on the map. Try adding the area or city after it, or paste its coordinates.` }, placeKey };
+    } else if (fix) {
+      onProgress("Finding your location…");
+      const got = await fix;
+      if (got.fix) origin = { lat: got.fix.lat, lon: got.fix.lon, name: "your location" };
+      else {
+        origin = current ? { lat: current.lat, lon: current.lon, name: current.name } : { ...mapCentre(), name: "the centre of the map" };
+        notices.push(`I couldn't get your location, so this is from ${origin.name} instead. ${got.error ?? "Your device didn't share it."}`);
+      }
+    } else if (current) {
+      origin = { lat: current.lat, lon: current.lon, name: current.name };
+    } else {
+      origin = { ...mapCentre(), name: "the centre of the map" };
+    }
+
+    onProgress(`Finding ${trip.to} on the map…`);
+    const destination = await findNamed(trip.to, origin);
+    if (!destination) {
+      const city = current?.address.city;
+      return {
+        notices,
+        reply: { content: `I couldn't find "${trip.to}" on the map. Try adding the area or city after it${city ? ` (for example "${trip.to}, ${city}")` : ""}, or paste its coordinates.` },
+        placeKey,
+      };
+    }
+
+    const straight = metresBetween(origin, destination);
+    let route: RouteResult | null = null;
+    if (straight >= 50) {
+      onProgress("Measuring the route…");
+      try {
+        route = await fetchRoute(origin, destination, trip.mode);
+      } catch {
+        route = null;
+      }
+    }
+    return {
+      notices,
+      reply: {
+        content: describeDistance({ from: origin, to: destination, straightMeters: straight, route, mode: trip.mode, units }),
+        places: [{ name: destination.name, lat: destination.lat, lon: destination.lon, distanceMeters: Math.round(straight) }],
+        placesFrom: origin,
+      },
+      placeKey,
+    };
+  }
+
   /**
    * Reads the question at once, so a "near me" question asks for the
    * location inside the tap (iOS only asks then), and returns how to finish
    * it, or null when it names no place and asks no map search.
    */
   function start(question: string): StartedQuestion | null {
+    // "How far is X?", "directions to X": answered from the map and the router, before anything else.
+    const trip = parseDistanceQuestion(question);
+    if (trip) {
+      // "From me", or "from here" with nothing selected: the person's own position, asked for inside the tap.
+      const wantsFix = trip.fromMe || (!trip.from && !selected());
+      const tripFix = wantsFix
+        ? waitForFix(12_000).then(
+            (f) => ({ fix: f }),
+            (e: unknown) => ({ error: e instanceof Error ? e.message : undefined })
+          )
+        : null;
+      return { finish: (onProgress) => answerDistance(trip, tripFix, onProgress) };
+    }
+
     const { place, rest, command } = planQuestion(question);
     const shortLink = SHORT_MAP_LINK.test(question) && place?.kind !== "coordinates";
 
@@ -233,12 +333,18 @@ export function useMapQuestions() {
             // By now the address lookup has usually named the area around typed coordinates.
             const area = place?.kind === "coordinates" ? areaOf(selected()) : null;
             const from = area && origin ? `${origin.name} (${area})` : at.name;
+            // A food question that names a dish ("biryani"): places with it in their name come first.
+            const dish = mapCommand.operation === "within" && (mapCommand.category === "restaurants" || mapCommand.category === "cafes") ? dishIn(question) : undefined;
             // The places the answer names (the closest three, or the nearest one), each with a Directions button.
-            const named = result.kind === "suitability" ? [] : result.points.slice(0, mapCommand.operation === "nearest" ? 1 : 3);
+            const withDish = placesWithDish(result.points, dish);
+            const named =
+              result.kind === "suitability"
+                ? []
+                : [...withDish, ...result.points.filter((p) => !withDish.includes(p))].slice(0, mapCommand.operation === "nearest" ? 1 : 3);
             const places = named.map((p) => ({ name: p.label, lat: p.lat, lon: p.lon, distanceMeters: p.distanceMeters }));
             return {
               notices,
-              reply: { content: describeMapResult(mapCommand, result, { from, units }), mapResult: true, places, placesFrom: { lat: result.origin.lat, lon: result.origin.lon, name: at.name } },
+              reply: { content: describeMapResult(mapCommand, result, { from, units, dish }), mapResult: true, places, placesFrom: { lat: result.origin.lat, lon: result.origin.lon, name: at.name } },
               placeKey,
             };
           } catch (error) {
