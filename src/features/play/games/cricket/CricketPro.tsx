@@ -34,9 +34,11 @@ import { RoundSummary } from "../../components/RoundSummary";
 import { usePlayStore } from "../../progress/playStore";
 import type { AppliedRound } from "../../progress/applyRound";
 import { sfx, startCrowdAmbience } from "../../sfx";
+import { DEFAULT_TEAM, TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveTeam, savedDifficulty, savedTeam, teamByCode } from "./teams";
 import "./CricketPro.css";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
+const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 const RUNUP_MS = 1500;
 /** Pause before the next ball bowls itself. A tap bowls it sooner. */
 const NEXT_BALL_MS = 2000;
@@ -145,6 +147,17 @@ interface Swipe {
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** Black or white text, whichever reads on a team colour (WCAG relative luminance). */
+export function readableOn(hex: string): string {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? "#0b0b14" : "#ffffff";
+}
+
 /**
  * The speed-gun figure. The ball is deliberately slower on screen than in a
  * real match (no one can react to a true 145 km/h on a phone), so the gun
@@ -211,7 +224,19 @@ function ballOffBat(r: ShotResult, t: Trajectory, k: number) {
  * went, who chased it and whether it cleared the rope.
  */
 export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
-  const [difficulty, setDifficulty] = useState<Difficulty>("normal");
+  /*
+    A first match starts on Easy, then the game remembers the last choice
+    (17 December 2026: "cricket game people unable to play"). Normal's real
+    pace, with the shot direction mattering, lost most first-timers on the
+    first over.
+  */
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => savedDifficulty(DIFFICULTIES) ?? "easy");
+  const [teamCode, setTeamCode] = useState<string>(() => savedTeam() ?? DEFAULT_TEAM);
+  const [matchSeed, setMatchSeed] = useState(() => Date.now());
+  const team = teamByCode(teamCode);
+  const opponent = opponentFor(team.code, matchSeed);
+  const kitsRef = useRef({ batting: battingKit(team), fielding: fieldingKit(opponent) });
+  kitsRef.current = { batting: battingKit(team), fielding: fieldingKit(opponent) };
   const [state, setState] = useState<MatchState | null>(null);
   /** The direction picked on the pad (left thumb); the shot buttons (right thumb) play it. */
   const [dir, setDir] = useState<ShotDir>("straight");
@@ -274,7 +299,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   };
 
   const newMatch = useCallback((level: Difficulty) => {
-    const m = createMatch(Date.now(), level);
+    const seed = Date.now();
+    setMatchSeed(seed);
+    const m = createMatch(seed, level);
     rngRef.current = m.rng;
     stateRef.current = m.state;
     recordedRef.current = false;
@@ -294,6 +321,15 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   useEffect(() => {
     newMatch(difficulty);
   }, [difficulty, newMatch]);
+
+  const pickDifficulty = (level: Difficulty) => {
+    saveDifficulty(level);
+    setDifficulty(level);
+  };
+  const pickTeam = (code: string) => {
+    saveTeam(code);
+    setTeamCode(code);
+  };
 
   useEffect(
     () => () => {
@@ -476,6 +512,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         }
         return;
       }
+      // A key on the start screen's own controls (the team list, the difficulty) works that control instead.
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("select, input, textarea, .cp-prompt button")) return;
       if ((e.code === "Space" || e.code === "Enter") && (L.phase === "idle" || L.phase === "result")) {
         e.preventDefault();
         bowl();
@@ -669,7 +708,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
       const r = L.result;
       if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight) {
-        drawAerial(ctx, W, H, t, L.flight, L.excite);
+        drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current);
       } else {
         const cam = makeCamera(W, H);
         drawBroadcast(ctx, cam, {
@@ -694,6 +733,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
                 ? "wide"
                 : "none",
           excite: L.excite,
+          kits: kitsRef.current,
         });
         // The timing ring, on Easy and Normal, until the shot is played.
         if (L.phase === "delivery" && d && tr && !L.wide && L.shotAt === null && difficulty !== "hard") {
@@ -848,25 +888,6 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
   return (
     <div className={`game game--cricketpro${fullscreen ? " is-fs" : ""}`} ref={shellRef}>
-      {state.ballsBowled === 0 && phase === "idle" && (
-        <div className="cp-setup">
-          <div className="play-segmented play-segmented--small" role="group" aria-label="Difficulty">
-            {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
-              <button key={d} type="button" className={difficulty === d ? "active" : ""} onClick={() => setDifficulty(d)}>
-                {DIFFICULTY_LABEL[d]}
-              </button>
-            ))}
-          </div>
-          <p className="cp-setup__note">
-            {difficulty === "easy"
-              ? "Slower bowling, a wide timing window and the timing ring. Any direction is fine: only the moment counts."
-              : difficulty === "normal"
-                ? "Real pace with the timing ring. Play the shot the ball deserves: going across the line costs you."
-                : "Express pace, no timing ring, and the pitch marker only flashes at release."}
-          </p>
-        </div>
-      )}
-
       <div
         className="cp-stage"
         ref={stageRef}
@@ -880,7 +901,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         {/* TV graphics */}
         <div className="cp-tv" aria-live="polite">
           <div className="cp-tv__bat">
-            <span className="cp-tv__team">YOU</span>
+            <span className="cp-tv__team" style={{ background: team.shirt, color: readableOn(team.shirt) }}>
+              {team.code}
+            </span>
             <strong>
               {state.runs}/{state.wickets}
             </strong>
@@ -960,10 +983,70 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           </div>
         )}
 
-        {phase === "idle" && (
+        {phase === "idle" && state.ballsBowled === 0 && (
+          /*
+            The start screen, inside the pitch (17 December 2026: "people
+            unable to play"). The difficulty used to sit above the pitch and
+            vanish after the first ball, which moved everything up; starting
+            needed a tap "on the ground" with no button to press; and on a
+            phone the shot buttons were below the screen.
+          */
+          <div className="cp-prompt cp-prompt--start" onPointerDown={(e) => e.stopPropagation()}>
+            <p className="cp-prompt__title">
+              {team.code} need {state.target} off {state.totalBalls / BALLS_PER_OVER} overs
+            </p>
+            <p className="cp-prompt__vs">
+              {team.name} v {opponent.name}
+            </p>
+            <div className="cp-pick">
+              <label className="cp-pick__team">
+                <span>Bat for</span>
+                <select value={team.code} onChange={(e) => pickTeam(e.target.value)} aria-label="Your team">
+                  {TEAMS.map((t) => (
+                    <option key={t.code} value={t.code}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="play-segmented play-segmented--small" role="group" aria-label="Difficulty">
+                {DIFFICULTIES.map((d) => (
+                  <button key={d} type="button" className={difficulty === d ? "active" : ""} aria-pressed={difficulty === d} onClick={() => pickDifficulty(d)}>
+                    {DIFFICULTY_LABEL[d]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="cp-prompt__note">
+              {difficulty === "easy"
+                ? "Slower bowling and a wide timing window. Only the moment counts."
+                : difficulty === "normal"
+                  ? "Real pace. Play the shot the ball deserves: going across the line costs you."
+                  : "Express pace, no timing ring, and the pitch marker only flashes."}
+            </p>
+            <button type="button" className="cp-start" onClick={() => bowl()}>
+              ▶ Start batting
+            </button>
+            <ol className="cp-howto">
+              <li>
+                <b>◀ ▲ ▶</b> pick where to hit
+              </li>
+              <li>
+                Hit <b>STROKE</b> (or tap the pitch) when the yellow ring meets the white one
+              </li>
+              <li>
+                <b>LOFT</b> for six, <b>DEFEND</b> to stay in
+              </li>
+            </ol>
+          </div>
+        )}
+
+        {phase === "idle" && state.ballsBowled > 0 && (
           <div className="cp-prompt">
-            <p className="cp-prompt__title">{state.ballsBowled === 0 ? `Chase ${state.target} off ${state.totalBalls / BALLS_PER_OVER} overs` : "Ready"}</p>
-            <p className="cp-prompt__sub">Tap the ground or press Space to face the bowler</p>
+            <p className="cp-prompt__title">Ready</p>
+            <button type="button" className="cp-start cp-start--next" onPointerDown={(e) => e.stopPropagation()} onClick={() => bowl()}>
+              ▶ Next ball
+            </button>
             {difficulty !== "hard" && <p className="cp-prompt__tip">Swing when the yellow ring closes on the white one.</p>}
           </div>
         )}
@@ -990,7 +1073,10 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         <DrsReview trajectory={playing.shout.trajectory} result={playing.result} outcome={playing.outcome} onFieldDecision={playing.shout.onField} onComplete={applyReview} />
       )}
 
-      {callOut && <p className="cp-commentary">{callOut}</p>}
+      {/* Always there, so a line of commentary never pushes the shot buttons down. */}
+      <p className="cp-commentary" aria-live="polite">
+        {callOut || `${team.name} v ${opponent.name}: ${chase.runsNeeded > 0 ? `${chase.runsNeeded} to win off ${chase.ballsLeft} balls.` : "target reached."}`}
+      </p>
 
       <div className="cp-controls">
         <div className="cp-pad" role="radiogroup" aria-label="Direction">
