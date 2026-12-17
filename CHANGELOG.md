@@ -1,5 +1,51 @@
 # Changelog
 
+## v3.7.24
+
+The second round of the 17 December 2026 list: "property intelligence and
+ask manowj and make my trip and ai agents need to be accurate … location
+pdf … it need to show road blockages in live and accurate".
+
+### Fixed
+- **The area report crashed** when it was closed and opened again, or
+  opened before a place was picked: it called a hook after an early return,
+  so React threw. A new test reads every component and hook in `src/` and
+  fails on a hook called after an early return or inside an if, a loop or
+  a switch.
+- **"How far is Golconda Fort from here?"** was answered "I do not have data
+  for Golconda Fort", and "how far is Charminar from Golconda Fort" moved the
+  map. Ask maNOWj now finds both places, measures the straight line and the
+  route by the asked mode, and answers with a Directions button, without the
+  AI. It reads "distance to/between", "how do I get to", "directions to",
+  "how long to reach", and "X ki route", "X kitna door hai", "X entha dooram".
+- **Food questions.** "Where can I eat biryani near here?" now searches
+  restaurants (dishes and eating words count), and places with the dish in
+  their name come first; the answer says the map lists no menus.
+- **Make My Trip** put two restaurants in a row (Paradise, then Domino's 10 m
+  later) and a chain before local places. Meals are now one in three stops,
+  local places come first, a nearby sight goes between two meals, and a stop
+  you're at reads "Right here".
+- **AI answers naming places from memory.** A sentence that names a place
+  ("… Museum", "… Masjid", "Hotel …") that is not in the evidence, the
+  question or the help is dropped, like one with an unknown number.
+- **"The Charminar is 19 meters tall."** A mapped height now says it is the
+  outline's height; minarets mapped as separate parts can be taller.
+
+### Added
+- **Location PDF.** "Download PDF" in the area report writes a real PDF:
+  the place, its address, coordinates and Plus Code, the property and
+  building height, the closest place of each kind within 1 km (also new on
+  screen), what is mapped around it, the weather and air, a picture of the
+  map with the place marked, and links to open it elsewhere. It works where
+  printing does not (in-app browsers). jsPDF 4.2.1 loads only when asked.
+  The quick action is now "PDF report".
+- **Road problems on a route.** The Directions panel lists, and the map
+  draws, problems on the route shown: live closures, road works, accidents,
+  queues and flooding from TomTom once the site has a `TOMTOM_API_KEY`
+  (TomTom's free plan; no key is set yet, and until then it says live
+  closures aren't checked), and roads OpenStreetMap shows as being built,
+  labelled "mapped, not live". The live check covers it.
+
 ## v3.7.23
 
 Asked for 17 December 2026 (first round of a longer list): "in plan
