@@ -36,6 +36,7 @@ import "./MapView.css";
 import { useImportStore, importCollection } from "@/stores/importStore";
 import { useSheetCommandStore } from "@/features/shell/sheetCommandStore";
 import { useIntelTabStore } from "@/stores/intelTabStore";
+import { setMapSnapshotSource, snapshotOf } from "./mapSnapshot";
 
 // How long before we stop pretending everything is normal. Under a second is
 // a normal load on a decent connection; past SLOW_AFTER_MS the user deserves
@@ -934,8 +935,11 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     });
 
     mapRef.current = map;
+    // The location PDF's picture of the map (see mapSnapshot.ts).
+    setMapSnapshotSource(snapshotOf(map));
 
     return () => {
+      setMapSnapshotSource(null);
       // Set first: a queued frame or timeout from forceResize must not touch
       // a map that is about to be removed.
       disposed = true;

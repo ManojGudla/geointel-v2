@@ -1,4 +1,5 @@
 import { track } from "@/services/analytics";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocationStore } from "@/stores/locationStore";
 import { useReportStore } from "@/stores/reportStore";
@@ -7,12 +8,17 @@ import { useGisEvidence } from "@/features/gis/useGisEvidence";
 import { analyzeProperty } from "@/features/property/propertyAnalyzer";
 import { usePropertySite } from "@/features/property/usePropertySite";
 import { useSurface } from "@/features/property/useSurface";
-import { fetchWeather } from "@/services/intel";
+import { fetchNearbyResult, fetchWeather } from "@/services/intel";
 import { aqiBand, useAirQuality } from "@/features/live/useLiveLayers";
 import { formatCoordinateLabel, formatDms } from "@/features/search/coordinateSearch";
 import { useDialog } from "@/hooks/useDialog";
 import { reading } from "@/lib/reading";
+import { takeMapSnapshot } from "@/features/map/mapSnapshot";
+import { heightWords, nearbyLines, placeLinks, reportSections } from "./reportSections";
 import "./AreaReport.css";
+
+/** The nearby search the report lists the closest places from: every kind within 1 km. */
+const NEARBY_RADIUS_M = 1000;
 
 /**
  * A printable geospatial analysis report for the selected location.
@@ -56,6 +62,14 @@ export function AreaReport() {
     staleTime: 10 * 60 * 1000,
   });
   const site = usePropertySite();
+  // The closest place of each kind, for the report and its PDF (17 December 2026).
+  const nearby = useQuery({
+    queryKey: ["nearby", location?.lat, location?.lon, NEARBY_RADIUS_M, "all"],
+    queryFn: ({ signal }) => fetchNearbyResult(location!.lat, location!.lon, NEARBY_RADIUS_M, undefined, signal),
+    enabled: !!location && isOpen,
+    staleTime: 5 * 60 * 1000,
+  });
+  const [pdf, setPdf] = useState<{ status: "idle" | "working" | "error"; message?: string }>({ status: "idle" });
   /*
     Called before the early return below, like every hook. It used to come
     after it, so closing the report, or picking a place with it open,
@@ -72,21 +86,67 @@ export function AreaReport() {
   const counts = evidence.data?.counts;
   const band = aqiBand(air.data?.europeanAqi ?? null);
   const generatedAt = new Date();
+  const closest = nearbyLines(nearby.data ?? null);
+
+  /** The location PDF: a real file, built from what this report shows, that downloads where printing is not offered. */
+  const downloadPdf = async () => {
+    if (pdf.status === "working") return;
+    setPdf({ status: "working" });
+    try {
+      const { buildLocationPdf, pdfFileName, savePdf } = await import("./locationPdf");
+      const map = await takeMapSnapshot({ lat: location.lat, lon: location.lon });
+      const at = new Date();
+      const bytes = await buildLocationPdf({
+        placeName: location.name,
+        address: location.displayName,
+        generatedAt: at,
+        map,
+        sections: reportSections({
+          location,
+          radiusMeters,
+          counts: counts ?? null,
+          evidenceSource: evidence.data?.source ?? null,
+          property,
+          analysis,
+          weather: weather.data ?? null,
+          air: air.data ? { europeanAqi: air.data.europeanAqi ?? null, pm25: air.data.pm25 ?? null, source: air.data.source, band: band.label } : null,
+          nearby: nearby.data ?? null,
+        }),
+        links: placeLinks(location),
+      });
+      savePdf(bytes, pdfFileName(location.name, at));
+      track("report_pdf_downloaded");
+      setPdf({ status: "idle" });
+    } catch (error) {
+      setPdf({ status: "error", message: error instanceof Error && error.message ? error.message : "Something went wrong." });
+    }
+  };
 
   return (
     <div ref={dialogRef} className="report-overlay" role="dialog" aria-modal="true" aria-label="Area report">
       <div className="report-sheet">
         <div className="report-toolbar">
-          <button type="button" onClick={() => {
+          <button type="button" onClick={() => void downloadPdf()} className="report-toolbar__print" disabled={pdf.status === "working"}>
+            {pdf.status === "working" ? "Making the PDF…" : "⬇ Download PDF"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               track("report_printed");
               window.print();
             }}
-            className="report-toolbar__print">
-            🖨️ Print / Save as PDF
+            className="report-toolbar__secondary"
+          >
+            🖨️ Print
           </button>
           <button type="button" onClick={close} className="report-toolbar__close">
             Close
           </button>
+          {pdf.status === "error" && (
+            <p className="report-toolbar__error" role="alert">
+              The PDF couldn&apos;t be made: {pdf.message} Print still works: choose Save as PDF.
+            </p>
+          )}
         </div>
 
         <article className="report">
@@ -196,6 +256,18 @@ export function AreaReport() {
                 ))}
               </ul>
               {building && (
+                <dl className="report__grid report__grid--tight">
+                  <div>
+                    <dt>Building</dt>
+                    <dd>{`${building.name ? `${building.name}, ` : ""}${building.kind}`}</dd>
+                  </div>
+                  <div>
+                    <dt>Height</dt>
+                    <dd>{heightWords(building)}</dd>
+                  </div>
+                </dl>
+              )}
+              {building && (
                 <p className="report__source">
                   Building on OpenStreetMap: {building.osmUrl}
                   {building.footprintM2 > 0 ? `. Footprint ${building.footprintM2.toLocaleString()} m²` : ""}.
@@ -209,6 +281,22 @@ export function AreaReport() {
               </p>
             </section>
           )}
+
+          <section className="report__section">
+            <h2>Closest places</h2>
+            {nearby.isLoading && <p className="report__pending">The nearby search was still loading when this report was generated.</p>}
+            {nearby.isError && <p className="report__pending">The nearby search could not be loaded. This section is incomplete.</p>}
+            {nearby.data && (closest.length ? (
+              <ul>
+                {closest.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Nothing in the tracked kinds is mapped within 1 km.</p>
+            ))}
+            <p className="report__source">Straight-line distances, from OpenStreetMap. A place not mapped yet is not listed.</p>
+          </section>
 
           {analysis && (
             <section className="report__section">

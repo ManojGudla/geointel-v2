@@ -322,9 +322,9 @@ export function QuickActions() {
         <button
           type="button"
           onClick={runHere(openReport)}
-          title={needsPlace ? "A printable report for the centre of this view" : "A printable report for this place. Save it as a PDF"}
+          title={needsPlace ? "A PDF report for the centre of this view" : "A PDF report for this place: download or print it"}
         >
-          📄 Report
+          📄 PDF report
         </button>
         {/* There was a 3D button here too. It did exactly what "Show 3D
             buildings" in Layers does, so the row had two switches for one

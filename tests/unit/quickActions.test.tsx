@@ -37,7 +37,7 @@ describe("the tools under the search box", () => {
     renderRow();
     const row = document.querySelector(".quick-actions__row")!;
     const labels = [...row.querySelectorAll("button")].map((b) => b.textContent!.replace(/\s+/g, " ").trim());
-    expect(labels).toEqual(["🧭 Directions", "📊 What's here", "🏗️ Site plans", "📍 Nearby ▾", "📏 Measure", "📄 Report", "💡 Guide"]);
+    expect(labels).toEqual(["🧭 Directions", "📊 What's here", "🏗️ Site plans", "📍 Nearby ▾", "📏 Measure", "📄 PDF report", "💡 Guide"]);
     // No second row of chips until asked for.
     expect(screen.queryByRole("button", { name: /Fuel/ })).toBeNull();
   });

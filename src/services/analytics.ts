@@ -54,6 +54,7 @@ export type AnalyticsEvent =
   | "analysis_completed"
   | "analysis_failed"
   | "report_printed"
+  | "report_pdf_downloaded"
   | "results_exported"
   | "data_imported"
   | "area_measured"
