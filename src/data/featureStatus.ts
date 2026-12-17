@@ -178,6 +178,11 @@ export const FEATURE_STATUS: FeatureCategory[] = [
       { name: "Real route distance, duration & alternatives", status: "live" },
       { name: "Use current location as route start", status: "live" },
       { name: "Ride-booking handoff (Uber, Google Maps, plus Rapido and Ola in India, Bolt, Lyft, Grab or Careem abroad)", status: "live" },
+      {
+        name: "Road problems on a route",
+        status: "partial",
+        note: "Roads mapped as being built, from OpenStreetMap, on every route (not live). Live closures, road works and accidents come from TomTom once the site has a TomTom key; until then the Directions panel says they aren't checked.",
+      },
       { name: "Flight search (Google Flights, Skyscanner)", status: "live" },
       { name: "Train search (IRCTC and ConfirmTkt in India; Trainline, Amtrak, 12Go or Rome2rio abroad)", status: "live" },
       { name: "Bus search (redBus and AbhiBus in India; FlixBus, Greyhound, 12Go or Rome2rio abroad)", status: "live" },

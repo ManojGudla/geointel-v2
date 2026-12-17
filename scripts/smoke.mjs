@@ -60,6 +60,16 @@ const CHECKS = [
   { name: "Officials", path: `/api/officials?${qs({ country: "India", countryCode: "IN", state: "Telangana", city: "Hyderabad" })}`, expect: (d) => Array.isArray(d.officials) },
   { name: "News", path: `/api/news?${qs({ place: "Hyderabad", area: "Gachibowli" })}`, expect: (d) => Array.isArray(d.articles) && d.articles.length > 0 },
   { name: "Directions", path: `/api/route?${qs({ fromLat: 17.385, fromLon: 78.4867, toLat: 17.4474, toLon: 78.3762, mode: "car" })}`, expect: (d) => d && typeof d === "object" },
+  // Road problems on a short Hitech City route (v3.7.24). Live closures need a TomTom key; without one this still reads the map tiles.
+  {
+    name: "Road problems on a route",
+    path: "/api/road-issues",
+    method: "POST",
+    body: { line: [[78.3762, 17.4474], [78.3815, 17.4475], [78.3874, 17.4435]] },
+    expect: (d) => Array.isArray(d.issues) && typeof d.live === "boolean",
+    warnIf: (d) => (!d.mappedChecked ? "the map tiles for roads being built didn't answer" : null),
+    noteIf: (d) => (d.live ? "live check by TomTom" : "no live check (no TomTom key)"),
+  },
   { name: "Air quality", path: `/api/live?${qs({ layer: "air-quality", ...HYD })}`, expect: (d) => d && typeof d === "object" },
   // The live map layers (17 December 2026): only air quality was asked before.
   {
