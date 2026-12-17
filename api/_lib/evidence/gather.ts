@@ -1,5 +1,5 @@
 import type { ApiRequest } from "../http.js";
-import type { AgentAnchor, AgentKind, AgentStep, EvidenceItem } from "../../../src/types/ai.js";
+import type { AgentAnchor, AgentKind, AgentStep, EvidenceItem, SuggestedPlace } from "../../../src/types/ai.js";
 import type { GISEvidence, PropertySite } from "../../../src/types/gis.js";
 import { analyzeProperty } from "../../../src/features/property/propertyAnalyzer.js";
 import { surfaceAt } from "../waterTile.js";
@@ -433,6 +433,12 @@ function fetchNearby(ctx: ToolContext): Promise<NearbyAnswer> {
   return ctx.shared.nearby;
 }
 
+/** A named place with real coordinates, for a Directions button; null without either. */
+function placeOf(name: string | null, at: { lat?: number; lon?: number; distanceMeters?: number }): SuggestedPlace | null {
+  if (!name || typeof at.lat !== "number" || typeof at.lon !== "number" || !Number.isFinite(at.lat) || !Number.isFinite(at.lon)) return null;
+  return { name: sanitizeField(name, 120), lat: at.lat, lon: at.lon, ...(Number.isFinite(at.distanceMeters) ? { distanceMeters: Math.round(at.distanceMeters!) } : {}) };
+}
+
 const nearby: Tool = async (ctx) => {
   const { book } = ctx;
   const answer = await fetchNearby(ctx);
@@ -451,10 +457,10 @@ const nearby: Tool = async (ctx) => {
     body.fallback === "openfreemap" ? "Overpass did not answer, so these were read from map tiles, which leave out some kinds of shop." : "",
   ].filter(Boolean);
   const source = body.fallback === "openfreemap" ? TILES_SOURCE_LINE : "OpenStreetMap via Overpass";
-  const byCategory = new Map<string, Array<{ name: string; distanceMeters: number }>>();
+  const byCategory = new Map<string, Array<{ name: string; distanceMeters: number; lat?: number; lon?: number }>>();
   for (const item of body.items) {
     const list = byCategory.get(item.category) ?? [];
-    list.push({ name: item.name, distanceMeters: item.distanceMeters });
+    list.push({ name: item.name, distanceMeters: item.distanceMeters, lat: item.lat, lon: item.lon });
     byCategory.set(item.category, list);
   }
   /*
@@ -472,6 +478,7 @@ const nearby: Tool = async (ctx) => {
     const closest = closestOf(category);
     if (!closest || count <= 0) continue;
     const named = closest.name && closest.name !== category ? `${closest.name}, ` : "";
+    const place = placeOf(named ? closest.name : null, closest);
     book.add({
       label: `${NEARBY_LABELS[category] ?? category} ${within}`,
       value: `${count} (closest: ${named}${distanceLabel(closest.distanceMeters)})`,
@@ -479,6 +486,7 @@ const nearby: Tool = async (ctx) => {
       source,
       retrievedAt: body.fetchedAt,
       note: notes.join(" ") || undefined,
+      ...(place ? { place } : {}),
     });
   }
   if (body.fallback === "openfreemap") return { status: "partial", problem: "Overpass did not answer, so nearby places were read from map tiles." };
@@ -509,7 +517,8 @@ async function nearestTarget(ctx: ToolContext): Promise<AgentAnchor["route"] | u
     return undefined;
   }
   const name = match.name && match.name !== match.category ? match.name : `Unnamed ${wanted.label}`;
-  ctx.book.add({ label: `Nearest ${wanted.label}`, value: `${name}, ${distanceLabel(match.distanceMeters)} away in a straight line`, kind: "computed", source: fromTiles ? `maNOWj, from ${TILES_SOURCE_LINE}` : "maNOWj, from OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "Closest mapped place of this kind within the nearby search." });
+  const place = placeOf(name, match);
+  ctx.book.add({ label: `Nearest ${wanted.label}`, value: `${name}, ${distanceLabel(match.distanceMeters)} away in a straight line`, kind: "computed", source: fromTiles ? `maNOWj, from ${TILES_SOURCE_LINE}` : "maNOWj, from OpenStreetMap via Overpass", retrievedAt: answer.body!.fetchedAt, note: "Closest mapped place of this kind within the nearby search.", ...(place ? { place } : {}) });
   ctx.shared.routeTarget = { name, lat: match.lat, lon: match.lon, mode: "car" };
   return { fromLat: ctx.anchor.lat, fromLon: ctx.anchor.lon, toLat: match.lat, toLon: match.lon, mode: "car" };
 }

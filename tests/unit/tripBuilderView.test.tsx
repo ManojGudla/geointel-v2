@@ -82,6 +82,19 @@ describe("Make My Trip, the planner", () => {
     expect((build.mock.calls[1]![1] as { stops: Array<{ name: string }> }).stops.map((s) => s.name)).toEqual(["Laad Bazaar", "Mecca Masjid"]);
   });
 
+  it("opens Directions to each stop from the stop before it, by the plan's mode (17 December 2026)", async () => {
+    const { useRouteStore } = await import("../../src/stores/routeStore");
+    await renderBuilder(async () => PLAN);
+    fireEvent.click(screen.getByRole("button", { name: "Build plan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Directions to Laad Bazaar" }));
+    expect(useRouteStore.getState()).toMatchObject({ isPanelOpen: true, mode: "walk", from: { name: "Mecca Masjid" }, to: { name: "Laad Bazaar", lat: 17.3611 } });
+    // The day's first stop starts at the selected place.
+    fireEvent.click(screen.getByRole("button", { name: "Directions to Mecca Masjid" }));
+    expect(useRouteStore.getState()).toMatchObject({ from: { name: "Charminar" }, to: { name: "Mecca Masjid" } });
+    useRouteStore.getState().clear();
+    useRouteStore.setState({ isPanelOpen: false, mode: "car" });
+  });
+
   it("draws the numbered stops and each day's line on the map", async () => {
     await renderBuilder(async () => PLAN);
     fireEvent.click(screen.getByRole("button", { name: "Build plan" }));

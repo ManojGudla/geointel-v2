@@ -8,6 +8,7 @@ import { useAgentAnchor } from "./agentAnchor";
 import { EvidenceList, Findings, removedNotice } from "./AgentEvidence";
 import { describeAiFailure } from "./aiErrors";
 import "./AgentTeam.css";
+import { PlaceDirections, placesNamedIn } from "@/features/routing/PlaceDirections";
 
 const EXAMPLES = [
   "Evaluate this place for a family home and plan a route to the nearest hospital",
@@ -186,6 +187,14 @@ export function AgentTeam() {
           ))}
 
           {removed && <p className="agent-evidence__removed">{removed}</p>}
+
+          {/* Every place the report names, with directions there; the route's own place has its button below. */}
+          <PlaceDirections
+            places={placesNamedIn(
+              result.sections.map((section) => [section.summary, ...section.findings.map((f) => f.text)].join(" ")).join(" "),
+              result.evidence
+            ).filter((p) => !result.route || p.name !== result.route.name)}
+          />
 
           {result.route && (
             <button type="button" className="agent-team__route" onClick={() => showRoute(result.route!)}>

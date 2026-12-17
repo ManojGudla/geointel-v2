@@ -11,6 +11,7 @@ import { describeAiFailure } from "./aiErrors";
 import { useAgentAnchor } from "./agentAnchor";
 import { AgentEvidence } from "./AgentEvidence";
 import { formatAiText } from "@/lib/formatAiText";
+import { PlaceDirections, placesNamedIn } from "@/features/routing/PlaceDirections";
 
 const NOTHING_PENDING: ContextPending = { gis: false, weather: false, nearby: false, route: false, officials: false };
 
@@ -117,6 +118,12 @@ export function AgentCard({
             <AgentEvidence result={run.result} />
           ) : (
             <p className="agent-card__result">{formatAiText(run.result.summary)}</p>
+          )}
+          {/* The places the answer names, with directions there: a suggestion should not be a dead end. */}
+          {!stale && (
+            <PlaceDirections
+              places={placesNamedIn([run.result.summary, ...(run.result.findings ?? []).map((f) => f.text)].join(" "), run.result.evidence)}
+            />
           )}
           {run.result.sources.length > 0 && <span className="agent-card__sources">Based on: {run.result.sources.join(", ")}</span>}
           {/*

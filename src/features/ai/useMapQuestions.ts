@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { SuggestedPlace } from "@/types/ai";
 import { searchLocations } from "@/services/geocode";
 import { useLocationStore } from "@/stores/locationStore";
 import { useMapStore } from "@/stores/mapStore";
@@ -41,7 +42,7 @@ export interface MapQuestionOutcome {
   /** Said before the answer: "I couldn't get your location, so…". */
   notices: string[];
   /** The answer, written from the map search, with no AI. */
-  reply?: { content: string; mapResult?: boolean; isError?: boolean };
+  reply?: { content: string; mapResult?: boolean; isError?: boolean; places?: SuggestedPlace[]; placesFrom?: { lat: number; lon: number; name: string } };
   /** Ask the AI this, about this place. */
   ask?: { question: string; anchor: AgentAnchor | null };
   /** Which place the question was about, for keeping the conversation's history to one place. */
@@ -232,7 +233,14 @@ export function useMapQuestions() {
             // By now the address lookup has usually named the area around typed coordinates.
             const area = place?.kind === "coordinates" ? areaOf(selected()) : null;
             const from = area && origin ? `${origin.name} (${area})` : at.name;
-            return { notices, reply: { content: describeMapResult(mapCommand, result, { from, units }), mapResult: true }, placeKey };
+            // The places the answer names (the closest three, or the nearest one), each with a Directions button.
+            const named = result.kind === "suitability" ? [] : result.points.slice(0, mapCommand.operation === "nearest" ? 1 : 3);
+            const places = named.map((p) => ({ name: p.label, lat: p.lat, lon: p.lon, distanceMeters: p.distanceMeters }));
+            return {
+              notices,
+              reply: { content: describeMapResult(mapCommand, result, { from, units }), mapResult: true, places, placesFrom: { lat: result.origin.lat, lon: result.origin.lon, name: at.name } },
+              placeKey,
+            };
           } catch (error) {
             const reason = error instanceof Error && error.message ? ` (${error.message.replace(/\.$/, "")})` : "";
             return { notices, reply: { content: `I couldn't search the map just now${reason}. Try again in a moment.`, isError: true }, placeKey };
