@@ -1,5 +1,52 @@
 # Changelog
 
+## v3.7.23
+
+Asked for 17 December 2026 (first round of a longer list): "in plan
+outside india for travel, movies like district, redbus these apps wont be
+available fix that … if any location suggest means need to get the
+directions … building height it is not showing … cricket game peope unable
+to play fix that one and need to get feel like real game".
+
+### Fixed
+- **Booking apps abroad.** The Travel planner offered IRCTC, redBus,
+  BookMyShow and District, and "Book a ride" offered Rapido and Ola, for a
+  place anywhere in the world. Both now offer the apps that work where the
+  place is: the region comes from the selected place's country, then the
+  browser's time zone, then India, and "Booking apps for" switches it by
+  hand. Abroad that means Trainline, National Rail, Omio, Amtrak, VIA Rail,
+  12Go or Rome2rio for trains; National Express, FlixBus, Greyhound, 12Go or
+  Rome2rio for buses; Google showtimes, cinemas on Google Maps or Fandango
+  for films; and Bolt, Lyft, Grab or Careem beside Uber for rides (Grab
+  instead of Uber in Southeast Asia, where Uber no longer runs). A route
+  page is prefilled only where its address scheme was checked
+  (Trainline, 12Go, Rome2rio); the others open their own search and say so.
+- **Building height.** With Overpass down, Property Intelligence read
+  every building from the map tiles as one floor, 3.2 m (assumed), although
+  the tiles carry its height (59 m at Wave Rock). It now shows "About 59 m
+  (from the map's building data)". A mapped height or mapped floors still
+  come first, and the tiles' 5 m stand-in still means "not mapped".
+- **Cricket on phones.** The shot buttons were below the screen on a phone,
+  a finger on the pitch could not scroll down to them, and starting needed
+  a tap "on the ground". Games now have a one-line header on phones (the
+  description is behind ⓘ); the pitch leaves room for DEFEND, STROKE and
+  LOFT on any phone; and a start screen inside the pitch has the team, the
+  difficulty, a big "Start batting" button and a three-line how-to. A first
+  match starts on Easy; the last choices are kept on the device.
+
+### Added
+- **Directions for every suggested place.** Ask maNOWj's nearby answers
+  list the places they name, each with Directions from where it searched
+  (the chat closes so the route shows on a phone). The agents' answers and
+  the agent team's report list the places they name from their evidence,
+  with Directions. Each Make My Trip stop has Directions from the stop
+  before it, by the plan's mode.
+- **Cricket teams.** Bat for India, Australia, England, Pakistan, South
+  Africa, New Zealand, Sri Lanka, West Indies, Bangladesh or Afghanistan,
+  in that side's colours, against another side in theirs; the scoreboard
+  shows your team. Names and colours only, no badges. The stadium boards
+  now say maNOWj instead of the old GEOINTEL name.
+
 ## v3.7.22
 
 Asked for 17 December 2026: "it should not fail any feature in future … re
