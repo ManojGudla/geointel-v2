@@ -1,5 +1,36 @@
 # Changelog
 
+## v3.7.25
+
+The third round of the 17 December 2026 list: "change the layout, and
+icons and more interactive ai agents … people unable to understand where
+the remaining features [are] and how to use, make it easy and simple and
+interactive".
+
+### Added
+- **"All features".** The header button (was "All tools", a plain list of
+  names) opens a picture menu of every main feature: 17 tiles in six groups
+  (Find a place, Ask the AI, Check a property, Get around, Explore the map,
+  Play), each saying in one line what it is for and doing it when tapped. A
+  tile that needs a place uses the one picked, or the middle of the map. On
+  a phone it is a three-across app grid that fits about one screen. The
+  list of every tool by name is one tap on; Ctrl/Cmd+K still opens it.
+- **"See everything you can do"** leads the empty side panel and the
+  first-visit card, and the tour's step points at the new button.
+- **AI agents ask on.** Each agent answer ends with three "Ask next"
+  questions for its kind ("Hotels near here", "Where is the nearest ATM?").
+  A tap opens Ask maNOWj and asks it there about the same place, answered
+  from the map with real places and Directions buttons. A test checks that
+  every one is a question the chat answers that way.
+
+### Changed
+- **One icon set.** The section rail, the header and the quick-action chips
+  use Lucide's line icons (ISC licence) instead of emoji, which every phone
+  drew differently; the open section shows its icon in a pill.
+- **The map credit on a phone** folds to its (i) button five seconds after
+  it shows, as the OpenStreetMap Foundation's attribution guidelines allow,
+  instead of covering the basemap button until the first drag.
+
 ## v3.7.24
 
 The second round of the 17 December 2026 list: "property intelligence and
