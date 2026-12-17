@@ -24,3 +24,38 @@ test("the landing page's map loads its satellite photos", async ({ page }) => {
   await expect.poll(() => asked.filter((u) => u.includes("World_Imagery")).length, { timeout: 15_000 }).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test("the street map switches to Esri's tiles when OpenStreetMap's are refused", async ({ page }) => {
+  await stubApi(page);
+  const osm: string[] = [];
+  const esri: string[] = [];
+  // Registered after stubApi, so they answer instead of its blanket refusal.
+  await page.route("https://tile.openstreetmap.org/**", (route) => {
+    osm.push(route.request().url());
+    return route.fulfill({ status: 503, body: "" });
+  });
+  await page.route("https://server.arcgisonline.com/**", (route) => {
+    esri.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  });
+  await page.goto("/");
+  await expect.poll(() => esri.filter((u) => u.includes("World_Street_Map")).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(osm.length).toBeGreaterThan(0);
+});
+
+test("the street map stays on OpenStreetMap while it answers", async ({ page }) => {
+  await stubApi(page);
+  const osm: string[] = [];
+  const esri: string[] = [];
+  await page.route("https://tile.openstreetmap.org/**", (route) => {
+    osm.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  });
+  await page.route("https://server.arcgisonline.com/**", (route) => {
+    esri.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+  });
+  await page.goto("/");
+  await expect.poll(() => osm.length, { timeout: 15_000 }).toBeGreaterThan(3);
+  expect(esri.filter((u) => u.includes("World_Street_Map"))).toEqual([]);
+});

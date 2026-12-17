@@ -1,6 +1,7 @@
 import type { StyleSpecification } from "maplibre-gl";
 import type { Basemap } from "@/stores/mapStore";
 import { withTileFallback } from "./tileFallback";
+import { withTileBackup } from "./tileBackup";
 
 /**
  * All raster, no API key required. Trade-off, made explicit in the audit
@@ -20,11 +21,15 @@ import { withTileFallback } from "./tileFallback";
  */
 export const OSM_CREDIT = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 
+/** Credited on the maps that switch to Esri's tiles when their own provider fails (tileBackup.ts). */
+export const BACKUP_CREDIT = "backup tiles © Esri, HERE, Garmin";
+
 const RASTER_ATTRIBUTION: Record<Basemap, string> = {
-  standard: OSM_CREDIT,
+  // OSM_CREDIT is kept whole inside it, so MapLibre still drops the data overlays' identical credit.
+  standard: `${OSM_CREDIT} · ${BACKUP_CREDIT}`,
   satellite: "Imagery © Esri, Maxar, Earthstar Geographics",
   dark: `© Esri, HERE, Garmin, ${OSM_CREDIT}`,
-  terrain: `© OpenTopoMap (CC-BY-SA) ${OSM_CREDIT}`,
+  terrain: `© OpenTopoMap (CC-BY-SA) ${OSM_CREDIT} · ${BACKUP_CREDIT}`,
 };
 
 // CARTO's legacy basemaps.cartocdn.com free raster endpoint now serves
@@ -33,11 +38,13 @@ const RASTER_ATTRIBUTION: Record<Basemap, string> = {
 // with Esri's Dark Gray Canvas service, the same no-key-required Esri
 // ArcGIS Online tier already used for the satellite basemap below.
 const RASTER_TILES: Record<Basemap, string[]> = {
-  standard: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+  // OpenStreetMap first, Esri's street map when it fails (tileBackup.ts).
+  standard: [withTileBackup("standard")],
   // blankTile=false and the deepest:// loader: see SATELLITE_NO_PLACEHOLDER below.
   satellite: [withTileFallback("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false")],
   dark: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
-  terrain: ["https://a.tile.opentopomap.org/{z}/{x}/{y}.png", "https://b.tile.opentopomap.org/{z}/{x}/{y}.png"],
+  // OpenTopoMap first, Esri's topographic map when it fails (tileBackup.ts).
+  terrain: [withTileBackup("terrain")],
 };
 
 // Esri's Dark Gray Canvas base ships with no labels - this reference overlay

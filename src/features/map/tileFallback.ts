@@ -73,7 +73,7 @@ export interface TileFallbackDeps {
   cropToTile: (image: Blob, sx: number, sy: number, size: number) => Promise<ArrayBuffer>;
 }
 
-async function cropToTileInBrowser(image: Blob, sx: number, sy: number, size: number): Promise<ArrayBuffer> {
+export async function cropToTileInBrowser(image: Blob, sx: number, sy: number, size: number): Promise<ArrayBuffer> {
   const bitmap = await createImageBitmap(image);
   try {
     if (typeof OffscreenCanvas !== "undefined") {

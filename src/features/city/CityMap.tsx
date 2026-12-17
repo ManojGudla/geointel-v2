@@ -78,7 +78,7 @@ export function CityMap({ city }: { city: City }) {
         if (cancelled) return;
 
         const gl = maplibre.default;
-        // Every map made from buildBasemapStyle registers its tile loaders (mapProtocols.ts).
+        // The street map loads through backup:// (mapProtocols.ts).
         protocols.ensureMapProtocols(gl.addProtocol);
         const instance = new gl.Map({
           container,

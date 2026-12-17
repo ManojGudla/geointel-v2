@@ -35,7 +35,7 @@ describe("every map made from buildBasemapStyle", () => {
   it("uses only addresses a browser loads itself, or ones ensureMapProtocols registers", () => {
     const registered = new Set<string>();
     ensureMapProtocols((name) => registered.add(name));
-    expect([...registered].sort()).toEqual(["deepest"]);
+    expect([...registered].sort()).toEqual(["backup", "deepest"]);
 
     for (const basemap of ["standard", "satellite", "dark", "terrain"] as Basemap[]) {
       for (const source of Object.values(buildBasemapStyle(basemap).sources)) {

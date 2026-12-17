@@ -1,10 +1,12 @@
+import { ensureTileBackupProtocol } from "./tileBackup";
 import { ensureTileFallbackProtocol } from "./tileFallback";
 
 type AddProtocol = (name: string, load: (params: { url: string }, abortController: AbortController) => Promise<{ data: ArrayBuffer }>) => void;
 
 /**
  * The custom tile addresses buildBasemapStyle uses: deepest:// for Esri's
- * photos (tileFallback.ts). Every map made from buildBasemapStyle must call this
+ * photos (tileFallback.ts) and backup:// for the street and terrain maps
+ * (tileBackup.ts). Every map made from buildBasemapStyle must call this
  * first. A browser cannot load those addresses on its own, so a map that
  * skips it shows no base map at all.
  *
@@ -16,4 +18,5 @@ type AddProtocol = (name: string, load: (params: { url: string }, abortControlle
  */
 export function ensureMapProtocols(addProtocol: AddProtocol): void {
   ensureTileFallbackProtocol(addProtocol);
+  ensureTileBackupProtocol(addProtocol);
 }
