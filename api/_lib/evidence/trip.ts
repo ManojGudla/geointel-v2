@@ -42,14 +42,25 @@ function metres(a: Point, b: Point): number {
   return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Nearest-next from the start: each stop is the closest one not yet visited. */
-export function nearestNextOrder<T extends Point>(start: Point, stops: T[]): T[] {
+/** Stops that are a meal: two in a row is no plan (17 December 2026: "Paradise" then "Domino's" 10 m later). */
+const MEALS = new Set(["restaurants", "cafes"]);
+
+/** A meal straight after a meal counts as this much further: a sight or a park up to a kilometre away comes between them. */
+const MEAL_AFTER_MEAL_M = 1_000;
+
+/**
+ * Nearest-next from the start: each stop is the closest one not yet visited,
+ * except that a meal straight after a meal counts as a kilometre further, so
+ * a sight or a park comes between them when there is one nearby.
+ */
+export function nearestNextOrder<T extends Point & { category?: string }>(start: Point, stops: T[]): T[] {
   const left = [...stops];
   const out: T[] = [];
-  let here: Point = start;
+  let here: Point & { category?: string } = start;
+  const cost = (to: T) => metres(here, to) + (here.category && MEALS.has(here.category) && to.category && MEALS.has(to.category) ? MEAL_AFTER_MEAL_M : 0);
   while (left.length) {
     let best = 0;
-    for (let i = 1; i < left.length; i += 1) if (metres(here, left[i]!) < metres(here, left[best]!)) best = i;
+    for (let i = 1; i < left.length; i += 1) if (cost(left[i]!) < cost(left[best]!)) best = i;
     const next = left.splice(best, 1)[0]!;
     out.push(next);
     here = next;
@@ -57,23 +68,60 @@ export function nearestNextOrder<T extends Point>(start: Point, stops: T[]): T[]
   return out;
 }
 
-/** Takes stops from each interest in turn, closest first, so one interest cannot fill the day. */
+/**
+ * International chains: a trip is for the place itself, so these come last
+ * among their kind, after any local restaurant or café, never excluded.
+ */
+const CHAINS =
+  /^(?:domino'?s(?: pizza)?|mcdonald'?s|kfc|subway|pizza hut|burger king|starbucks|dunkin'?(?: donuts)?|taco bell|wendy'?s|tim hortons|baskin robbins|caf[eé] coffee day|ccd|costa coffee|barista|chai point|haldiram'?s|the burger company|wow! momo|faasos|behrouz biryani|ovenstory pizza|la pino'?z(?: pizza)?|pizza express|papa john'?s|popeyes|carl'?s jr\.?|krispy kreme)$/i;
+
+export function isChain(name: string): boolean {
+  return CHAINS.test(name.trim());
+}
+
+/**
+ * Takes stops from each interest in turn, closest first, so one interest
+ * cannot fill the day. Local places come before chains of their kind. Meals
+ * are limited to one for every three stops, so a four-stop day is not two
+ * restaurants and a café; they are only topped up when nothing else is
+ * left. The same place under two names or two kinds is taken once.
+ */
 export function pickStops(candidates: Record<string, Array<TripStop & { distanceMeters: number }>>, interests: string[], count: number): TripStop[] {
-  const queues = interests.map((i) => [...(candidates[i] ?? [])].sort((a, b) => a.distanceMeters - b.distanceMeters));
+  const queues = interests.map((i) =>
+    [...(candidates[i] ?? [])].sort((a, b) => Number(isChain(a.name)) - Number(isChain(b.name)) || a.distanceMeters - b.distanceMeters)
+  );
+  const mealLimit = Math.max(1, Math.floor(count / 3));
   const picked: TripStop[] = [];
   const seen = new Set<string>();
-  while (picked.length < count && queues.some((q) => q.length)) {
-    for (const q of queues) {
-      while (q.length) {
-        const next = q.shift()!;
-        const key = `${next.name.toLowerCase()}|${next.lat.toFixed(4)}|${next.lon.toFixed(4)}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        picked.push({ name: next.name, category: next.category, lat: next.lat, lon: next.lon });
-        break;
-      }
-      if (picked.length >= count) break;
+  const seenNames = new Set<string>();
+  const take = (q: Array<TripStop & { distanceMeters: number }>): boolean => {
+    while (q.length) {
+      const next = q.shift()!;
+      const key = `${next.lat.toFixed(4)}|${next.lon.toFixed(4)}`;
+      const name = next.name.trim().toLowerCase();
+      if (seen.has(key) || seenNames.has(name)) continue;
+      seen.add(key);
+      seenNames.add(name);
+      picked.push({ name: next.name, category: next.category, lat: next.lat, lon: next.lon });
+      return true;
     }
+    return false;
+  };
+  const meals = () => picked.filter((p) => MEALS.has(p.category)).length;
+  // First pass: in turn, meals held to the limit.
+  let progress = true;
+  while (picked.length < count && progress) {
+    progress = false;
+    for (let i = 0; i < queues.length && picked.length < count; i += 1) {
+      if (MEALS.has(interests[i]!) && meals() >= mealLimit) continue;
+      if (take(queues[i]!)) progress = true;
+    }
+  }
+  // Then, only if the day is still short, more meals.
+  progress = true;
+  while (picked.length < count && progress) {
+    progress = false;
+    for (let i = 0; i < queues.length && picked.length < count; i += 1) if (take(queues[i]!)) progress = true;
   }
   return picked;
 }

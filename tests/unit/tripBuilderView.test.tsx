@@ -71,6 +71,18 @@ describe("Make My Trip, the planner", () => {
     expect(day.textContent).toContain("↳ travel time unknown");
   });
 
+  it("says a stop where you already are is right here, not '0 m, about 1 min' (17 December 2026)", async () => {
+    const here: TripPlan = {
+      ...PLAN,
+      days: [{ ...PLAN.days[0]!, stops: [{ ...PLAN.days[0]!.stops[0]!, name: "Charminar", leg: { distanceMeters: 0, minutes: 1, source: "OSRM" } }, PLAN.days[0]!.stops[1]!] }],
+    };
+    await renderBuilder(async () => here);
+    fireEvent.click(screen.getByRole("button", { name: "Build plan" }));
+    const day = await screen.findByRole("region", { name: "Day 1" });
+    expect(day.textContent).toContain("↳ Right here");
+    expect(day.textContent).not.toContain("0 m, about 1 min");
+  });
+
   it("lets the visitor reorder and remove stops, then re-measures their order", async () => {
     const build = vi.fn(async () => PLAN);
     await renderBuilder(build);

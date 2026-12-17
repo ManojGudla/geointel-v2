@@ -219,7 +219,12 @@ export function TripBuilder() {
                   {d.stops.map((s, i) => (
                     <li key={`${s.name}-${i}`}>
                       <span className="trip-builder__leg">
-                        {s.leg ? `↳ ${distance(s.leg.distanceMeters)}, about ${s.leg.minutes} min (${s.leg.source})` : "↳ travel time unknown"}
+                        {s.leg
+                          ? s.leg.distanceMeters < 40
+                            ? // A stop where you already are read "0 m, about 1 min" (17 December 2026).
+                              "↳ Right here"
+                            : `↳ ${distance(s.leg.distanceMeters)}, about ${s.leg.minutes} min (${s.leg.source})`
+                          : "↳ travel time unknown"}
                       </span>
                       <strong>{s.name}</strong> <span className="trip-builder__meta">{CATEGORY_LABEL[s.category] ?? "Stop"} · {s.visitMinutes} min (assumed)</span>
                       {/* From the stop before (or the place for the first), by the plan's own mode: the hop the line above measured. */}
