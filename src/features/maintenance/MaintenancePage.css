@@ -120,3 +120,11 @@
 .maintenance-page--emergency .maintenance-page__card {
   border-color: var(--color-danger, var(--color-danger));
 }
+
+/* The countdown under the estimate (countdown.ts). */
+.maintenance-page__countdown {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-base);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
