@@ -2,6 +2,8 @@ import { useLocationStore } from "@/stores/locationStore";
 import { useSearchStore } from "@/stores/searchStore";
 import { useShellStore, type ShellSection } from "@/stores/shellStore";
 import { useHelpStore } from "@/stores/helpStore";
+import { useLauncherStore } from "@/stores/launcherStore";
+import { AppIcon, type IconName } from "@/components/AppIcon";
 import { reverseGeocode } from "@/services/geocode";
 import "./GettingStarted.css";
 
@@ -25,11 +27,11 @@ const EXAMPLES: Array<{ name: string; where: string; lat: number; lon: number }>
   { name: "India Gate", where: "New Delhi", lat: 28.612912, lon: 77.229511 },
 ];
 
-const NEXT_STEPS: Array<{ section: ShellSection; icon: string; title: string; body: string }> = [
-  { section: "layers", icon: "🗺️", title: "Layers", body: "Satellite view, map style, the search area, and what the map shows." },
-  { section: "tools", icon: "📐", title: "Analyse", body: "Measure distances and areas, and score this site for a use." },
-  { section: "ai", icon: "🤖", title: "AI agents", body: "Six AI agents explain the place in plain words. You can also find things on the map or make a report." },
-  { section: "travel", icon: "✈️", title: "Plan", body: "Search flights, trains, buses and hotels for wherever you've selected." },
+const NEXT_STEPS: Array<{ section: ShellSection; icon: IconName; title: string; body: string }> = [
+  { section: "layers", icon: "layers", title: "Layers", body: "Satellite view, map style, the search area, and what the map shows." },
+  { section: "tools", icon: "analyse", title: "Analyse", body: "Measure distances and areas, and score this site for a use." },
+  { section: "ai", icon: "ai", title: "AI agents", body: "Six AI agents explain the place in plain words. You can also find things on the map or make a report." },
+  { section: "travel", icon: "plan", title: "Plan", body: "Search flights, trains, buses and hotels for wherever you've selected." },
 ];
 
 export function GettingStarted() {
@@ -37,6 +39,7 @@ export function GettingStarted() {
   const setQuery = useSearchStore((s) => s.setQuery);
   const openSection = useShellStore((s) => s.openSection);
   const openHelp = useHelpStore((s) => s.open);
+  const openLauncher = useLauncherStore((s) => s.open);
 
   const pick = async (example: (typeof EXAMPLES)[number]) => {
     setQuery(`${example.name}, ${example.where}`);
@@ -61,6 +64,15 @@ export function GettingStarted() {
 
   return (
     <div className="getting-started">
+      {/* Every feature on one screen, as big buttons that say what they do (17 December 2026). */}
+      <button type="button" className="getting-started__all" onClick={openLauncher}>
+        <AppIcon name="features" size={20} />
+        <span>
+          <strong>See everything you can do</strong>
+          <span>Directions, the AI, PDF reports, property checks, games and more, one tap each.</span>
+        </span>
+      </button>
+
       <section>
         <h3 className="getting-started__lead">Start with a place</h3>
         <p className="getting-started__body">
@@ -88,7 +100,7 @@ export function GettingStarted() {
             <li key={step.section}>
               <button type="button" onClick={() => openSection(step.section)}>
                 <span className="getting-started__step-icon" aria-hidden="true">
-                  {step.icon}
+                  <AppIcon name={step.icon} size={20} />
                 </span>
                 <span>
                   <strong>{step.title}</strong>

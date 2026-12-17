@@ -12,7 +12,7 @@ test("the PDF report opens, downloads a PDF, closes and opens again", async ({ p
   await skipNotices(page);
   await page.goto(`/?lat=${HITEC.lat}&lon=${HITEC.lon}&s=place`);
 
-  const open = page.getByRole("button", { name: "📄 PDF report" });
+  const open = page.getByRole("button", { name: "PDF report", exact: true });
   await open.click();
   const report = page.getByRole("dialog", { name: "Area report" });
   await expect(report).toBeVisible();

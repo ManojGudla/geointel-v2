@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useCommandPaletteStore } from "@/stores/commandPaletteStore";
+import { useLauncherStore } from "@/stores/launcherStore";
+import { AppIcon } from "@/components/AppIcon";
 import { useFeedbackStore } from "@/stores/feedbackStore";
 import { useHelpStore } from "@/stores/helpStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -96,7 +97,7 @@ const STATUS_TEXT: Record<Exclude<BackendStatus, "online">, { label: string; ari
  */
 export function Header() {
   const online = useBackendStatus();
-  const openPalette = useCommandPaletteStore((s) => s.open);
+  const openLauncher = useLauncherStore((s) => s.open);
   const openFeedback = useFeedbackStore((s) => s.open);
   const openHelp = useHelpStore((s) => s.open);
   const openSettings = useSettingsStore((s) => s.open);
@@ -187,20 +188,24 @@ export function Header() {
             emoji in the top bar read as a mystery button, and the room it
             freed is what lets this label fit on a phone.
           */}
+          {/*
+            17 December 2026: "people unable to understand where the
+            remaining features [are]". The button now opens a picture menu
+            of every feature, each tile saying what it is for and doing it
+            when tapped (features/launcher). The name list is one tap on from
+            there, and Ctrl/Cmd+K still opens it straight away.
+          */}
           <button
             type="button"
             className="app-header__icon-btn app-header__icon-btn--ghost app-header__search-btn app-header__tools-btn"
-            onClick={openPalette}
-            aria-label="All tools: every feature in one list"
-            title="All tools (Ctrl/Cmd+K)"
+            onClick={openLauncher}
+            aria-label="All features: everything you can do"
+            title="All features"
           >
-            <span aria-hidden="true">🧰</span>
-            <span className="app-header__btn-label">All tools</span>
+            <AppIcon name="features" size={18} />
+            <span className="app-header__btn-label">All features</span>
             <span className="app-header__tools-short" aria-hidden="true">
-              Tools
-            </span>
-            <span className="app-header__kbd-hint" aria-hidden="true">
-              ⌘K
+              Features
             </span>
           </button>
 
@@ -231,7 +236,7 @@ export function Header() {
             aria-label="How it works: a guide to this application"
             title="How it works"
           >
-            <span aria-hidden="true">❓</span>
+            <AppIcon name="help" size={18} />
             <span className="app-header__btn-label">How it works</span>
           </button>
 
@@ -247,7 +252,7 @@ export function Header() {
               aria-expanded={moreOpen}
               title="More"
             >
-              <span aria-hidden="true">⋯</span>
+              <AppIcon name="more" size={18} />
               <span className="app-header__btn-label">More</span>
             </button>
             {moreOpen && (

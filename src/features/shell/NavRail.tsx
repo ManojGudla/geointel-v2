@@ -1,5 +1,6 @@
 import { useShellStore } from "@/stores/shellStore";
 import { SECTIONS } from "./sections";
+import { AppIcon } from "@/components/AppIcon";
 import "./NavRail.css";
 
 /**
@@ -30,7 +31,7 @@ export function NavRail() {
             title={item.hint}
           >
             <span className="nav-rail__icon" aria-hidden="true">
-              {item.icon}
+              <AppIcon name={item.icon} size={22} />
             </span>
             <span className="nav-rail__label">{item.label}</span>
           </button>

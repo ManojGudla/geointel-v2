@@ -33,8 +33,10 @@
   color: var(--color-text);
 }
 
+/* The active section: its icon sits in a pill, the way phones mark the open tab
+   (17 December 2026), rather than a block behind the whole button. */
 .nav-rail__item--active {
-  background: var(--color-brand-100);
+  background: transparent;
   color: var(--color-brand-text);
 }
 
@@ -44,8 +46,19 @@
 }
 
 .nav-rail__icon {
-  font-size: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 30px;
+  border-radius: 999px;
   line-height: 1;
+  transition: background-color 0.15s ease;
+}
+
+.nav-rail__item--active .nav-rail__icon {
+  background: var(--color-brand-100);
+  color: var(--color-brand-text);
 }
 
 .nav-rail__label {
@@ -84,8 +97,9 @@
     padding: var(--space-2) 2px;
   }
 
-  .nav-rail__icon {
-    font-size: 19px;
+  .nav-rail__icon svg {
+    width: 21px;
+    height: 21px;
   }
 
   .nav-rail__label {

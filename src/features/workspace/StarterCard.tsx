@@ -10,6 +10,8 @@ import { reverseGeocode } from "@/services/geocode";
 import { track } from "@/services/analytics";
 import { isIndiaTimeZone, visitorTimeZone } from "@/lib/visitorRegion";
 import "./StarterCard.css";
+import { useLauncherStore } from "@/stores/launcherStore";
+import { AppIcon } from "@/components/AppIcon";
 
 const DISMISSED_KEY = "manowj.starter.dismissed.v1";
 
@@ -75,6 +77,7 @@ export function StarterCard() {
   const setIntelTab = useIntelTabStore((s) => s.setTab);
   const measuring = useMeasureStore((s) => s.mode !== "off");
   const noticeOpen = useFreeNoticeStore((s) => s.isOpen);
+  const openLauncher = useLauncherStore((s) => s.open);
   const [dismissed, setDismissed] = useState(wasDismissed);
 
   // Gone while there is a place, while somebody is typing (the suggestions
@@ -142,6 +145,10 @@ export function StarterCard() {
           </button>
         ))}
       </div>
+      {/* The rest of the app, one tap away (17 December 2026: "people unable to understand where the remaining features [are]"). */}
+      <button type="button" className="starter__all" onClick={openLauncher}>
+        <AppIcon name="features" size={16} /> See everything you can do
+      </button>
     </section>
   );
 }

@@ -12,12 +12,12 @@ test.beforeEach(async ({ page }) => {
   await stubApi(page);
 });
 
-test("the home page loads without errors and offers search and All tools", async ({ page }) => {
+test("the home page loads without errors and offers search and All features", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(page.getByPlaceholder(/Type an address or a question/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /All tools|Tools/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /All features|Features/ }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
