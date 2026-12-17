@@ -93,6 +93,17 @@ describe("how far is a named place (MOCK)", () => {
   });
 });
 
+describe("a question sent from an agent's Ask next (MOCK)", () => {
+  it("is asked as soon as the chat is open, once", async () => {
+    searchLocations.mockResolvedValue([GOLCONDA]);
+    const { act } = await import("@testing-library/react");
+    act(() => useAiStore.getState().askInChat("How far is Golconda Fort from here?"));
+    expect(await screen.findByText(/Golconda Fort is [\d.]+ km west of Charminar in a straight line\./)).toBeTruthy();
+    expect(useAiStore.getState().queuedQuestion).toBeNull();
+    expect(screen.getAllByText("How far is Golconda Fort from here?")).toHaveLength(1);
+  });
+});
+
 describe("a food question that names a dish (MOCK)", () => {
   function restaurant(i: number, name: string, distanceMeters: number): NearbyItem {
     return { id: `node/${i}`, name, category: "restaurants", lat: CHARMINAR.lat + distanceMeters / 111_000, lon: CHARMINAR.lon, distanceMeters } as NearbyItem;

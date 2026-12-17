@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAiStore } from "@/stores/aiStore";
 import { useLocationStore } from "@/stores/locationStore";
@@ -153,6 +153,15 @@ export function CopilotPanel() {
     is3D,
   };
   const suggestions = copilotSuggestions(copilotContext);
+
+  // A follow-up tapped under an agent's answer: asked here, once, as soon as the chat is free.
+  const queuedQuestion = useAiStore((s) => s.queuedQuestion);
+  useEffect(() => {
+    if (!isOpen || isAsking || !queuedQuestion) return;
+    const question = useAiStore.getState().takeQueuedQuestion();
+    if (question) void ask(question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isAsking, queuedQuestion]);
 
   const content = (
     <>

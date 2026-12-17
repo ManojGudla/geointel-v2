@@ -35,6 +35,11 @@ interface AiState {
   setAsking: (asking: boolean) => void;
   clearConversation: () => void;
   setAgentRun: (kind: AgentKind, state: AgentRunState) => void;
+  /** A question to ask as soon as the chat opens: an agent's follow-up, tapped (17 December 2026). */
+  queuedQuestion: string | null;
+  /** Opens the chat and asks this question in it. */
+  askInChat: (question: string) => void;
+  takeQueuedQuestion: () => string | null;
 }
 
 const EMPTY_AGENT_RUNS: Record<AgentKind, AgentRunState> = {
@@ -46,7 +51,7 @@ const EMPTY_AGENT_RUNS: Record<AgentKind, AgentRunState> = {
   makeMyTrip: { status: "idle" },
 };
 
-export const useAiStore = create<AiState>((set) => ({
+export const useAiStore = create<AiState>((set, get) => ({
   isCopilotOpen: false,
   messages: [],
   isAsking: false,
@@ -58,4 +63,11 @@ export const useAiStore = create<AiState>((set) => ({
   setAsking: (isAsking) => set({ isAsking }),
   clearConversation: () => set({ messages: [] }),
   setAgentRun: (kind, state) => set((s) => ({ agentRuns: { ...s.agentRuns, [kind]: state } })),
+  queuedQuestion: null,
+  askInChat: (question) => set({ isCopilotOpen: true, queuedQuestion: question }),
+  takeQueuedQuestion: () => {
+    const question = get().queuedQuestion;
+    if (question !== null) set({ queuedQuestion: null });
+    return question;
+  },
 }));
