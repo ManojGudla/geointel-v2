@@ -8,6 +8,8 @@ import {
   evidenceTable,
   numbersIn,
   sourcesOf,
+  namesAreKnown,
+  venueNames,
 } from "../../api/_lib/evidence/grounding";
 import type { EvidenceItem } from "../../src/types/ai";
 
@@ -155,5 +157,41 @@ describe("what the model and the reader see", () => {
   it("lists only sources that actually supplied something", () => {
     expect(sourcesOf(EVIDENCE)).toEqual(["OpenStreetMap Nominatim", "OpenStreetMap via Overpass", "Open-Meteo", "OSRM", "Wikidata"]);
     expect(sourcesOf(EVIDENCE.slice(5))).toEqual([]);
+  });
+});
+
+/*
+  17 December 2026: "ask manowj … and ai agents need to be accurate". The
+  numbers check let a sentence through that named a place the evidence never
+  mentions, so a model could suggest a museum from memory as if it were
+  around the corner.
+*/
+describe("places named in an answer must be in the evidence", () => {
+  const ev = (id: string, label: string, value: string): EvidenceItem => ({ id, label, value, kind: "retrieved", source: "OpenStreetMap" });
+  const items = [
+    ev("E1", "Place name", "Charminar"),
+    ev("E2", "Cafes within 1 km", "6 (closest: Nimrah, 50 m)"),
+    ev("E3", "Hospitals and clinics within 1 km", "12 (closest: Nizamia Government General Hospital, 142 m)"),
+  ];
+
+  it("drops a sentence that names a place found nowhere, and keeps the rest", () => {
+    const checked = checkAnswer("Have tea at Nimrah Cafe [E2]. Then visit Salar Jung Museum. The closest hospital is Nizamia Government General Hospital [E3].", items);
+    expect(checked.findings.map((f) => f.text)).toEqual([
+      "Have tea at Nimrah Cafe.",
+      "The closest hospital is Nizamia Government General Hospital.",
+    ]);
+    expect(checked.removed).toBe(1);
+  });
+
+  it("accepts a place the question named", () => {
+    const checked = checkAnswer("Golconda Fort is not in the evidence for this place.", items, ["How far is Golconda Fort from here?"]);
+    expect(checked.removed).toBe(0);
+  });
+
+  it("reads names that start with a place word, and leaves ordinary sentences alone", () => {
+    expect(venueNames("Hotel Taj Krishna is a good stay.")).toEqual([{ full: "hotel taj krishna", own: "taj krishna" }]);
+    expect(venueNames("Use the Travel tab to book, or try 10 restaurants nearby.")).toEqual([]);
+    expect(namesAreKnown("The Charminar is a landmark.", "charminar")).toBe(true);
+    expect(namesAreKnown("Walk to Mecca Masjid next.", "charminar nimrah")).toBe(false);
   });
 });
