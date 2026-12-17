@@ -5,6 +5,7 @@ import { panelSlideIn } from "@/lib/motionVariants";
 import { PlaceInput } from "./PlaceInput";
 import { useRoute } from "./useRoute";
 import { bookingLinks } from "./bookingLinks";
+import { RouteIssues } from "./RouteIssues";
 import { bookingRegion } from "@/lib/bookingRegion";
 import { useLocationStore } from "@/stores/locationStore";
 import type { RoutePoint } from "@/stores/routeStore";
@@ -300,6 +301,9 @@ export function DirectionsPanel() {
               </ol>
             </div>
           )}
+
+          {/* Closures, works and roads being built on the route shown (17 December 2026). */}
+          <RouteIssues geometry={(option?.geometry ?? route.geometry) as Array<[number, number]> | undefined} />
 
           {route.note && (
             <p className="directions-panel__source" role="note">

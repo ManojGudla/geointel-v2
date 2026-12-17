@@ -37,6 +37,8 @@ import { useImportStore, importCollection } from "@/stores/importStore";
 import { useSheetCommandStore } from "@/features/shell/sheetCommandStore";
 import { useIntelTabStore } from "@/stores/intelTabStore";
 import { setMapSnapshotSource, snapshotOf } from "./mapSnapshot";
+import { useRoadIssuesStore } from "@/features/routing/roadIssuesStore";
+import type { RoadIssue } from "@/services/roadIssues";
 
 // How long before we stop pretending everything is normal. Under a second is
 // a normal load on a decent connection; past SLOW_AFTER_MS the user deserves
@@ -55,6 +57,10 @@ const GIS_SOURCE = "geointel-gis-features";
 const GIS_LAYER_POINTS = "geointel-gis-points";
 const ROUTE_SOURCE = "geointel-route";
 const ROUTE_LAYER = "geointel-route-line";
+/** Road problems on the route (17 December 2026): closures, works and roads being built. */
+const ROAD_ISSUES_SOURCE = "geointel-road-issues";
+const ROAD_ISSUES_LINE_LAYER = "geointel-road-issues-line";
+const ROAD_ISSUES_POINT_LAYER = "geointel-road-issues-point";
 const STEP_SOURCE = "geointel-route-step";
 const STEP_LAYER = "geointel-route-step-layer";
 const NAV_SOURCE = "geointel-nav-position";
@@ -196,6 +202,37 @@ function addOverlaySources(map: MapLibreMap) {
         // it - real runtime feature, narrow type gap.
         "line-opacity-transition": { duration: 500, delay: 0 },
       } as maplibregl.LineLayerSpecification["paint"],
+    });
+  }
+
+  // Road problems on the route: red for live closures and works, amber for
+  // roads mapped as being built (not live). Drawn over the route line.
+  if (!map.getSource(ROAD_ISSUES_SOURCE)) {
+    map.addSource(ROAD_ISSUES_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({
+      id: ROAD_ISSUES_LINE_LAYER,
+      type: "line",
+      source: ROAD_ISSUES_SOURCE,
+      filter: ["==", ["geometry-type"], "LineString"],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": ["case", ["get", "live"], "#d92d20", "#f79009"],
+        "line-width": 5,
+        "line-dasharray": [1.2, 1],
+        "line-opacity": 0.95,
+      },
+    });
+    map.addLayer({
+      id: ROAD_ISSUES_POINT_LAYER,
+      type: "circle",
+      source: ROAD_ISSUES_SOURCE,
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": 7,
+        "circle-color": ["case", ["get", "live"], "#d92d20", "#f79009"],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+      },
     });
   }
 
@@ -562,6 +599,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
   const layerOpacity = useGisUiStore((s) => s.opacity);
   const routeQuery = useRoute();
   const selectedRouteOption = useRouteStore((s) => s.selectedOption);
+  const roadIssues = useRoadIssuesStore((s) => s.issues);
   const activeRouteStep = useRouteStore((s) => s.activeStep);
   const navState = useNavigationStore((s) => s.state);
   const navSnapped = useNavigationStore((s) => s.snapped);
@@ -685,6 +723,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     historyAttribution,
     routeGeometry: null,
     activeStepLocation: null,
+    roadIssues: [],
     me: null,
   });
   overlayStateRef.current = {
@@ -702,6 +741,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     historyAttribution,
     routeGeometry: activeRouteGeometry,
     activeStepLocation: activeStepLocation,
+    roadIssues,
     me: meVisible ? meFix : null,
   };
 
@@ -1229,6 +1269,13 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeQuery.data, selectedRouteOption]);
 
+  // Road problems on the route (17 December 2026), drawn over the line.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    whenSourceReady(map, ROAD_ISSUES_SOURCE, () => syncRoadIssues(map, roadIssues));
+  }, [roadIssues]);
+
   // Tapping a turn in the directions list flies there and marks it.
   useEffect(() => {
     const map = mapRef.current;
@@ -1488,6 +1535,8 @@ interface OverlaySnapshot {
   routeGeometry: Array<[number, number]> | null;
   /** [lon, lat] of the highlighted turn, or null when the whole route shows. */
   activeStepLocation: [number, number] | null;
+  /** Road problems on the route, drawn over it. */
+  roadIssues: RoadIssue[];
   /** The live-location fix, or null when it is off or hidden by navigation. */
   me: LiveFix | null;
 }
@@ -1506,6 +1555,7 @@ function restoreOverlays(map: MapLibreMap, snapshot: OverlaySnapshot) {
   // of a set of directions silently erased the line while the panel kept
   // showing the steps.
   syncRoute(map, snapshot.routeGeometry, snapshot.activeStepLocation);
+  syncRoadIssues(map, snapshot.roadIssues);
   syncGisPoints(map, snapshot.gis);
   syncBuildings3D(map, snapshot.buildings);
   syncMeasure(map, snapshot.measure);
@@ -1613,6 +1663,21 @@ function syncHistoricalImagery(map: MapLibreMap, tileUrl: string | null, opacity
   // the ground looks like, and must never cover the data drawn on it.
   const firstOverlay = map.getLayer(MARKER_LAYER_FILL) ? MARKER_LAYER_FILL : undefined;
   map.addLayer({ id: HISTORY_LAYER, type: "raster", source: HISTORY_SOURCE, paint: { "raster-opacity": opacity } }, firstOverlay);
+}
+
+/** Road problems on the route: each one's line, when it has one, and its point nearest the route. */
+function syncRoadIssues(map: MapLibreMap, issues: RoadIssue[]) {
+  const source = map.getSource(ROAD_ISSUES_SOURCE) as maplibregl.GeoJSONSource | undefined;
+  if (!source) return;
+  source.setData({
+    type: "FeatureCollection",
+    features: issues.flatMap((issue): GeoJSON.Feature[] => [
+      ...(issue.line && issue.line.length > 1
+        ? [{ type: "Feature" as const, properties: { live: issue.live, title: issue.title }, geometry: { type: "LineString" as const, coordinates: issue.line } }]
+        : []),
+      { type: "Feature" as const, properties: { live: issue.live, title: issue.title }, geometry: { type: "Point" as const, coordinates: [issue.lon, issue.lat] } },
+    ]),
+  });
 }
 
 /**

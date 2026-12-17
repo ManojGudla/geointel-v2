@@ -14,6 +14,7 @@ import officials from "./officials.js";
 import population from "./population.js";
 import property from "./property.js";
 import reverseGeocode from "./reverse-geocode.js";
+import roadIssues from "./road-issues.js";
 import routeHandler from "./route.js";
 import satellite from "./satellite.js";
 import site from "./site.js";
@@ -63,6 +64,7 @@ export const ROUTES: Record<string, ApiHandler> = {
   population,
   property,
   "reverse-geocode": reverseGeocode,
+  "road-issues": roadIssues,
   route: routeHandler,
   satellite,
   site,
