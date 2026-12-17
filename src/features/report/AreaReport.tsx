@@ -56,11 +56,17 @@ export function AreaReport() {
     staleTime: 10 * 60 * 1000,
   });
   const site = usePropertySite();
+  /*
+    Called before the early return below, like every hook. It used to come
+    after it, so closing the report, or picking a place with it open,
+    changed the number of hooks and React threw: the report crashed into its
+    error message (found 17 December 2026).
+  */
+  const surface = useSurface();
 
   if (!isOpen || !location) return null;
 
   // The same answer as the Property panel: the building at the exact point first.
-  const surface = useSurface();
   const property = site.data || evidence.data ? analyzeProperty(evidence.data ?? null, site.data ?? null, surface.data) : null;
   const building = property?.building;
   const counts = evidence.data?.counts;
