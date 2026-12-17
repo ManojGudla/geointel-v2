@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl, { Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { buildBasemapStyle } from "@/features/map/basemaps";
+import { ensureMapProtocols } from "@/features/map/mapProtocols";
 import "./LandingPage.css";
 import { LANDING_META, LANDING_SCHEMA_ID, landingSchema } from "@/seo/routeMeta";
 import { LANDING_FAQ as FAQ, LANDING_FAQ_HEADING } from "@/seo/landingContent";
@@ -656,6 +657,8 @@ export function LandingPage() {
   useEffect(() => {
     if (!mapNode.current || mapRef.current) return;
 
+    // The satellite photos load through deepest:// (mapProtocols.ts): without this, none of them loaded here.
+    ensureMapProtocols(maplibregl.addProtocol);
     const map = new maplibregl.Map({
       container: mapNode.current,
       style: heroStyle(),
