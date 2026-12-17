@@ -1,5 +1,55 @@
 # Changelog
 
+## v3.7.22
+
+Asked for 17 December 2026: "it should not fail any feature in future … re
+check and fix all". Every feature was checked live first: all 21 checks
+passed, with Overpass still down and its features answered from the
+map-tile backup.
+
+### Fixed
+- The landing page's map (/ai-map-search) showed no satellite photos, only
+  the sea colour behind the tour. Its tiles use the deepest:// loader
+  (v3.7.x, sharper satellite photos), which only the main map registered,
+  so the browser refused every tile ('URL scheme "deepest" is not
+  supported'). Every map now registers the loaders it needs
+  (src/features/map/mapProtocols.ts), and a test fails if a new map forgets.
+- "Show countdown" in the admin dashboard now works. The maintenance page
+  counts down to the estimated completion when it is a length of time
+  ("About 30 minutes") or a clock time ("10:30 PM", read as India time
+  unless it says UTC). Other text shows as before.
+
+### Added
+- The street and terrain maps switch to Esri's matching maps when their own
+  provider (OpenStreetMap, OpenTopoMap) fails or doesn't answer within 8
+  seconds. A provider that fails 3 times in a row is skipped for 2 minutes,
+  so the map doesn't wait on a dead server. Before, either one being down
+  or blocking the site left a grey map.
+- The six-hourly live check now also covers:
+  - one picture from each map provider that visitors' browsers load
+    directly (street, terrain, satellite, dark and the two backups);
+  - the rain radar and one of its pictures;
+  - the earthquakes layer.
+
+  A provider being down is a warning, not a failure, as for every outside
+  service.
+
+### Future-proofing
+- The site now runs on Node.js 24 on Vercel (`"engines"` in package.json),
+  and the checks on GitHub test on Node.js 24. Before, the version was
+  whatever the Vercel project settings said. Vercel switched Node.js 20 off
+  on 1 October 2026, and 22 is next. Node.js 24 is supported until April
+  2028. One tile-loader line needed a change to run on it.
+- The whole test suite also passes with the clock set to 23 December 2026,
+  1 June 2027, 1 January 2028 and 15 July 2031, so no test or feature
+  breaks on a date.
+
+### Checked, nothing to change
+- npm reports a security problem in MapLibre 4 (GHSA-jrc7-96c5-q579). It
+  can only be used through a map credit written by someone else, and every
+  credit on this site is the app's own text. Moving to MapLibre 5 or 6 is a
+  bigger change, left for later.
+
 ## v3.7.21
 
 Asked for 16 December 2026.
