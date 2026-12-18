@@ -1,8 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import { useMotionPreference } from "@/hooks/useMotionPreference";
+import { useMapStore } from "@/stores/mapStore";
 import { rippleWaterAtNow } from "./waterMask";
-import { CELL_PX, WaveField } from "./waveField";
+import { CELL_PX, DAMPING, WaveField } from "./waveField";
 import "./WaterRipples.css";
 
 /**
@@ -25,6 +26,17 @@ import "./WaterRipples.css";
  * rather than bouncing off it: both fixed on 3 December 2026 after "glitches
  * at the land borders".
  *
+ * 18 December 2026, "water effect was not natural" and "borders". The
+ * cursor dragged a continuous dip behind it, a trench whose two sides lit up
+ * as a white lip and a dark gash, and since it moved faster than the waves
+ * could spread, its rings piled into a horn. Now it drops a ring every
+ * DROP_SPACING_PX of travel, as a fingertip or a water strider does, and the
+ * waves take two steps a frame, so they spread twice as fast and a quick
+ * sweep leaves a wake of overlapping rings. And on the Standard map the
+ * shore is read from the very tiles the map is drawing (already in the
+ * browser), not a coarser level: at street level the coarse one put the
+ * shore up to 15 px from where it is drawn, in steps.
+ *
  * Cheap by construction: a coarse grid, only the area the waves have
  * reached, no work at all once the water is calm, and the waves are
  * cleared whenever the map moves. Off when the person asks for less motion
@@ -32,18 +44,34 @@ import "./WaterRipples.css";
  * screens, which have no cursor.
  */
 
-/** The tile level to read: the one the 256 px Standard tiles are drawn at, capped so satellite browsing stays cheap. */
-export function rippleTileZoom(mapZoom: number): number {
-  return Math.max(0, Math.min(15, Math.round(mapZoom + 1)));
+/**
+ * The tile level to read: the one the 256 px Standard tiles are drawn at.
+ * With the Standard map on, those are the tiles on screen, already in the
+ * browser, so the shore is read where it is drawn, up to level 19. With
+ * another map on, each one is a download, so never above level 15.
+ */
+export function rippleTileZoom(mapZoom: number, standardMapOn = false): number {
+  return Math.max(0, Math.min(standardMapOn ? 19 : 15, Math.round(mapZoom + 1)));
 }
 
 /** How far around the cursor (in cells) the water is mapped as it moves; beyond that, as the waves arrive. */
 export const RESOLVE_CELLS = 6;
-/** How deep a dip one step of cursor travel makes, at most and at least. */
-const MAX_PUSH = 1.8;
-const MIN_PUSH = 0.75;
+/** One ring is dropped for every this much cursor travel over the water, and where the cursor first touches it. */
+export const DROP_SPACING_PX = 18;
+/** How deep a drop pushes the water, give or take 15%: real touches are never all alike, and identical ones line up into stripes. */
+const DROP = 1.5;
+/** A drop three and a half cells wide: smooth enough to make round waves, not the grid's own chequered ones. */
+const DROP_RADIUS = 3.5;
+/** Steps of the waves per frame: two, so they spread at about 360 px a second, as fast as a hand moves the cursor. */
+export const STEPS_PER_FRAME = 2;
 /** A jump longer than this between two cursor positions starts a new wake instead of cutting one straight line through the water. */
 export const MAX_STROKE_PX = 90;
+
+/** A steady 0 to 1 from a position, for the give-or-take in each drop (no randomness: tests and replays stay the same). */
+export function dropJitter(x: number, y: number): number {
+  const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
 
 /** Whether the waves may run at a point: true, false, or undefined while its map tile is loading. */
 type WaterAt = (lat: number, lon: number, z: number) => boolean | null | undefined;
@@ -52,12 +80,15 @@ export interface WaveDeps {
   water: WaterAt;
   requestFrame: (cb: () => void) => number;
   cancelFrame: (id: number) => void;
+  /** Whether the Standard map is showing, so its own tiles can be read (rippleTileZoom). */
+  standardMapOn?: () => boolean;
 }
 
 const browserDeps = (): WaveDeps => ({
   water: rippleWaterAtNow,
   requestFrame: (cb) => window.requestAnimationFrame(cb),
   cancelFrame: (id) => window.cancelAnimationFrame(id),
+  standardMapOn: () => useMapStore.getState().basemap === "standard",
 });
 
 export interface Waves {
@@ -76,6 +107,9 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
   let frame = 0;
   let moving = false;
   let last: { x: number; y: number } | null = null;
+  /** Cursor travel over the water since the last drop. */
+  let travelled = 0;
+  const tileZoom = () => rippleTileZoom(map.getZoom(), deps.standardMapOn?.() ?? false);
 
   const fit = () => {
     const width = Math.max(1, Math.round(canvas.clientWidth || map.getContainer?.()?.clientWidth || 1));
@@ -114,7 +148,9 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     frame = 0;
     const f = field;
     if (!f) return;
-    if (f.step(undefined, waterCell)) {
+    let alive = f.step(DAMPING, waterCell);
+    for (let k = 1; k < STEPS_PER_FRAME && alive; k++) alive = f.step(DAMPING, waterCell);
+    if (alive) {
       draw(f);
       frame = deps.requestFrame(tick);
     } else {
@@ -126,14 +162,14 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
 
   const waterCell = (cx: number, cy: number): boolean | undefined => {
     const at = map.unproject([cx * CELL_PX + CELL_PX / 2, cy * CELL_PX + CELL_PX / 2]);
-    const w = deps.water(at.lat, at.lng, rippleTileZoom(map.getZoom()));
+    const w = deps.water(at.lat, at.lng, tileZoom());
     return w === undefined ? undefined : w === true;
   };
 
   const onMove = (e: MapMouseEvent) => {
     if (moving) return;
     const { x, y } = e.point;
-    if (deps.water(e.lngLat.lat, e.lngLat.lng, rippleTileZoom(map.getZoom())) !== true) {
+    if (deps.water(e.lngLat.lat, e.lngLat.lng, tileZoom()) !== true) {
       last = null;
       return;
     }
@@ -143,24 +179,19 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     const cx = Math.floor(x / CELL_PX);
     const cy = Math.floor(y / CELL_PX);
     f.resolveAround(cx, cy, RESOLVE_CELLS, waterCell);
-    // Dips all along the path since the last move, so a quick sweep leaves an unbroken wake.
-    const from = last ?? { x, y };
-    const distance = Math.hypot(x - from.x, y - from.y);
-    const push = Math.min(MAX_PUSH, Math.max(MIN_PUSH, distance / 14));
-    // A dip every cell or less along the path: dips further apart set the grid ringing in stripes.
-    const stops = Math.max(1, Math.ceil(distance / CELL_PX));
-    for (let k = 1; k <= stops; k++) {
-      const px = from.x + ((x - from.x) * k) / stops;
-      const py = from.y + ((y - from.y) * k) / stops;
-      // A dip three and a half cells wide: smooth enough to make round waves, not the grid's own chequered ones.
-      f.disturb(px / CELL_PX, py / CELL_PX, push / Math.sqrt(stops), 3.5);
-    }
+    // A ring where the cursor first touches the water, then one every DROP_SPACING_PX of travel:
+    // at most one a move, so a fast flick leaves a few rings, like a skipped stone, not a solid line.
+    travelled = last ? travelled + Math.hypot(x - last.x, y - last.y) : DROP_SPACING_PX;
     last = { x, y };
+    if (travelled < DROP_SPACING_PX) return;
+    travelled = 0;
+    f.disturb(x / CELL_PX, y / CELL_PX, DROP * (0.85 + 0.3 * dropJitter(x, y)), DROP_RADIUS);
     if (!frame) frame = deps.requestFrame(tick);
   };
 
   const onLeave = () => {
     last = null;
+    travelled = 0;
   };
   // Waves belong to the water under them: when the map moves, they are cleared.
   const onMoveStart = () => {
