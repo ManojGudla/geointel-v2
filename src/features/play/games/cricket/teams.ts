@@ -95,3 +95,24 @@ export function saveDifficulty(level: string): void {
     /* as above */
   }
 }
+
+const GRAPHICS_KEY = "manowj.cricket.graphics.v1";
+
+/** "3d" (the default) or "2d", the simple view, as picked last time on this device. */
+export type Graphics = "3d" | "2d";
+
+export function savedGraphics(): Graphics {
+  try {
+    return localStorage.getItem(GRAPHICS_KEY) === "2d" ? "2d" : "3d";
+  } catch {
+    return "3d";
+  }
+}
+
+export function saveGraphics(g: Graphics): void {
+  try {
+    localStorage.setItem(GRAPHICS_KEY, g);
+  } catch {
+    /* as above */
+  }
+}
