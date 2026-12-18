@@ -1,5 +1,35 @@
 # Changelog
 
+## v3.7.26
+
+The last item of the 17 December 2026 list, "logo also not good", and
+three leftovers seen in a screenshot of the live site on 18 December.
+
+### Changed
+- **New logo: a map pin with a clock face** (option A of the four drawn
+  on 17 December). Where you are, and what is there now: the NOW in
+  maNOWj. It is in the header, the browser tab, the home-screen and
+  install icons (Android's adaptive one and the iPhone's), favicon.ico,
+  the landing page and the cricket certificate. The old pin in an orbit
+  ring blurred into a smudge at browser-tab size.
+- **New link preview** (og-image-v4.jpg) with the new logo, under a new
+  file name so WhatsApp, LinkedIn and X fetch it afresh.
+- **Line icons for the last two emoji buttons:** the search box's
+  location button is a crosshair, like the map's own, and "Show 3D
+  buildings" has a building.
+- **The seven shortcuts under the search box fit on one line** from a
+  1280px laptop up, side panel open. The line icons had pushed the
+  seventh (Guide) half out of sight at the edge.
+
+### Added
+- `scripts/make-brand-images.mjs` draws every icon file and the link
+  preview from `public/icons/mark.svg`, in a real browser. It replaces
+  `scripts/make-icons.py`, which drew a monogram retired before the orbit
+  logo and would have put it back if run.
+- A unit test keeps the header's logo and the icon files the same drawing,
+  and checks every icon the page and the manifest name exists at the size
+  it claims.
+
 ## v3.7.25
 
 The third round of the 17 December 2026 list: "change the layout, and

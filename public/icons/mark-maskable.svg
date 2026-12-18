@@ -5,17 +5,17 @@
     zone so no phone's crop shape cuts into it. Same drawing as mark.svg.
   -->
   <defs>
-    <linearGradient id="tileMask" x1="0.1" y1="0" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#8f82ff"/>
-      <stop offset="0.5" stop-color="#6d5bff"/>
-      <stop offset="1" stop-color="#4f3fe0"/>
+    <linearGradient id="tileMask" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6d5bff"/>
+      <stop offset="1" stop-color="#3a2bb8"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#tileMask)"/>
   <g transform="translate(256 256) scale(0.72) translate(-256 -256)">
-    <ellipse cx="256" cy="300" rx="190" ry="66" transform="rotate(-18 256 300)" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="22"/>
-    <path d="M256 438 C214 372 134 312 134 220 A122 122 0 1 1 378 220 C378 312 298 372 256 438 Z" fill="#ffffff" stroke="#5b4cf0" stroke-width="20" stroke-linejoin="round"/>
-    <circle cx="256" cy="218" r="48" fill="#5b4cf0"/>
-    <circle cx="412" cy="248" r="30" fill="#2dd4bf" stroke="#ffffff" stroke-width="12"/>
+    <path d="M256 80C164 80 100 148 100 236c0 100 106 176 156 220 50-44 156-120 156-220 0-88-64-156-156-156Z" fill="#ffffff"/>
+    <circle cx="256" cy="232" r="86" fill="#4f3fe0"/>
+    <path d="M256 232V170" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+    <path d="M256 232l44 30" stroke="#2dd4bf" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="256" cy="232" r="16" fill="#ffffff"/>
   </g>
 </svg>

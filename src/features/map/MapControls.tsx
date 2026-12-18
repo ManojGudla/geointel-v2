@@ -1,6 +1,7 @@
 import { useMapStore, type Basemap } from "@/stores/mapStore";
 import { useShow3D } from "./useShow3D";
 import { ImageryDate } from "./ImageryDate";
+import { AppIcon } from "@/components/AppIcon";
 import "./MapControls.css";
 
 const BASEMAPS: Array<{ id: Basemap; label: string; note: string }> = [
@@ -61,7 +62,8 @@ export function MapControls() {
         aria-pressed={is3D}
         title={is3D ? "Flatten the map back to 2D" : "Tilt the map and zoom in far enough for building shapes to load"}
       >
-        {is3D ? "🏙️ 3D is on: switch back to 2D" : "🏙️ Show 3D buildings"}
+        <AppIcon name="property" size={16} />
+        {is3D ? "3D is on: switch back to 2D" : "Show 3D buildings"}
       </button>
     </div>
   );

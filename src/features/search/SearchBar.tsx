@@ -14,6 +14,7 @@ import { useRunAnalysis } from "@/features/analysis/useRunAnalysis";
 import type { Location, SearchSuggestion } from "@/types/location";
 import "./SearchBar.css";
 import { track } from "@/services/analytics";
+import { AppIcon } from "@/components/AppIcon";
 
 /**
  * Select what the person picked, then fill in the street address.
@@ -436,7 +437,12 @@ export function SearchBar() {
           aria-label={geolocation.status === "locating" ? "Locating you" : "Use my location"}
           title="Use my location"
         >
-          <span aria-hidden="true">📍</span>
+          {/* A crosshair, like the map's own locate button, not a red pin
+              emoji: a lone pin read as "drop a pin", and drew differently on
+              every phone (18 December 2026). */}
+          <span aria-hidden="true" className="search-bar__locate-icon">
+            <AppIcon name="locate" size={20} />
+          </span>
           {/* Label drops away on a phone, where it was squeezing the search
               field itself down to a couple of visible words. */}
           <span className="search-bar__locate-label">{geolocation.status === "locating" ? "Locating…" : "Use My Location"}</span>
