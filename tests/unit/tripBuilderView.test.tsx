@@ -71,6 +71,18 @@ describe("Make My Trip, the planner", () => {
     expect(day.textContent).toContain("↳ travel time unknown");
   });
 
+  it("says a stop where you already are is right here, not '0 m, about 1 min' (17 December 2026)", async () => {
+    const here: TripPlan = {
+      ...PLAN,
+      days: [{ ...PLAN.days[0]!, stops: [{ ...PLAN.days[0]!.stops[0]!, name: "Charminar", leg: { distanceMeters: 0, minutes: 1, source: "OSRM" } }, PLAN.days[0]!.stops[1]!] }],
+    };
+    await renderBuilder(async () => here);
+    fireEvent.click(screen.getByRole("button", { name: "Build plan" }));
+    const day = await screen.findByRole("region", { name: "Day 1" });
+    expect(day.textContent).toContain("↳ Right here");
+    expect(day.textContent).not.toContain("0 m, about 1 min");
+  });
+
   it("lets the visitor reorder and remove stops, then re-measures their order", async () => {
     const build = vi.fn(async () => PLAN);
     await renderBuilder(build);
@@ -80,6 +92,19 @@ describe("Make My Trip, the planner", () => {
     fireEvent.click(screen.getByRole("button", { name: "Re-measure my order" }));
     await waitFor(() => expect(build).toHaveBeenCalledTimes(2));
     expect((build.mock.calls[1]![1] as { stops: Array<{ name: string }> }).stops.map((s) => s.name)).toEqual(["Laad Bazaar", "Mecca Masjid"]);
+  });
+
+  it("opens Directions to each stop from the stop before it, by the plan's mode (17 December 2026)", async () => {
+    const { useRouteStore } = await import("../../src/stores/routeStore");
+    await renderBuilder(async () => PLAN);
+    fireEvent.click(screen.getByRole("button", { name: "Build plan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Directions to Laad Bazaar" }));
+    expect(useRouteStore.getState()).toMatchObject({ isPanelOpen: true, mode: "walk", from: { name: "Mecca Masjid" }, to: { name: "Laad Bazaar", lat: 17.3611 } });
+    // The day's first stop starts at the selected place.
+    fireEvent.click(screen.getByRole("button", { name: "Directions to Mecca Masjid" }));
+    expect(useRouteStore.getState()).toMatchObject({ from: { name: "Charminar" }, to: { name: "Mecca Masjid" } });
+    useRouteStore.getState().clear();
+    useRouteStore.setState({ isPanelOpen: false, mode: "car" });
   });
 
   it("draws the numbered stops and each day's line on the map", async () => {

@@ -3,7 +3,8 @@ import geojsonvt from "geojson-vt";
 import vtpbf from "vt-pbf";
 import { VectorTile } from "@mapbox/vector-tile";
 import Pbf from "pbf";
-import { areaTags, poiTags, siteFromTiles, TILES_SITE_SOURCE } from "../../api/_lib/propertySiteTiles";
+import { areaTags, poiTags, siteFromTiles, tileHeight, TILES_SITE_SOURCE } from "../../api/_lib/propertySiteTiles";
+import { buildingHeight } from "../../src/lib/buildingHeight";
 import { loadTile, resetOpenFreeMap, tileFor, tilesAround, tilesBuiltAt, type LoadedTile } from "../../api/_lib/openfreemap";
 import { analyzeProperty } from "../../src/features/property/propertyAnalyzer";
 
@@ -149,6 +150,36 @@ describe("siteFromTiles", () => {
 
   it("gives nothing when the tiles show nothing here", () => {
     expect(siteFromTiles([tile({ poi: [point(POINT.lon - dLon(400), POINT.lat, { class: "fuel", subclass: "fuel", name: "HP" })] })], POINT, AT)).toBeNull();
+  });
+});
+
+describe("the building's height from the tiles", () => {
+  /*
+    Reported 17 December 2026: "building height it is not showing". With
+    Overpass down, every building read from the tiles came back as
+    { building: "yes" } and Property Intelligence called it one floor,
+    3.2 m (assumed). The tiles carry the height: at Wave Rock the live 3D
+    layer had 59 m for the same building.
+  */
+  it("keeps a real height, and says where it came from", () => {
+    const site = siteFromTiles([tile({ building: [polygon(square(POINT.lon, POINT.lat, 20), { render_height: 59, render_min_height: 0 })] })], POINT, AT)!;
+    expect(site.building!.tags).toEqual({ building: "yes", "height:tiles": "59" });
+    const analysis = analyzeProperty(null, site, "land");
+    expect(analysis.building).toMatchObject({ heightMeters: 59, heightSource: "tiles", levels: null });
+  });
+
+  it("leaves out OpenMapTiles' 5 m stand-in, which means no height is mapped", () => {
+    const site = siteFromTiles([tile({ building: [polygon(square(POINT.lon, POINT.lat, 20), { render_height: 5, render_min_height: 0 })] })], POINT, AT)!;
+    expect(site.building!.tags).toEqual({ building: "yes" });
+    expect(tileHeight(5)).toBeNull();
+    expect(tileHeight(33)).toBe(33);
+    expect(tileHeight(undefined)).toBeNull();
+  });
+
+  it("never lets the tiles' height outrank a mapped height or mapped floors", () => {
+    expect(buildingHeight({ building: "yes", "height:tiles": "40", height: "28.8" })).toMatchObject({ meters: 28.8, source: "mapped" });
+    expect(buildingHeight({ building: "yes", "height:tiles": "40", "building:levels": "10" })).toMatchObject({ meters: 32, source: "floors" });
+    expect(buildingHeight({ building: "yes", "height:tiles": "40" })).toMatchObject({ meters: 40, source: "tiles" });
   });
 });
 

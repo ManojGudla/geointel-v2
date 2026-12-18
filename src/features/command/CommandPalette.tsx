@@ -95,8 +95,9 @@ export function CommandPalette() {
         available: true,
         run: () => document.querySelector<HTMLInputElement>(".search-bar__input")?.focus(),
       },
-      // Second in the list because this is now the "All tools" button in the
-      // header, and the agents are the feature people most often never find.
+      // Second in the list because the agents are the feature people most
+      // often never find. (The header's "All features" button opens the
+      // picture menu in features/launcher; this list is one tap from there.)
       { id: "agents", label: "AI agents: explain this place", icon: "🤖", available: true, run: () => openSection("ai") },
       { id: "directions", label: "Start directions", icon: "🧭", available: !!location, requiresLocation: true, run: () => openDirections(location ?? undefined) },
       {

@@ -3,6 +3,9 @@
   "private": true,
   "version": "3.3.0",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "dev:phone": "vite --host",
@@ -26,6 +29,8 @@
     "@turf/turf": "^7.4.0",
     "@vercel/analytics": "^2.0.1",
     "framer-motion": "^11",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.94.0",
     "maplibre-gl": "^4",
     "pbf": "^3.3.0",
     "react": "^18",

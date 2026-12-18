@@ -41,6 +41,9 @@
 }
 
 .quick-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
@@ -268,4 +271,10 @@
   .quick-actions__next-go {
     min-height: 44px;
   }
+}
+
+/* The chips' line icons (17 December 2026) take the brand colour; the words stay full strength. */
+.quick-actions button > svg {
+  flex-shrink: 0;
+  color: var(--color-brand-text);
 }

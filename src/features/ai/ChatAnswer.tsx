@@ -1,4 +1,6 @@
-import type { EvidenceItem } from "@/types/ai";
+import type { EvidenceItem, SuggestedPlace } from "@/types/ai";
+import type { RoutePoint } from "@/stores/routeStore";
+import { PlaceDirections } from "@/features/routing/PlaceDirections";
 import { EvidenceList, removedNotice } from "./AgentEvidence";
 import { useEffect, useState } from "react";
 import { useMotionPreference } from "@/hooks/useMotionPreference";
@@ -19,6 +21,7 @@ export function ChatAnswer({
   animate,
   factsOnly = false,
   mapActions,
+  places,
 }: {
   text: string;
   sources?: string[];
@@ -33,6 +36,8 @@ export function ChatAnswer({
   factsOnly?: boolean;
   /** For an answer from a map search: see the places on the map, or their full list. */
   mapActions?: { onShowMap: () => void; onShowList: () => void };
+  /** The places the answer names, each with a Directions button. */
+  places?: { items: SuggestedPlace[]; from?: RoutePoint | null; onGo?: () => void };
 }) {
   const motionEnabled = useMotionPreference();
   const words = text.split(/(\s+)/);
@@ -98,6 +103,7 @@ export function ChatAnswer({
             )}
           </div>
         )}
+        {done && places && places.items.length > 0 && <PlaceDirections places={places.items} from={places.from} onGo={places.onGo} />}
         {done && removed && <p className="agent-evidence__removed">{removed}</p>}
         {showEvidence && evidence && <EvidenceList items={evidence} />}
         {showSources && sources && (

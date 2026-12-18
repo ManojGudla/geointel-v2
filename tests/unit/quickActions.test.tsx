@@ -37,7 +37,9 @@ describe("the tools under the search box", () => {
     renderRow();
     const row = document.querySelector(".quick-actions__row")!;
     const labels = [...row.querySelectorAll("button")].map((b) => b.textContent!.replace(/\s+/g, " ").trim());
-    expect(labels).toEqual(["🧭 Directions", "📊 What's here", "🏗️ Site plans", "📍 Nearby ▾", "📏 Measure", "📄 Report", "💡 Guide"]);
+    expect(labels).toEqual(["Directions", "What's here", "Site plans", "Nearby ▾", "Measure", "PDF report", "Guide"]);
+    // Each with its line icon, hidden from screen readers (emoji until 17 December 2026).
+    for (const button of row.querySelectorAll("button")) expect(button.querySelector('svg[aria-hidden="true"]'), button.textContent!).not.toBeNull();
     // No second row of chips until asked for.
     expect(screen.queryByRole("button", { name: /Fuel/ })).toBeNull();
   });
@@ -70,7 +72,7 @@ describe("the tools under the search box", () => {
     renderRow();
     fireEvent.click(screen.getByRole("button", { name: /Guide/ }));
     const guide = document.getElementById("quick-actions-guide")!;
-    for (const tool of ["Search", "Directions", "What's here", "Site plans", "Nearby", "Measure", "Report", "Ask maNOWj"]) {
+    for (const tool of ["Search", "Directions", "What's here", "Site plans", "Nearby", "Measure", "PDF report", "Ask maNOWj"]) {
       expect(guide.textContent).toContain(tool);
     }
     fireEvent.click(screen.getByRole("button", { name: "Full guide" }));

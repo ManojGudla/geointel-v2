@@ -69,14 +69,17 @@ export function CityMap({ city }: { city: City }) {
 
     (async () => {
       try {
-        const [maplibre, basemaps] = await Promise.all([
+        const [maplibre, basemaps, protocols] = await Promise.all([
           import("maplibre-gl"),
           import("@/features/map/basemaps"),
+          import("@/features/map/mapProtocols"),
           import("maplibre-gl/dist/maplibre-gl.css"),
         ]);
         if (cancelled) return;
 
         const gl = maplibre.default;
+        // The street map loads through backup:// (mapProtocols.ts).
+        protocols.ensureMapProtocols(gl.addProtocol);
         const instance = new gl.Map({
           container,
           style: basemaps.buildBasemapStyle("standard"),

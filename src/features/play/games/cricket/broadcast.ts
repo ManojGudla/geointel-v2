@@ -1,5 +1,5 @@
 import type { Shot } from "./shots";
-import { BATTING, FIELDING, STAND, UMPIRE, drawHuman, runPose, type Pose } from "./human";
+import { BATTING, FIELDING, STAND, UMPIRE, drawHuman, runPose, type Kit, type Pose } from "./human";
 
 /**
  * The broadcast-view renderer.
@@ -191,7 +191,8 @@ function drawField(ctx: CanvasRenderingContext2D, c: Cam) {
     );
   }
   // Ad boards along the back boundary.
-  const boards = ["maNOWj", "GEOINTEL", "PLAY", "maNOWj", "GEOINTEL", "PLAY", "maNOWj"];
+  // The app's own name: "GEOINTEL" was its old name, still on the boards until 17 December 2026.
+  const boards = ["PLAY", "CRICKET", "maNOWj", "PLAY", "maNOWj", "PLAY", "maNOWj", "CRICKET", "PLAY"];
   const bw = 16;
   for (let i = 0; i < 9; i++) {
     const x0 = -72 + i * bw;
@@ -330,7 +331,7 @@ function drawStumps(ctx: CanvasRenderingContext2D, c: Cam, z: number, brokenFor:
 }
 
 /** The batter in his stance, with the bat held in both hands. batAngle: degrees, 0 = toe straight down, + toward the leg side (screen right). */
-function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, lean: number) {
+function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, lean: number, kit: Kit = BATTING) {
   const s = p.s;
   const rad = (batAngle * Math.PI) / 180;
   // The hands travel round the body with the bat: low by the back pad in the
@@ -353,7 +354,7 @@ function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, le
     crouch: 0.15,
     facing: 1,
   };
-  drawHuman(ctx, p.x, p.y, s, BATTING, pose, { l: { x: hands.x - 0.03, y: hands.y + 0.02 }, r: { x: hands.x + 0.03, y: hands.y - 0.03 } });
+  drawHuman(ctx, p.x, p.y, s, kit, pose, { l: { x: hands.x - 0.03, y: hands.y + 0.02 }, r: { x: hands.x + 0.03, y: hands.y - 0.03 } });
   // The bat.
   const hx = p.x + hands.x * s;
   const hy = p.y + hands.y * s;
@@ -422,6 +423,8 @@ export interface SceneFrame {
   stumpsBrokenFor: number | null;
   umpire: "none" | "out" | "four" | "six" | "wide";
   excite: number;
+  /** The two sides' colours: yours batting, theirs in the field. The default kits without. */
+  kits?: { batting: Kit; fielding: Kit };
 }
 
 const FIELDERS: Array<[number, number]> = [
@@ -436,6 +439,8 @@ const FIELDERS: Array<[number, number]> = [
 ];
 
 export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFrame) {
+  const BATTING_KIT = f.kits?.batting ?? BATTING;
+  const FIELDING_KIT = f.kits?.fielding ?? FIELDING;
   drawStadium(ctx, c, f.t, f.excite);
   drawField(ctx, c);
   drawPitch(ctx, c);
@@ -444,7 +449,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
   for (const [x, z] of FIELDERS) {
     if (z > 18) continue;
     const p = project(c, x, 0, z);
-    if (p) drawHuman(ctx, p.x, p.y, p.s, FIELDING, READY);
+    if (p) drawHuman(ctx, p.x, p.y, p.s, FIELDING_KIT, READY);
   }
   // Keeper and two slips, crouched behind the stumps.
   for (const [x, z, pose] of [
@@ -453,7 +458,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
     [0.25, -2.2, KEEPER],
   ] as const) {
     const p = project(c, x, 0, z);
-    if (p) drawHuman(ctx, p.x, p.y, p.s, { ...FIELDING, gloves: pose === KEEPER, pads: pose === KEEPER }, pose);
+    if (p) drawHuman(ctx, p.x, p.y, p.s, { ...FIELDING_KIT, gloves: pose === KEEPER, pads: pose === KEEPER }, pose);
   }
 
   const ballBehindBatter = f.ball && f.ball.z < 0.45;
@@ -483,14 +488,14 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
   }
 
   const bat = project(c, 0.32, 0, 0.95);
-  if (bat) drawBatter(ctx, bat, f.batAngle, f.batLean);
+  if (bat) drawBatter(ctx, bat, f.batAngle, f.batLean, BATTING_KIT);
 
   if (f.ball && !ballBehindBatter) drawBall(ctx, c, f.ball, f.trail);
 
   // Bowler's end: stumps, non-striker, umpire, bowler (nearest last).
   drawStumps(ctx, c, PITCH_LENGTH, null);
   const ns = project(c, -2.1, 0, PITCH_LENGTH - 0.9);
-  if (ns) drawHuman(ctx, ns.x, ns.y, ns.s, { ...BATTING, skin: "#9a6a45" }, { ...READY, facing: -1, lean: 0.05 });
+  if (ns) drawHuman(ctx, ns.x, ns.y, ns.s, { ...BATTING_KIT, skin: "#9a6a45" }, { ...READY, facing: -1, lean: 0.05 });
   const ump = project(c, -0.95, 0, PITCH_LENGTH + 2.4);
   if (ump) drawHuman(ctx, ump.x, ump.y, ump.s, UMPIRE, umpirePose(f.umpire, f.t));
 
@@ -501,7 +506,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
     const runX = r <= 1 ? 0.55 - r * 0.25 : 0.3 + (r - 1) * 0.9;
     const p = project(c, runX, 0, runZ);
     if (p) {
-      const kit = { ...FIELDING, number: "11" };
+      const kit = { ...FIELDING_KIT, number: "11" };
       let pose: Pose;
       if (r <= 0.82) {
         pose = runPose(r * 30, -1, 0.7 + r * 0.4);
@@ -706,7 +711,7 @@ const AERIAL_FIELDERS: Array<[number, number]> = [
   [0.3, -2],
 ];
 
-export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, fl: Flight, excite: number) {
+export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, fl: Flight, excite: number, kits?: SceneFrame["kits"]) {
   ctx.fillStyle = "#3b4566";
   ctx.fillRect(0, 0, W, H);
   // Sits a little high so the scoreboard strip at the bottom never hides the ball.
@@ -790,11 +795,11 @@ export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, 
     ctx.beginPath();
     ctx.arc(sx + 1.5, sy + 1.5, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#e0e4ee";
+    ctx.fillStyle = kits?.fielding.shirt ?? "#e0e4ee";
     ctx.beginPath();
     ctx.arc(sx, sy, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#14306e";
+    ctx.fillStyle = kits?.fielding.trim ?? "#14306e";
     ctx.beginPath();
     ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
     ctx.fill();
@@ -810,7 +815,7 @@ export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, 
     ] as const) {
       const z = start === 0 ? along * PITCH_LENGTH : PITCH_LENGTH - along * PITCH_LENGTH;
       const [sx, sy] = S(off, z);
-      ctx.fillStyle = "#4c5fe0";
+      ctx.fillStyle = kits?.batting.shirt ?? "#4c5fe0";
       ctx.beginPath();
       ctx.arc(sx, sy, 5, 0, Math.PI * 2);
       ctx.fill();
@@ -821,7 +826,7 @@ export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, 
       [PITCH_LENGTH + 0.6, -0.8],
     ] as const) {
       const [sx, sy] = S(off, z);
-      ctx.fillStyle = "#4c5fe0";
+      ctx.fillStyle = kits?.batting.shirt ?? "#4c5fe0";
       ctx.beginPath();
       ctx.arc(sx, sy, 5, 0, Math.PI * 2);
       ctx.fill();

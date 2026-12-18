@@ -1,5 +1,179 @@
 # Changelog
 
+## v3.7.25
+
+The third round of the 17 December 2026 list: "change the layout, and
+icons and more interactive ai agents … people unable to understand where
+the remaining features [are] and how to use, make it easy and simple and
+interactive".
+
+### Added
+- **"All features".** The header button (was "All tools", a plain list of
+  names) opens a picture menu of every main feature: 17 tiles in six groups
+  (Find a place, Ask the AI, Check a property, Get around, Explore the map,
+  Play), each saying in one line what it is for and doing it when tapped. A
+  tile that needs a place uses the one picked, or the middle of the map. On
+  a phone it is a three-across app grid that fits about one screen. The
+  list of every tool by name is one tap on; Ctrl/Cmd+K still opens it.
+- **"See everything you can do"** leads the empty side panel and the
+  first-visit card, and the tour's step points at the new button.
+- **AI agents ask on.** Each agent answer ends with three "Ask next"
+  questions for its kind ("Hotels near here", "Where is the nearest ATM?").
+  A tap opens Ask maNOWj and asks it there about the same place, answered
+  from the map with real places and Directions buttons. A test checks that
+  every one is a question the chat answers that way.
+
+### Changed
+- **One icon set.** The section rail, the header and the quick-action chips
+  use Lucide's line icons (ISC licence) instead of emoji, which every phone
+  drew differently; the open section shows its icon in a pill.
+- **The map credit on a phone** folds to its (i) button five seconds after
+  it shows, as the OpenStreetMap Foundation's attribution guidelines allow,
+  instead of covering the basemap button until the first drag.
+
+## v3.7.24
+
+The second round of the 17 December 2026 list: "property intelligence and
+ask manowj and make my trip and ai agents need to be accurate … location
+pdf … it need to show road blockages in live and accurate".
+
+### Fixed
+- **The area report crashed** when it was closed and opened again, or
+  opened before a place was picked: it called a hook after an early return,
+  so React threw. A new test reads every component and hook in `src/` and
+  fails on a hook called after an early return or inside an if, a loop or
+  a switch.
+- **"How far is Golconda Fort from here?"** was answered "I do not have data
+  for Golconda Fort", and "how far is Charminar from Golconda Fort" moved the
+  map. Ask maNOWj now finds both places, measures the straight line and the
+  route by the asked mode, and answers with a Directions button, without the
+  AI. It reads "distance to/between", "how do I get to", "directions to",
+  "how long to reach", and "X ki route", "X kitna door hai", "X entha dooram".
+- **Food questions.** "Where can I eat biryani near here?" now searches
+  restaurants (dishes and eating words count), and places with the dish in
+  their name come first; the answer says the map lists no menus.
+- **Make My Trip** put two restaurants in a row (Paradise, then Domino's 10 m
+  later) and a chain before local places. Meals are now one in three stops,
+  local places come first, a nearby sight goes between two meals, and a stop
+  you're at reads "Right here".
+- **AI answers naming places from memory.** A sentence that names a place
+  ("… Museum", "… Masjid", "Hotel …") that is not in the evidence, the
+  question or the help is dropped, like one with an unknown number.
+- **"The Charminar is 19 meters tall."** A mapped height now says it is the
+  outline's height; minarets mapped as separate parts can be taller.
+
+### Added
+- **Location PDF.** "Download PDF" in the area report writes a real PDF:
+  the place, its address, coordinates and Plus Code, the property and
+  building height, the closest place of each kind within 1 km (also new on
+  screen), what is mapped around it, the weather and air, a picture of the
+  map with the place marked, and links to open it elsewhere. It works where
+  printing does not (in-app browsers). jsPDF 4.2.1 loads only when asked.
+  The quick action is now "PDF report".
+- **Road problems on a route.** The Directions panel lists, and the map
+  draws, problems on the route shown: live closures, road works, accidents,
+  queues and flooding from TomTom once the site has a `TOMTOM_API_KEY`
+  (TomTom's free plan; no key is set yet, and until then it says live
+  closures aren't checked), and roads OpenStreetMap shows as being built,
+  labelled "mapped, not live". The live check covers it.
+
+## v3.7.23
+
+Asked for 17 December 2026 (first round of a longer list): "in plan
+outside india for travel, movies like district, redbus these apps wont be
+available fix that … if any location suggest means need to get the
+directions … building height it is not showing … cricket game peope unable
+to play fix that one and need to get feel like real game".
+
+### Fixed
+- **Booking apps abroad.** The Travel planner offered IRCTC, redBus,
+  BookMyShow and District, and "Book a ride" offered Rapido and Ola, for a
+  place anywhere in the world. Both now offer the apps that work where the
+  place is: the region comes from the selected place's country, then the
+  browser's time zone, then India, and "Booking apps for" switches it by
+  hand. Abroad that means Trainline, National Rail, Omio, Amtrak, VIA Rail,
+  12Go or Rome2rio for trains; National Express, FlixBus, Greyhound, 12Go or
+  Rome2rio for buses; Google showtimes, cinemas on Google Maps or Fandango
+  for films; and Bolt, Lyft, Grab or Careem beside Uber for rides (Grab
+  instead of Uber in Southeast Asia, where Uber no longer runs). A route
+  page is prefilled only where its address scheme was checked
+  (Trainline, 12Go, Rome2rio); the others open their own search and say so.
+- **Building height.** With Overpass down, Property Intelligence read
+  every building from the map tiles as one floor, 3.2 m (assumed), although
+  the tiles carry its height (59 m at Wave Rock). It now shows "About 59 m
+  (from the map's building data)". A mapped height or mapped floors still
+  come first, and the tiles' 5 m stand-in still means "not mapped".
+- **Cricket on phones.** The shot buttons were below the screen on a phone,
+  a finger on the pitch could not scroll down to them, and starting needed
+  a tap "on the ground". Games now have a one-line header on phones (the
+  description is behind ⓘ); the pitch leaves room for DEFEND, STROKE and
+  LOFT on any phone; and a start screen inside the pitch has the team, the
+  difficulty, a big "Start batting" button and a three-line how-to. A first
+  match starts on Easy; the last choices are kept on the device.
+
+### Added
+- **Directions for every suggested place.** Ask maNOWj's nearby answers
+  list the places they name, each with Directions from where it searched
+  (the chat closes so the route shows on a phone). The agents' answers and
+  the agent team's report list the places they name from their evidence,
+  with Directions. Each Make My Trip stop has Directions from the stop
+  before it, by the plan's mode.
+- **Cricket teams.** Bat for India, Australia, England, Pakistan, South
+  Africa, New Zealand, Sri Lanka, West Indies, Bangladesh or Afghanistan,
+  in that side's colours, against another side in theirs; the scoreboard
+  shows your team. Names and colours only, no badges. The stadium boards
+  now say maNOWj instead of the old GEOINTEL name.
+
+## v3.7.22
+
+Asked for 17 December 2026: "it should not fail any feature in future … re
+check and fix all". Every feature was checked live first: all 21 checks
+passed, with Overpass still down and its features answered from the
+map-tile backup.
+
+### Fixed
+- The landing page's map (/ai-map-search) showed no satellite photos, only
+  the sea colour behind the tour. Its tiles use the deepest:// loader
+  (v3.7.x, sharper satellite photos), which only the main map registered,
+  so the browser refused every tile ('URL scheme "deepest" is not
+  supported'). Every map now registers the loaders it needs
+  (src/features/map/mapProtocols.ts), and a test fails if a new map forgets.
+- "Show countdown" in the admin dashboard now works. The maintenance page
+  counts down to the estimated completion when it is a length of time
+  ("About 30 minutes") or a clock time ("10:30 PM", read as India time
+  unless it says UTC). Other text shows as before.
+
+### Added
+- The street and terrain maps switch to Esri's matching maps when their own
+  provider (OpenStreetMap, OpenTopoMap) fails or doesn't answer within 8
+  seconds. A provider that fails 3 times in a row is skipped for 2 minutes,
+  so the map doesn't wait on a dead server. Before, either one being down
+  or blocking the site left a grey map.
+- The six-hourly live check now also covers:
+  - one picture from each map provider that visitors' browsers load
+    directly (street, terrain, satellite, dark and the two backups);
+  - the rain radar and one of its pictures;
+  - the earthquakes layer.
+
+  A provider being down is a warning, not a failure, as for every outside
+  service.
+
+### Future-proofing
+- The site now runs on Node.js 24 on Vercel (`"engines"` in package.json),
+  and the checks on GitHub test on Node.js 24. Before, the version was
+  whatever the Vercel project settings said. Vercel switched Node.js 20 off
+  on 1 October 2026, and 22 is next. Node.js 24 is supported until April
+  2028. One tile-loader line needed a change to run on it.
+- The whole test suite also passes with the clock set to 23 December 2026,
+  1 June 2027, 1 January 2028 and 15 July 2031, so no test or feature
+  breaks on a date.
+
+### Checked, nothing to change
+- npm reports a security problem in MapLibre 4 (GHSA-jrc7-96c5-q579). It
+  can only be used through a map credit written by someone else, and every
+  credit on this site is the app's own text. Moving to MapLibre 5 or 6 is a
+  bigger change, left for later.
+
 ## v3.7.21
 
 Asked for 16 December 2026.

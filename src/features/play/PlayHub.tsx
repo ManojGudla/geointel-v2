@@ -37,6 +37,7 @@ export function PlayHub() {
 
   const [view, setView] = useState<View>({ kind: "hub" });
   const [category, setCategory] = useState<CategoryId | "all">("all");
+  const [showAbout, setShowAbout] = useState(false);
 
   const stats = usePlayStore((s) => s.stats);
   const soundEnabled = usePlayStore((s) => s.soundEnabled);
@@ -76,6 +77,8 @@ export function PlayHub() {
     }
   }, [isOpen]);
 
+  useEffect(() => setShowAbout(false), [view.kind]);
+
   if (!isOpen) return null;
 
   const progress = levelProgress(stats.xp);
@@ -93,7 +96,8 @@ export function PlayHub() {
   return (
     <div ref={dialogRef} className="play" role="dialog" aria-modal="true" aria-label="maNOWj PLAY">
       <div className="play__sheet">
-        <header className="play__head">
+        {/* In a game on a phone the header is one line, so the game gets the screen; its tagline is behind ⓘ. */}
+        <header className={`play__head${view.kind === "game" ? " play__head--game" : ""}${showAbout ? " play__head--about" : ""}`}>
           <div className="play__title">
             <h2>
               <span aria-hidden="true">🎮</span> maNOWj PLAY
@@ -101,6 +105,17 @@ export function PlayHub() {
             <p>{subtitle()}</p>
           </div>
           <div className="play__head-actions">
+            {view.kind === "game" && (
+              <button
+                type="button"
+                className="play__icon-btn play__about"
+                onClick={() => setShowAbout((v) => !v)}
+                aria-expanded={showAbout}
+                aria-label="About this game"
+              >
+                ⓘ
+              </button>
+            )}
             {view.kind !== "hub" && (
               <button type="button" className="play__back" onClick={backToHub}>
                 ← All games

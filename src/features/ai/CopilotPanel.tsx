@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAiStore } from "@/stores/aiStore";
 import { useLocationStore } from "@/stores/locationStore";
@@ -18,6 +18,7 @@ import { useShellStore } from "@/stores/shellStore";
 import "./CopilotPanel.css";
 import { describeAiFailure } from "./aiErrors";
 import { placeKeyOf, useMapQuestions } from "./useMapQuestions";
+import { placesNamedIn, startPoint } from "@/features/routing/PlaceDirections";
 
 export function CopilotPanel() {
   const isOpen = useAiStore((s) => s.isCopilotOpen);
@@ -108,7 +109,14 @@ export function CopilotPanel() {
         if (outcome.reply) {
           historyFor(placeKey);
           justAnswered.current = true;
-          addMessage({ role: "assistant", content: outcome.reply.content, model: MAP_SEARCH_MODEL, mapResult: outcome.reply.mapResult, isError: outcome.reply.isError });
+          addMessage({
+            role: "assistant",
+            content: outcome.reply.content,
+            model: MAP_SEARCH_MODEL,
+            mapResult: outcome.reply.mapResult,
+            isError: outcome.reply.isError,
+            ...(outcome.reply.places?.length ? { places: outcome.reply.places, placesFrom: outcome.reply.placesFrom } : {}),
+          });
           if (outcome.reply.isError) setDraft((current) => current || trimmed);
           return;
         }
@@ -145,6 +153,15 @@ export function CopilotPanel() {
     is3D,
   };
   const suggestions = copilotSuggestions(copilotContext);
+
+  // A follow-up tapped under an agent's answer: asked here, once, as soon as the chat is free.
+  const queuedQuestion = useAiStore((s) => s.queuedQuestion);
+  useEffect(() => {
+    if (!isOpen || isAsking || !queuedQuestion) return;
+    const question = useAiStore.getState().takeQueuedQuestion();
+    if (question) void ask(question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isAsking, queuedQuestion]);
 
   const content = (
     <>
@@ -194,6 +211,13 @@ export function CopilotPanel() {
               removedSentences={m.removedSentences}
               animate={i === messages.length - 1 && !!justAnswered.current}
               factsOnly={!!m.aiUnavailable}
+              places={{
+                // A map answer's own places; an AI answer's, the places in its evidence that it names.
+                items: m.places ?? placesNamedIn(m.content, m.evidence),
+                from: m.placesFrom ? startPoint(m.placesFrom) : null,
+                // On a phone the chat covers the route: close it so the route shows.
+                onGo: close,
+              }}
               mapActions={
                 i === lastMapAnswer
                   ? {

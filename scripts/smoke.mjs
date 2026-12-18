@@ -21,6 +21,10 @@
  * Only FAILs make the run fail.
  *
  * One AI question is asked (a single short agent answer) unless --no-ai.
+ *
+ * It also fetches one small picture from each map provider that visitors'
+ * browsers load directly (street, terrain, satellite and dark maps, and the
+ * Esri backups), since no route of ours touches those.
  */
 
 const args = process.argv.slice(2);
@@ -56,7 +60,26 @@ const CHECKS = [
   { name: "Officials", path: `/api/officials?${qs({ country: "India", countryCode: "IN", state: "Telangana", city: "Hyderabad" })}`, expect: (d) => Array.isArray(d.officials) },
   { name: "News", path: `/api/news?${qs({ place: "Hyderabad", area: "Gachibowli" })}`, expect: (d) => Array.isArray(d.articles) && d.articles.length > 0 },
   { name: "Directions", path: `/api/route?${qs({ fromLat: 17.385, fromLon: 78.4867, toLat: 17.4474, toLon: 78.3762, mode: "car" })}`, expect: (d) => d && typeof d === "object" },
+  // Road problems on a short Hitech City route (v3.7.24). Live closures need a TomTom key; without one this still reads the map tiles.
+  {
+    name: "Road problems on a route",
+    path: "/api/road-issues",
+    method: "POST",
+    body: { line: [[78.3762, 17.4474], [78.3815, 17.4475], [78.3874, 17.4435]] },
+    expect: (d) => Array.isArray(d.issues) && typeof d.live === "boolean",
+    warnIf: (d) => (!d.mappedChecked ? "the map tiles for roads being built didn't answer" : null),
+    noteIf: (d) => (d.live ? "live check by TomTom" : "no live check (no TomTom key)"),
+  },
   { name: "Air quality", path: `/api/live?${qs({ layer: "air-quality", ...HYD })}`, expect: (d) => d && typeof d === "object" },
+  // The live map layers (17 December 2026): only air quality was asked before.
+  {
+    name: "Rain radar",
+    path: `/api/live?${qs({ layer: "radar" })}`,
+    expect: (d) => typeof d.tileUrl === "string" && d.tileUrl.includes("{z}"),
+    // Then one picture of India from the frame it named, as a visitor's map loads it.
+    next: (d) => ({ name: "Rain radar picture", url: d.tileUrl.replace("{z}", "3").replace("{x}", "5").replace("{y}", "3"), image: true }),
+  },
+  { name: "Earthquakes", path: `/api/live?${qs({ layer: "earthquakes", window: "day" })}`, expect: (d) => Array.isArray(d.events) },
   { name: "Imagery dates", path: "/api/imagery-versions", expect: (d) => Array.isArray(d.versions) },
   // The anonymous visit count (src/features/analytics/visitCount.ts). Vercel
   // serves this script only while Web Analytics is switched on for the
@@ -92,6 +115,29 @@ const CHECKS = [
     : []),
 ];
 
+/*
+  The map pictures themselves (17 December 2026). Visitors' browsers load
+  them straight from the providers, not through the site, so no route above
+  ever asked them: had OpenStreetMap blocked the site, every check would
+  still have passed over a grey map. One small tile of India from each
+  (src/features/map/basemaps.ts, tileBackup.ts). Down is an outside
+  service, so a WARN; the street and terrain maps then switch to their Esri
+  backup by themselves.
+*/
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+// OpenStreetMap's tile policy asks for a User-Agent that says who is asking.
+const TILE_HEADERS = { "User-Agent": "maNOWj-live-check/1.0 (+https://www.manowj.com)", Referer: "https://www.manowj.com/" };
+CHECKS.push(
+  ...[
+    { name: "Street map tiles", url: "https://tile.openstreetmap.org/4/11/7.png" },
+    { name: "Street map backup tiles", url: `${ESRI}/World_Street_Map/MapServer/tile/4/7/11` },
+    { name: "Terrain map tiles", url: "https://a.tile.opentopomap.org/4/11/7.png" },
+    { name: "Terrain map backup tiles", url: `${ESRI}/World_Topo_Map/MapServer/tile/4/7/11` },
+    { name: "Satellite map tiles", url: `${ESRI}/World_Imagery/MapServer/tile/4/7/11` },
+    { name: "Dark map tiles", url: `${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/4/7/11` },
+  ].map((check) => ({ ...check, image: true }))
+);
+
 /** Errors a route reports when an OUTSIDE service failed: a WARN, not a FAIL. */
 const PROVIDER_CODES = new Set(["PROVIDER_UNAVAILABLE", "NO_RESULT", "NO_ROUTE", "RATE_LIMITED", "AI_UNAVAILABLE"]);
 
@@ -100,6 +146,15 @@ async function run(check) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), check.timeoutMs ?? 30_000);
   try {
+    if (check.image) {
+      const res = await fetch(check.url, { headers: TILE_HEADERS, signal: ctrl.signal });
+      const type = res.headers.get("content-type") ?? "";
+      const bytes = (await res.arrayBuffer()).byteLength;
+      const ms = Date.now() - started;
+      return res.ok && type.startsWith("image/") && bytes > 0
+        ? { level: "PASS", ms }
+        : { level: "WARN", ms, why: `outside service: HTTP ${res.status}, ${type || "no type"}, ${bytes} bytes` };
+    }
     const res = await fetch(base + check.path, {
       method: check.method ?? "GET",
       headers: check.body ? { "Content-Type": "application/json" } : { Accept: check.html ? "text/html" : check.script ? "*/*" : "application/json" },
@@ -136,9 +191,11 @@ async function run(check) {
     if (!check.expect(data)) return { level: "FAIL", ms, why: "answered 200 without the data it promises" };
     const warn = check.warnIf?.(data);
     // A pass that came from a backup says so, so a reader can see Overpass is still down.
-    return warn ? { level: "WARN", ms, why: warn } : { level: "PASS", ms, why: check.noteIf?.(data) };
+    return warn ? { level: "WARN", ms, why: warn } : { level: "PASS", ms, why: check.noteIf?.(data), data };
   } catch (error) {
     const ms = Date.now() - started;
+    // A map provider that cannot be reached is an outside service too.
+    if (check.image) return { level: "WARN", ms, why: `outside service: ${ctrl.signal.aborted ? "timed out" : String(error)}` };
     return { level: ctrl.signal.aborted ? "WARN" : "FAIL", ms, why: ctrl.signal.aborted ? "timed out (slow outside service?)" : String(error) };
   } finally {
     clearTimeout(timer);
@@ -146,11 +203,15 @@ async function run(check) {
 }
 
 const results = [];
-for (const check of CHECKS) {
+const queue = [...CHECKS];
+while (queue.length) {
+  const check = queue.shift();
   const r = await run(check);
   results.push({ ...check, ...r });
   const mark = r.level === "PASS" ? "PASS" : r.level === "WARN" ? "WARN" : "FAIL";
   console.log(`${mark}  ${check.name.padEnd(28)} ${String(r.ms).padStart(6)} ms${r.why ? `  ${r.why}` : ""}`);
+  // A check whose answer names something to fetch next (the radar's picture).
+  if (r.level === "PASS" && check.next && r.data) queue.unshift(check.next(r.data));
 }
 
 const fails = results.filter((r) => r.level === "FAIL");

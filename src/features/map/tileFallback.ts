@@ -73,7 +73,7 @@ export interface TileFallbackDeps {
   cropToTile: (image: Blob, sx: number, sy: number, size: number) => Promise<ArrayBuffer>;
 }
 
-async function cropToTileInBrowser(image: Blob, sx: number, sy: number, size: number): Promise<ArrayBuffer> {
+export async function cropToTileInBrowser(image: Blob, sx: number, sy: number, size: number): Promise<ArrayBuffer> {
   const bitmap = await createImageBitmap(image);
   try {
     if (typeof OffscreenCanvas !== "undefined") {
@@ -128,9 +128,9 @@ export async function loadTileWithFallback(url: string, signal: AbortSignal, dep
       continue;
     }
     if (!response.ok) continue;
-    const image = await response.blob();
-    if (up === 0) return { data: await image.arrayBuffer() };
-    return { data: await deps.cropToTile(image, sx, sy, size) };
+    // The tile itself goes to MapLibre as it came; only a parent is decoded and cut.
+    if (up === 0) return { data: await response.arrayBuffer() };
+    return { data: await deps.cropToTile(await response.blob(), sx, sy, size) };
   }
   throw new Error(`No imagery for this tile, or for any of the ${levels} levels above it`);
 }

@@ -14,6 +14,7 @@ import { selectMapPoint } from "@/features/location/selectPoint";
 import { nextStep } from "./nextStep";
 import { NEAR_ME_CHIPS, useNearMeSearch } from "@/features/location/NearMeChips";
 import { useHelpStore } from "@/stores/helpStore";
+import { AppIcon } from "@/components/AppIcon";
 import "./QuickActions.css";
 
 /**
@@ -61,7 +62,7 @@ const GUIDE: Array<[string, string]> = [
   ["🏗️ Site plans", "construction nearby, the news, and the official plan portals"],
   ["📍 Nearby", "fuel, ATMs, hospitals and more near you, or near the place"],
   ["📏 Measure", "distances and areas on the map"],
-  ["📄 Report", "a printable report for the place, to save as a PDF"],
+  ["📄 PDF report", "everything about the place, with a map, as a PDF to download"],
   ["✨ Ask maNOWj", "any question about the place, in plain words"],
 ];
 
@@ -270,7 +271,7 @@ export function QuickActions() {
           onClick={run(() => directionsFromHere())}
           title={needsPlace ? "Pick a place first. This will take you to the search box" : isMe ? "Get directions from where you are" : "Get directions to this place"}
         >
-          🧭 Directions
+          <AppIcon name="directions" size={15} /> Directions
         </button>
         {/* No longer wearing the needs-place styling: these two answer for
             the centre of the view when nothing is chosen, so there is no
@@ -280,7 +281,7 @@ export function QuickActions() {
           onClick={runHere(() => showPlaceTab("evidence"))}
           title={needsPlace ? "See what is mapped at the centre of this view, with its sources" : "See what is mapped around this place, with its sources"}
         >
-          📊 What's here
+          <AppIcon name="whatsHere" size={15} /> What&apos;s here
         </button>
         {/* The reason many people open this app at all: what is being built
             around a place, and where its approved plans are held. It was a
@@ -290,7 +291,7 @@ export function QuickActions() {
           onClick={runHere(() => showPlaceTab("site"))}
           title={needsPlace ? "Construction and site plans around the centre of this view" : "Construction nearby and where this place's site plans are held"}
         >
-          🏗️ Site plans
+          <AppIcon name="sitePlans" size={15} /> Site plans
         </button>
         <button
           type="button"
@@ -300,7 +301,7 @@ export function QuickActions() {
           className={drawer === "nearby" ? "quick-actions__open" : undefined}
           title="Fuel, ATMs, hospitals and more near you, or everything near this place"
         >
-          📍 Nearby <span aria-hidden="true">▾</span>
+          <AppIcon name="nearby" size={15} /> Nearby <span aria-hidden="true">▾</span>
         </button>
         {/* Measure needs no place - you can measure anywhere on the map - so
             it is never in the "needs a place" state. */}
@@ -312,7 +313,7 @@ export function QuickActions() {
           }}
           title="Measure a distance on the map"
         >
-          📏 Measure
+          <AppIcon name="measure" size={15} /> Measure
         </button>
         {/* The printable report was three taps away, inside the Ask section,
             and most people never found it. It is the thing people actually
@@ -322,9 +323,9 @@ export function QuickActions() {
         <button
           type="button"
           onClick={runHere(openReport)}
-          title={needsPlace ? "A printable report for the centre of this view" : "A printable report for this place. Save it as a PDF"}
+          title={needsPlace ? "A PDF report for the centre of this view" : "A PDF report for this place: download or print it"}
         >
-          📄 Report
+          <AppIcon name="report" size={15} /> PDF report
         </button>
         {/* There was a 3D button here too. It did exactly what "Show 3D
             buildings" in Layers does, so the row had two switches for one
@@ -338,7 +339,7 @@ export function QuickActions() {
           className={drawer === "guide" ? "quick-actions__open" : undefined}
           title="What each of these does, in one line each"
         >
-          💡 Guide
+          <AppIcon name="guide" size={15} /> Guide
         </button>
       </div>
 

@@ -52,6 +52,7 @@ describe("API router", () => {
       "population",
       "property",
       "reverse-geocode",
+      "road-issues",
       "route",
       "satellite",
       "site",

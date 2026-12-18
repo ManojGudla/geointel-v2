@@ -54,6 +54,8 @@ const MUST_NOT_CACHE: Record<string, string> = {
   "admin/maintenance.ts": "authenticated, and its answer depends on the caller",
   "admin/submissions.ts": "returns other people's submitted data",
   "health.ts": "a liveness probe answered from cache is not a liveness probe",
+  // A POST of the visitor's own route: where they are and where they are going.
+  "road-issues.ts": "the body is the visitor's own route, from where they are to where they are going",
 };
 
 /** Public geographic data, keyed only by the query string. */

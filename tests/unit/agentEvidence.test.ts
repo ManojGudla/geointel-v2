@@ -127,6 +127,34 @@ describe("evidence the agents gather themselves (mock providers)", () => {
     expect(g.items.some((i) => /police/i.test(i.label) && i.value.startsWith("1 (closest: Sultan Bazar Police Station"))).toBe(true);
   });
 
+  it("keeps where each named closest place is, for its Directions button, and never invents one", async () => {
+    // 17 December 2026: "if any location suggest means need to get the directions".
+    const full = {
+      status: 200,
+      body: {
+        ...NEARBY.body,
+        counts: { hospitals: 18, cafes: 1 },
+        closest: {
+          hospitals: { name: "Urban Primary Health Centre", distanceMeters: 258, lat: 17.4, lon: 78.44 },
+          cafes: { name: "cafes", distanceMeters: 120, lat: 17.41, lon: 78.44 },
+        },
+      },
+    };
+    routes.answers = { "reverse-geocode": PLACE, weather: WEATHER, nearby: full };
+    const g = await gatherForAgent("travel", BANJARA, request());
+    expect(g.items.find((i) => i.label === "Hospitals and clinics within 1 km")!.place).toEqual({
+      name: "Urban Primary Health Centre",
+      lat: 17.4,
+      lon: 78.44,
+      distanceMeters: 258,
+    });
+    // An unnamed place has no name to show, and the old list items have no position: no button.
+    expect(g.items.find((i) => /^Cafés|^Cafes/i.test(i.label))?.place).toBeUndefined();
+    routes.answers = { "reverse-geocode": PLACE, weather: WEATHER, nearby: NEARBY };
+    const old = await gatherForAgent("travel", { lat: 17.5, lon: 78.5 }, request());
+    expect(old.items.find((i) => i.label === "Hospitals and clinics within 1 km")!.place).toBeUndefined();
+  });
+
   it("numbers the evidence in a fixed order, whatever answered first", async () => {
     routes.answers = { "reverse-geocode": PLACE, weather: WEATHER, nearby: NEARBY };
     const g = await gatherForAgent("travel", BANJARA, request());

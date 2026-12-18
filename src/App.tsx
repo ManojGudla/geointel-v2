@@ -40,6 +40,7 @@ const AboutPanel = lazyWithRetry(() => import("@/features/about/AboutPanel").the
 
 const AreaReport = lazyWithRetry(() => import("@/features/report/AreaReport").then((m) => ({ default: m.AreaReport })));
 const PlayHub = lazyWithRetry(() => import("@/features/play/PlayHub").then((m) => ({ default: m.PlayHub })));
+const FeatureLauncher = lazyWithRetry(() => import("@/features/launcher/FeatureLauncher").then((m) => ({ default: m.FeatureLauncher })));
 const PrivacyPanel = lazyWithRetry(() => import("@/features/privacy/PrivacyPanel").then((m) => ({ default: m.PrivacyPanel })));
 const AdminDashboard = lazyWithRetry(() => import("@/features/admin/AdminDashboard").then((m) => ({ default: m.AdminDashboard })));
 const SystemStatusPage = lazyWithRetry(() => import("@/features/status/SystemStatusPage").then((m) => ({ default: m.SystemStatusPage })));
@@ -67,6 +68,7 @@ import { FreeToUseNotice } from "@/features/notice/FreeToUseNotice";
 import { FeatureTour } from "@/features/tour/FeatureTour";
 import { NetworkStatus } from "@/components/NetworkStatus";
 import { LazyPanel } from "@/components/LazyPanel";
+import { useLauncherStore } from "@/stores/launcherStore";
 import { useFeedbackStore } from "@/stores/feedbackStore";
 import { useHelpStore } from "@/stores/helpStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -108,6 +110,7 @@ export default function App() {
   const aboutOpen = useAboutStore((s) => s.isOpen);
   const reportOpen = useReportStore((s) => s.isOpen);
   const gamesOpen = useGamesStore((s) => s.isOpen);
+  const launcherOpen = useLauncherStore((s) => s.isOpen);
   const privacyOpen = usePrivacyStore((s) => s.isOpen);
 
   // No router in this app (see plugins/vite-plugin-api.ts's comment on why
@@ -316,6 +319,10 @@ export default function App() {
 
       <LazyPanel label="Area report" isOpen={reportOpen}>
         <AreaReport />
+      </LazyPanel>
+
+      <LazyPanel label="Everything you can do" isOpen={launcherOpen}>
+        <FeatureLauncher />
       </LazyPanel>
 
       <LazyPanel label="maNOWj PLAY" isOpen={gamesOpen}>

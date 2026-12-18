@@ -39,6 +39,35 @@
   cursor: pointer;
 }
 
+.report-toolbar__print:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.report-toolbar__secondary {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-brand-600);
+  border-radius: var(--radius-md);
+  background: #fff;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-brand-700);
+  cursor: pointer;
+}
+
+.report-toolbar {
+  flex-wrap: wrap;
+}
+
+.report-toolbar__error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-align: right;
+}
+
 .report-toolbar__close {
   padding: var(--space-2) var(--space-4);
   border: 1px solid #cfd6e4;

@@ -101,6 +101,56 @@ describe("ordering and picking stops", () => {
     };
     expect(pickStops(candidates, ["parks", "cafes"], 3).map((s) => s.name)).toEqual(["P2", "C1", "P1"]);
   });
+
+  /*
+    Seen live 17 December 2026 at Charminar ("make my trip … need to be
+    accurate"): a four-stop day was Charminar, Paradise, then Domino's 10 m
+    later, then the clock tower: two restaurants in a row, one a chain.
+  */
+  it("holds meals to one in three stops, and tops them up only when nothing else is left", () => {
+    const candidates = {
+      attractions: [
+        { name: "Charminar", category: "attractions", lat: 17.3616, lon: 78.4747, distanceMeters: 0 },
+        { name: "Mahboob Chowk Clock Tower", category: "attractions", lat: 17.3625, lon: 78.4705, distanceMeters: 460 },
+      ],
+      restaurants: [
+        { name: "Paradise", category: "restaurants", lat: 17.3622, lon: 78.4747, distanceMeters: 67 },
+        { name: "Domino's", category: "restaurants", lat: 17.3622, lon: 78.4748, distanceMeters: 70 },
+        { name: "Hotel Nayab", category: "restaurants", lat: 17.364, lon: 78.475, distanceMeters: 300 },
+      ],
+      parks: [],
+    };
+    const four = pickStops(candidates, ["attractions", "restaurants", "parks"], 4).map((s) => s.name);
+    expect(four.filter((n) => ["Paradise", "Domino's", "Hotel Nayab"].includes(n))).toHaveLength(2);
+    expect(four).toEqual(["Charminar", "Paradise", "Mahboob Chowk Clock Tower", "Hotel Nayab"]);
+    const three = pickStops(candidates, ["attractions", "restaurants", "parks"], 3).map((s) => s.name);
+    expect(three).toEqual(["Charminar", "Paradise", "Mahboob Chowk Clock Tower"]);
+  });
+
+  it("puts chains after the local places of their kind, and takes one name once", () => {
+    const candidates = {
+      restaurants: [
+        { name: "Domino's", category: "restaurants", lat: 0, lon: 0.001, distanceMeters: 10 },
+        { name: "Shah Ghouse", category: "restaurants", lat: 0, lon: 0.005, distanceMeters: 500 },
+      ],
+      cafes: [
+        { name: "Shah Ghouse", category: "cafes", lat: 0, lon: 0.006, distanceMeters: 520 },
+        { name: "Nimrah", category: "cafes", lat: 0, lon: 0.002, distanceMeters: 50 },
+      ],
+    };
+    const names = pickStops(candidates, ["restaurants", "cafes"], 3).map((s) => s.name);
+    expect([...names].sort()).toEqual(["Domino's", "Nimrah", "Shah Ghouse"]);
+    expect(names.indexOf("Shah Ghouse")).toBeLessThan(names.indexOf("Domino's"));
+  });
+
+  it("puts something between two meals when it can", () => {
+    const stops = [
+      { name: "Paradise", category: "restaurants", lat: 0, lon: 0.001 },
+      { name: "Nimrah", category: "cafes", lat: 0, lon: 0.0015 },
+      { name: "Clock Tower", category: "attractions", lat: 0, lon: 0.004 },
+    ];
+    expect(nearestNextOrder({ lat: 0, lon: 0 }, stops).map((s) => s.name)).toEqual(["Paradise", "Clock Tower", "Nimrah"]);
+  });
 });
 
 describe("building a trip (mock providers)", () => {

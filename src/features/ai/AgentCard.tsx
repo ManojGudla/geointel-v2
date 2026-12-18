@@ -11,6 +11,8 @@ import { describeAiFailure } from "./aiErrors";
 import { useAgentAnchor } from "./agentAnchor";
 import { AgentEvidence } from "./AgentEvidence";
 import { formatAiText } from "@/lib/formatAiText";
+import { PlaceDirections, placesNamedIn } from "@/features/routing/PlaceDirections";
+import { FOLLOW_UPS } from "./agentFollowUps";
 
 const NOTHING_PENDING: ContextPending = { gis: false, weather: false, nearby: false, route: false, officials: false };
 
@@ -23,6 +25,7 @@ export function AgentCard({
 }) {
   const run = useAiStore((s) => s.agentRuns[definition.kind]);
   const setAgentRun = useAiStore((s) => s.setAgentRun);
+  const askInChat = useAiStore((s) => s.askInChat);
   const location = useLocationStore((s) => s.selectedLocation);
   // Where to look, never what to say: the server fetches the facts itself.
   const anchor = useAgentAnchor();
@@ -117,6 +120,23 @@ export function AgentCard({
             <AgentEvidence result={run.result} />
           ) : (
             <p className="agent-card__result">{formatAiText(run.result.summary)}</p>
+          )}
+          {/* The places the answer names, with directions there: a suggestion should not be a dead end. */}
+          {!stale && (
+            <PlaceDirections
+              places={placesNamedIn([run.result.summary, ...(run.result.findings ?? []).map((f) => f.text)].join(" "), run.result.evidence)}
+            />
+          )}
+          {/* What to ask next: one tap asks it in the chat, about this place (17 December 2026). */}
+          {!stale && (
+            <div className="agent-card__next" role="group" aria-label="Ask next">
+              <span>Ask next</span>
+              {FOLLOW_UPS[definition.kind].map((question) => (
+                <button key={question} type="button" onClick={() => askInChat(question)}>
+                  {question}
+                </button>
+              ))}
+            </div>
           )}
           {run.result.sources.length > 0 && <span className="agent-card__sources">Based on: {run.result.sources.join(", ")}</span>}
           {/*

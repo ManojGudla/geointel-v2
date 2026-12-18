@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocationStore } from "@/stores/locationStore";
 import { useAnalysisStore } from "@/stores/analysisStore";
+import { useRouteStore } from "@/stores/routeStore";
 import { buildTripPlan } from "@/services/ai";
 import type { TripPlan, TripStop } from "@/types/ai";
 import { useAgentAnchor } from "./agentAnchor";
@@ -74,6 +75,17 @@ export function TripBuilder() {
   };
 
   const remove = (index: number) => setEdited(stops.filter((_, i) => i !== index));
+
+  const setFrom = useRouteStore((s) => s.setFrom);
+  const setRouteMode = useRouteStore((s) => s.setMode);
+  const openDirections = useRouteStore((s) => s.openPanel);
+  /** Directions to a stop: from the stop before it, or from the place for a day's first stop, by the plan's mode. */
+  const goTo = (stop: TripStop, before: TripStop | null, planMode: TripPlan["mode"]) => {
+    if (before) setFrom({ lat: before.lat, lon: before.lon, name: before.name, displayName: before.name });
+    else if (location) setFrom(location);
+    setRouteMode(planMode);
+    openDirections({ lat: stop.lat, lon: stop.lon, name: stop.name, displayName: stop.name });
+  };
 
   const showOnMap = (p: TripPlan) => {
     if (!location) return;
@@ -207,9 +219,23 @@ export function TripBuilder() {
                   {d.stops.map((s, i) => (
                     <li key={`${s.name}-${i}`}>
                       <span className="trip-builder__leg">
-                        {s.leg ? `↳ ${distance(s.leg.distanceMeters)}, about ${s.leg.minutes} min (${s.leg.source})` : "↳ travel time unknown"}
+                        {s.leg
+                          ? s.leg.distanceMeters < 40
+                            ? // A stop where you already are read "0 m, about 1 min" (17 December 2026).
+                              "↳ Right here"
+                            : `↳ ${distance(s.leg.distanceMeters)}, about ${s.leg.minutes} min (${s.leg.source})`
+                          : "↳ travel time unknown"}
                       </span>
                       <strong>{s.name}</strong> <span className="trip-builder__meta">{CATEGORY_LABEL[s.category] ?? "Stop"} · {s.visitMinutes} min (assumed)</span>
+                      {/* From the stop before (or the place for the first), by the plan's own mode: the hop the line above measured. */}
+                      <button
+                        type="button"
+                        className="trip-builder__go"
+                        onClick={() => goTo(s, i === 0 ? null : d.stops[i - 1]!, plan.mode)}
+                        aria-label={`Directions to ${s.name}`}
+                      >
+                        Directions
+                      </button>
                     </li>
                   ))}
                 </ol>

@@ -35,7 +35,16 @@ export const TYPE_DEFAULT_METRES: Record<string, number> = {
   government: 12,
 };
 
-export type HeightSource = "mapped" | "floors" | "type" | "assumed";
+/**
+ * "tiles": the height OpenFreeMap's map tiles carry for the building, used
+ * while Overpass is down (api/_lib/propertySiteTiles.ts). The tiles round
+ * it up to a whole metre and may have worked it out from the floors, so it
+ * is shown as "about", not as a mapped height.
+ */
+export type HeightSource = "mapped" | "floors" | "tiles" | "type" | "assumed";
+
+/** The tag the tile backup puts the tiles' height in, so it is never mistaken for a mapped height. */
+export const TILES_HEIGHT_TAG = "height:tiles";
 
 export interface BuildingHeight {
   meters: number;
@@ -61,6 +70,8 @@ export function buildingHeight(tags: Record<string, string>): BuildingHeight {
   const mapped = parseHeight(tags.height ?? tags["building:height"]);
   if (mapped !== null && mapped > 0 && mapped < 1000) return { meters: Math.round(mapped * 10) / 10, source: "mapped", levels };
   if (levels !== null) return { meters: Math.round(levels * METRES_PER_FLOOR * 10) / 10, source: "floors", levels };
+  const fromTiles = parseHeight(tags[TILES_HEIGHT_TAG]);
+  if (fromTiles !== null && fromTiles > 0 && fromTiles < 1000) return { meters: Math.round(fromTiles), source: "tiles", levels: null };
   const type = tags.building && tags.building !== "yes" ? tags.building : undefined;
   const byType = type ? TYPE_DEFAULT_METRES[type] : undefined;
   if (byType) return { meters: byType, source: "type", levels: null };

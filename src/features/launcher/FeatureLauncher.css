@@ -1,0 +1,242 @@
+/* "Everything you can do" (17 December 2026). A sheet from the bottom on a
+   phone, a centred card on a computer. */
+.launcher-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgba(15, 18, 40, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.launcher {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 100%);
+  max-height: min(88vh, 820px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.launcher__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.launcher__head h2 {
+  margin: 0;
+  font-size: var(--text-xl, 22px);
+  letter-spacing: -0.01em;
+}
+
+.launcher__head p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.launcher__close {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.launcher__body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+}
+
+.launcher__group + .launcher__group {
+  margin-top: var(--space-4);
+}
+
+.launcher__group h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.launcher__tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.launcher__tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 76px;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.launcher__tile:hover,
+.launcher__tile:focus-visible {
+  border-color: var(--color-brand-500);
+  box-shadow: 0 4px 14px rgba(79, 63, 224, 0.14);
+  transform: translateY(-1px);
+}
+
+.launcher__icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-brand-100);
+  color: var(--color-brand-text);
+}
+
+.launcher__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.launcher__text strong {
+  font-size: var(--text-sm);
+}
+
+.launcher__text span {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.launcher__foot {
+  padding: var(--space-2) var(--space-5) var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.launcher__foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-brand-text);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.launcher__foot kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* Two across on a tablet. The phone rule below comes later in the file and
+   sets three, so this needs no lower bound of its own. */
+@media (max-width: 900px) {
+  .launcher__tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .launcher-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .launcher {
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+  }
+
+  .launcher__head {
+    padding: var(--space-3) var(--space-4) var(--space-2);
+  }
+
+  .launcher__head h2 {
+    font-size: 19px;
+  }
+
+  .launcher__body {
+    padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* A phone gets an app grid: three across, icon and name, the way a home
+     screen looks, so the whole menu fits in about one screen. The one-line
+     descriptions are for the bigger screens. */
+  .launcher__tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .launcher__tile {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding: var(--space-2) 4px;
+    text-align: center;
+  }
+
+  .launcher__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+
+  .launcher__text {
+    align-items: center;
+  }
+
+  .launcher__text strong {
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+
+  .launcher__text span {
+    display: none;
+  }
+
+  .launcher__group + .launcher__group {
+    margin-top: var(--space-3);
+  }
+
+  .launcher__foot kbd {
+    display: none;
+  }
+}

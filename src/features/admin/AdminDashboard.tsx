@@ -581,7 +581,7 @@ export function AdminDashboard() {
           </label>
 
           <Toggle checked={form.showStatus} onChange={(v) => setForm({ ...form, showStatus: v })} label="Show system status" hint="Lists which services are up on the maintenance page." />
-          <Toggle checked={form.showCountdown} onChange={(v) => setForm({ ...form, showCountdown: v })} label="Show countdown" hint="Shows the estimated completion as a countdown." />
+          <Toggle checked={form.showCountdown} onChange={(v) => setForm({ ...form, showCountdown: v })} label="Show countdown" hint='Counts down on the maintenance page when the estimate is a length of time ("About 30 minutes") or a time ("10:30 PM", read as India time unless you add UTC). Other text shows as it is.' />
 
           <div className="adm-savebar">
             {dirty && (

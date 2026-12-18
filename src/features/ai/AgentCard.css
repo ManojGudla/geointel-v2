@@ -142,3 +142,38 @@
   overflow-wrap: anywhere;
 }
 
+
+/* "Ask next": questions the chat answers from the map, one tap each (17 December 2026). */
+.agent-card__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.agent-card__next > span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.agent-card__next button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-brand-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.agent-card__next button:hover,
+.agent-card__next button:focus-visible {
+  border-color: var(--color-brand-500);
+  background: var(--color-brand-100);
+}

@@ -55,8 +55,8 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     targets: [".app-header__tools-btn"],
-    title: "All tools",
-    text: "Every feature in one list. Tap it, then type what you want to do, like \"report\" or \"satellite\".",
+    title: "All features",
+    text: "Every feature as a big button that says what it does. Tap one to start: directions, the PDF report, the AI, the games and more.",
   },
   {
     targets: [".app-header__more > button"],

@@ -3,6 +3,7 @@ import { distanceToRingM, metresBetween, pointInPolygon, type LonLat } from "./g
 import { NEARBY_PLACES_MAX, NEXT_TO_M, areaRank } from "./propertySite.js";
 import { TILES_SOURCE, featuresOf, poiTagsFromTile, pointOf, polygonsOf } from "./tileReader.js";
 import type { PropertySite, SiteFeature } from "../../src/types/gis.js";
+import { TILES_HEIGHT_TAG } from "../../src/lib/buildingHeight.js";
 
 /*
   The property lookup's second backup (9 December 2026), read from
@@ -76,21 +77,32 @@ export function areaTags(layer: string, props: Record<string, unknown>): Record<
   return tags;
 }
 
+/**
+ * A building's height in the tiles, or null for OpenMapTiles' stand-in of
+ * exactly 5 m, which means no height or floors are mapped (see
+ * buildingsFromTiles in tileBackups.ts).
+ */
+export function tileHeight(renderHeight: unknown): number | null {
+  const h = typeof renderHeight === "number" ? renderHeight : Number(renderHeight);
+  return Number.isFinite(h) && h > 0 && h !== 5 && h < 1000 ? h : null;
+}
+
 /** What the tiles say is at the point, or null when they show nothing the classifier can use. */
 export function siteFromTiles(tiles: LoadedTile[], point: { lat: number; lon: number }, fetchedAt: string): PropertySite | null {
   const pt: LonLat = [point.lon, point.lat];
 
   // The building: one whose (merged) outline holds the point, or the nearest within NEXT_TO_M of it.
-  let building: { containsPoint: boolean; distance: number } | null = null;
+  let building: { containsPoint: boolean; distance: number; height: number | null } | null = null;
   search: for (const t of tiles) {
     for (const f of featuresOf(t, "building")) {
+      const height = tileHeight(f.properties.render_height);
       for (const polygon of polygonsOf(f, t)) {
         if (pointInPolygon(pt, polygon)) {
-          building = { containsPoint: true, distance: 0 };
+          building = { containsPoint: true, distance: 0, height };
           break search;
         }
         const d = distanceToRingM(pt, polygon.outer);
-        if (d <= NEXT_TO_M && (!building || d < building.distance)) building = { containsPoint: false, distance: Math.round(d) };
+        if (d <= NEXT_TO_M && (!building || d < building.distance)) building = { containsPoint: false, distance: Math.round(d), height };
       }
     }
   }
@@ -141,7 +153,8 @@ export function siteFromTiles(tiles: LoadedTile[], point: { lat: number; lon: nu
           osmType: "way",
           id: 0,
           url: at(point.lat, point.lon, 19),
-          tags: { building: "yes" },
+          // The tiles' height, when they have a real one: without it, every building read as one floor (17 December 2026).
+          tags: { building: "yes", ...(building.height !== null ? { [TILES_HEIGHT_TAG]: String(building.height) } : {}) },
           containsPoint: building.containsPoint,
           distanceMeters: building.distance,
           // Tiles merge neighbouring buildings into one outline, so its size is not this building's.

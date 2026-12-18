@@ -81,6 +81,9 @@ export interface CopilotMessage {
   aiUnavailable?: string;
   /** An answer from a map search: its places are marked on the map. */
   mapResult?: boolean;
+  /** The places a map answer names, closest first, with where the search measured from: each gets a Directions button. */
+  places?: SuggestedPlace[];
+  placesFrom?: { lat: number; lon: number; name: string };
 }
 
 export type AgentKind = "search" | "gis" | "property" | "navigation" | "travel" | "makeMyTrip";
@@ -134,6 +137,22 @@ export interface EvidenceItem {
   /** When the provider answered (ISO 8601), when known. */
   retrievedAt?: string;
   note?: string;
+  /**
+   * The mapped place this fact names, when it names one ("closest: Paradise,
+   * 120 m"), so the screen can offer directions to it (17 December 2026: "if
+   * any location suggest means need to get the directions"). Never shown to
+   * the model, which reads only the table in grounding.ts.
+   */
+  place?: SuggestedPlace;
+}
+
+/** A place an answer suggests, with where it is, for a Directions button. */
+export interface SuggestedPlace {
+  name: string;
+  lat: number;
+  lon: number;
+  /** From where the answer measured, when it says. */
+  distanceMeters?: number;
 }
 
 /** One sentence of an answer and the evidence it cites. Empty = interpretation. */

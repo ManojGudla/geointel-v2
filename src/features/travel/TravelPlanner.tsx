@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useLocationStore } from "@/stores/locationStore";
+import { BOOKING_REGIONS, bookingRegion, regionLabel, type BookingRegion } from "@/lib/bookingRegion";
 import { busLinks, flightLinks, hotelLinks, movieLinks, trainLinks, type ProviderLink } from "./providers";
 import "./TravelPlanner.css";
 
@@ -85,22 +86,53 @@ function CityCategory({
  * scheme supports it. No fake prices, seats, or showtimes - no free
  * service hands those over without a paid partnership, and this project
  * has never fabricated data. See providers.ts for the URL logic.
+ *
+ * The apps follow the region (17 December 2026): India's apps for a place
+ * in India, the apps that work there for a place abroad, and a picker to
+ * switch by hand.
  */
 export function TravelPlanner() {
   const location = useLocationStore((s) => s.selectedLocation);
   const defaultCity = location?.address.city ?? location?.address.district ?? location?.name ?? "";
+  const auto = bookingRegion(location?.address.countryCode);
+  const [picked, setPicked] = useState<BookingRegion | null>(null);
+  const region = picked ?? auto.region;
+  const pickerId = useId();
+
+  const basis =
+    picked !== null
+      ? "chosen by you"
+      : auto.basis === "place"
+        ? `from ${location?.address.country ?? "the selected place"}`
+        : auto.basis === "timeZone"
+          ? "from your time zone"
+          : "the default";
 
   return (
     <div className="travel-planner">
       <p className="travel-planner__intro">
-        Real search links to real providers. GeoIntel doesn't process bookings or show live prices itself. Pick a category, fill in
+        Real search links to real providers. maNOWj doesn't process bookings or show live prices itself. Pick a category, fill in
         the route or city, and open a provider to book.
       </p>
 
+      <div className="travel-planner__region">
+        <label htmlFor={pickerId}>Booking apps for</label>
+        <select id={pickerId} value={region} onChange={(e) => setPicked(e.target.value as BookingRegion)}>
+          {BOOKING_REGIONS.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+        <small>
+          {regionLabel(region)}, {basis}. Each app only works where it operates: check it covers your city.
+        </small>
+      </div>
+
       <RouteCategory icon="✈️" title="Flights" defaultOrigin={defaultCity} buildLinks={flightLinks} />
-      <RouteCategory icon="🚆" title="Trains" defaultOrigin={defaultCity} buildLinks={trainLinks} />
-      <RouteCategory icon="🚌" title="Buses" defaultOrigin={defaultCity} buildLinks={busLinks} />
-      <CityCategory icon="🎬" title="Movies" placeholder="City" defaultCity={defaultCity} buildLinks={movieLinks} />
+      <RouteCategory icon="🚆" title="Trains" defaultOrigin={defaultCity} buildLinks={(o, d) => trainLinks(o, d, region)} />
+      <RouteCategory icon="🚌" title="Buses" defaultOrigin={defaultCity} buildLinks={(o, d) => busLinks(o, d, region)} />
+      <CityCategory icon="🎬" title="Movies" placeholder="City" defaultCity={defaultCity} buildLinks={(c) => movieLinks(c, region)} />
       <CityCategory icon="🏨" title="Hotels" placeholder="City or area" defaultCity={defaultCity} buildLinks={hotelLinks} />
     </div>
   );

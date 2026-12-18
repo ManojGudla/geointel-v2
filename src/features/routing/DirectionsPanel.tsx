@@ -5,6 +5,10 @@ import { panelSlideIn } from "@/lib/motionVariants";
 import { PlaceInput } from "./PlaceInput";
 import { useRoute } from "./useRoute";
 import { bookingLinks } from "./bookingLinks";
+import { RouteIssues } from "./RouteIssues";
+import { bookingRegion } from "@/lib/bookingRegion";
+import { useLocationStore } from "@/stores/locationStore";
+import type { RoutePoint } from "@/stores/routeStore";
 import { arrivalTime, formatDuration, turnIcon } from "./turnIcon";
 import { formatDistance } from "@/features/map/geo";
 import { useRouteStore } from "@/stores/routeStore";
@@ -34,9 +38,17 @@ const MODES: Array<{ id: RouteMode; label: string; icon: string }> = [
  * a turn list where every step is a button that flies the map to that exact
  * manoeuvre and marks it - the behaviour people expect from a maps app.
  */
+/** A route point's country, when it is a geocoded place. */
+function countryOf(point: RoutePoint | null): string | undefined {
+  return point && "address" in point ? point.address.countryCode : undefined;
+}
+
 export function DirectionsPanel() {
   const from = useRouteStore((s) => s.from);
   const to = useRouteStore((s) => s.to);
+  const selectedCountry = useLocationStore((s) => s.selectedLocation?.address.countryCode);
+  // The ride apps that work where the trip starts (or ends, or the place on the map is).
+  const rideRegion = bookingRegion(countryOf(from) ?? countryOf(to) ?? selectedCountry).region;
   const mode = useRouteStore((s) => s.mode);
   const isPanelOpen = useRouteStore((s) => s.isPanelOpen);
   const selectedOption = useRouteStore((s) => s.selectedOption);
@@ -290,6 +302,9 @@ export function DirectionsPanel() {
             </div>
           )}
 
+          {/* Closures, works and roads being built on the route shown (17 December 2026). */}
+          <RouteIssues geometry={(option?.geometry ?? route.geometry) as Array<[number, number]> | undefined} />
+
           {route.note && (
             <p className="directions-panel__source" role="note">
               {route.note}
@@ -303,13 +318,13 @@ export function DirectionsPanel() {
             <div className="directions-panel__booking">
               <strong>Book a ride</strong>
               <div className="directions-panel__booking-links">
-                {bookingLinks(from, to, mode).map((link) => (
+                {bookingLinks(from, to, mode, rideRegion).map((link) => (
                   <a key={link.label} href={link.url} target="_blank" rel="noreferrer">
                     {link.label}
                   </a>
                 ))}
               </div>
-              <small>These open the provider&apos;s own app or site. GeoIntel doesn&apos;t process bookings itself.</small>
+              <small>These open the provider&apos;s own app or site, picked for where you are. maNOWj doesn&apos;t process bookings itself.</small>
             </div>
           )}
         </>

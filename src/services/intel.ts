@@ -67,6 +67,8 @@ export interface NearbyResult {
    * closest places. Absent on answers from before 14 December 2026.
    */
   counts?: Partial<Record<NearbyCategory, number>>;
+  /** The closest place of each kind, from everything found (like `counts`). */
+  closest?: Partial<Record<NearbyCategory, { name: string; distanceMeters: number; lat: number; lon: number }>>;
 }
 
 export async function fetchNearbyResult(
@@ -93,6 +95,7 @@ export async function fetchNearbyResult(
     fetchedAt: data.fetchedAt ?? null,
     ...(data.fallback === "openfreemap" ? { fallback: "openfreemap" as const } : {}),
     ...(data.counts && typeof data.counts === "object" ? { counts: data.counts } : {}),
+    ...(data.closest && typeof data.closest === "object" ? { closest: data.closest } : {}),
   };
 }
 

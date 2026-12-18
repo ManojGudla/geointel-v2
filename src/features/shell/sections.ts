@@ -1,4 +1,5 @@
 import type { ShellSection } from "@/stores/shellStore";
+import type { IconName } from "@/components/AppIcon";
 
 /**
  * The one place that defines what the workspace contains. The rail, the
@@ -21,7 +22,8 @@ import type { ShellSection } from "@/stores/shellStore";
 export interface SectionDef {
   id: ShellSection;
   label: string;
-  icon: string;
+  /** A line icon from AppIcon (emoji until 17 December 2026: each phone drew them differently). */
+  icon: IconName;
   title: string;
   hint: string;
 }
@@ -30,7 +32,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: "place",
     label: "Explore",
-    icon: "📍",
+    icon: "explore",
     title: "Explore this place",
     hint: "What's here: an intelligence score, property, mapped evidence, nearby places, weather and news.",
   },
@@ -49,7 +51,7 @@ export const SECTIONS: SectionDef[] = [
     */
     id: "layers",
     label: "Layers",
-    icon: "🗺️",
+    icon: "layers",
     title: "Map layers & imagery",
     hint: "Satellite and aerial imagery, map style, 3D buildings, search area, live feeds and sharp past imagery back to 2014.",
   },
@@ -60,7 +62,7 @@ export const SECTIONS: SectionDef[] = [
     // they are looking at two different features.
     id: "tools",
     label: "Analyse",
-    icon: "📐",
+    icon: "analyse",
     title: "Analyse this area",
     hint: "Measure distance and area, find what's nearby or nearest, and score a site for a particular use.",
   },
@@ -73,14 +75,14 @@ export const SECTIONS: SectionDef[] = [
     // the agents.
     id: "ai",
     label: "AI",
-    icon: "🤖",
+    icon: "ai",
     title: "AI agents & report",
     hint: "Six AI agents explain this place in plain words. You can also find things on the map, ask a question, or make a report to share.",
   },
   {
     id: "travel",
     label: "Plan",
-    icon: "✈️",
+    icon: "plan",
     title: "Plan a trip",
     hint: "Search flights, trains, buses, hotels and cinemas for wherever you've selected.",
   },

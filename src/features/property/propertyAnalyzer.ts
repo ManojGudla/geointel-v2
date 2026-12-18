@@ -569,6 +569,8 @@ export function heightLine(facts: Pick<BuildingFacts, "heightMeters" | "heightSo
       return `Height: ${facts.heightMeters} m, as mapped${facts.levels ? `, ${facts.levels} floors` : ""}`;
     case "floors":
       return `Height: about ${facts.heightMeters} m, worked out from ${facts.levels} floors at 3.2 m each`;
+    case "tiles":
+      return `Height: about ${facts.heightMeters} m, from the map's building data (OpenFreeMap's tiles round it up to a whole metre, and may have worked it out from the floors)`;
     case "type":
       return `Height: about ${facts.heightMeters} m, the usual height for ${article(facts.kind)} ${facts.kind}: no height or floors are mapped`;
     default:

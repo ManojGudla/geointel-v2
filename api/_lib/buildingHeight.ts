@@ -11,5 +11,5 @@ import { buildingHeight } from "../../src/lib/buildingHeight.js";
  */
 export function estimateBuildingHeight(tags: Record<string, string>): { meters: number; explicit: boolean } {
   const h = buildingHeight(tags);
-  return { meters: h.meters, explicit: h.source === "mapped" || h.source === "floors" };
+  return { meters: h.meters, explicit: h.source === "mapped" || h.source === "floors" || h.source === "tiles" };
 }

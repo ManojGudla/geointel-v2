@@ -88,6 +88,26 @@ describe("a nearby question that names a place (MOCK)", () => {
     expect(screen.getByRole("button", { name: "☰ Full list" })).toBeTruthy();
   });
 
+  it("gives each place it names a Directions button, from where it searched (17 December 2026)", async () => {
+    const { useRouteStore } = await import("../../src/stores/routeStore");
+    searchLocations.mockResolvedValue([CHARMINAR]);
+    fetchNearbyResult.mockResolvedValue(nearbyAnswer([hospital(1, 240), hospital(2, 380), hospital(3, 455), hospital(4, 600)], { hospitals: 18 }));
+
+    ask("hospitals near Charminar");
+
+    const go = await screen.findByRole("button", { name: "Directions to Hospital 2" });
+    // The three it names, and not the fourth.
+    expect(screen.getByRole("button", { name: "Directions to Hospital 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Directions to Hospital 3" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Directions to Hospital 4" })).toBeNull();
+    fireEvent.click(go);
+    expect(useRouteStore.getState()).toMatchObject({ isPanelOpen: true, to: { name: "Hospital 2" }, from: { name: "Charminar", lat: CHARMINAR.lat } });
+    // The chat closes so the route shows on a phone.
+    expect(useAiStore.getState().isCopilotOpen).toBe(false);
+    useRouteStore.getState().clear();
+    useRouteStore.setState({ isPanelOpen: false });
+  });
+
   it("asks a short follow-up ('and schools?') the same way, around the same place", async () => {
     searchLocations.mockResolvedValue([CHARMINAR]);
     fetchNearbyResult.mockResolvedValue(nearbyAnswer([hospital(1, 240)], { hospitals: 1 }));

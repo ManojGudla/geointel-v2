@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import type { MaintenanceState } from "@/services/maintenance";
 import { MaintenanceMessage } from "./MaintenanceMessage";
+import { estimatedEndTime, formatCountdown } from "./countdown";
 import "./MaintenancePage.css";
 
 function formatTimestamp(iso: string | null): string {
@@ -9,6 +11,36 @@ function formatTimestamp(iso: string | null): string {
   } catch {
     return iso;
   }
+}
+
+/**
+ * "Back in 23 min 10 s", ticking each second, when the admin turned on "Show
+ * countdown" and the estimate names a time (countdown.ts). Counted from when
+ * the estimate was saved, so every visitor sees the same end.
+ */
+function Countdown({ state }: { state: MaintenanceState }) {
+  const setAt = state.updatedAt ?? state.startedAt;
+  const end = setAt ? estimatedEndTime(state.estimatedEnd, new Date(setAt)) : null;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!end) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [end?.getTime()]);
+  if (!end) return null;
+  const left = formatCountdown(end.getTime() - now);
+  return (
+    // A timer: screen readers do not announce every second of it.
+    <p className="maintenance-page__countdown" role="timer" aria-live="off">
+      {left ? (
+        <>
+          Back in about <strong>{left}</strong>
+        </>
+      ) : (
+        "Should be back any moment now."
+      )}
+    </p>
+  );
 }
 
 /**
@@ -36,6 +68,8 @@ export function MaintenancePage({ state, lastChecked }: { state: MaintenanceStat
             <strong>Estimated completion:</strong> {state.estimatedEnd}
           </p>
         )}
+
+        {state.showCountdown && <Countdown state={state} />}
 
         {state.showStatus && (
           <div className="maintenance-page__status">

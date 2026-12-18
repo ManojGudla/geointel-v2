@@ -119,7 +119,7 @@ function sentencesOf(text: string): string[] {
 export interface CheckedAnswer {
   findings: AgentFinding[];
   summary: string;
-  /** Sentences dropped because they used a number the evidence does not hold. */
+  /** Sentences dropped because they used a number, or named a place, the evidence does not hold. */
   removed: number;
 }
 
@@ -135,9 +135,60 @@ export interface CheckedAnswer {
  * `alsoAllowed` is other text whose numbers may be used: the question
  * itself, or a help article the Copilot was given.
  */
+/*
+  Places by name (17 December 2026: "ask manowj … and ai agents need to be
+  accurate"). The numbers check let a sentence through that named a place
+  the evidence never mentions, so a model could suggest a museum or a
+  restaurant from memory, closed, moved or miles away, as if it were around
+  the corner. A name that ends in a word for a place you visit ("… Museum",
+  "… Biryani", "… Masjid"), or starts with one ("Hotel …"), must be in the
+  evidence, the question or the help it was given. Its own part is enough
+  ("Nimrah Cafe" for "closest: Nimrah"); a sentence naming a place found
+  nowhere is dropped, like one with an unknown number.
+*/
+const VENUE =
+  "Restaurant|Cafe|Café|Hotel|Hospital|Clinic|Park|Mall|Museum|Temple|Mandir|Mosque|Masjid|Church|Dargah|Gurudwara|Lake|Fort|Palace|Market|Bazaar|Bazar|Bakery|Stadium|Zoo|Beach|Tomb|Tombs|Monument|Biryani|Dhaba|Cinema|Gallery|Garden|Gardens";
+const NAME_WORD = "[A-Z][\\p{L}\\p{N}'’.&-]*";
+const VENUE_LAST = new RegExp(`\\b((?:${NAME_WORD}\\s+(?:(?:of|the|and|&|e|de)\\s+)?)+)(${VENUE})\\b`, "gu");
+const VENUE_FIRST = new RegExp(`\\b(Hotel|Cafe|Café|Restaurant)\\s+((?:${NAME_WORD}(?:\\s+|$))+)`, "gu");
+
+const normal = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** Words that start a sentence or a name without being a name ("Try", "Visit", "The"). */
+const NOT_NAMES = new Set(["the", "a", "an", "try", "visit", "see", "go", "head", "stop", "walk", "near", "nearby", "closest", "nearest", "next", "then", "also", "and", "or", "for", "you", "your", "this", "that", "its", "it", "at", "to", "by", "in", "on", "from", "with", "local", "popular", "famous", "historic", "old", "new"]);
+
+/** The places a sentence names by a name with a place word in it, each as its distinctive part ("salar jung"). */
+export function venueNames(sentence: string): Array<{ full: string; own: string }> {
+  const found: Array<{ full: string; own: string }> = [];
+  const add = (full: string, own: string) => {
+    const ownWords = normal(own)
+      .split(" ")
+      .filter((w) => w && !NOT_NAMES.has(w));
+    if (ownWords.length) found.push({ full: normal(full), own: ownWords.join(" ") });
+  };
+  for (const m of sentence.matchAll(VENUE_LAST)) add(`${m[1]}${m[2]}`, m[1]!);
+  for (const m of sentence.matchAll(VENUE_FIRST)) add(`${m[1]} ${m[2]}`, m[2]!);
+  return found;
+}
+
+/** True when every place a sentence names is in the known text, whole or by its own part. */
+export function namesAreKnown(sentence: string, knownText: string): boolean {
+  const known = ` ${knownText} `;
+  return venueNames(sentence).every(({ full, own }) => known.includes(` ${full} `) || known.includes(` ${own} `));
+}
+
 export function checkAnswer(text: string, items: EvidenceItem[], alsoAllowed: string[] = []): CheckedAnswer {
   const known = new Set(items.map((item) => item.id));
   const allowed = allowedNumbers(items);
+  const knownText = normal(
+    [...items.flatMap((item) => [item.label, item.value, item.note ?? "", item.place?.name ?? ""]), ...alsoAllowed].join(" \n ")
+  );
   // Numbers the person wrote themselves, or that a help article states, may be repeated.
   for (const n of numbersIn(alsoAllowed.join(" "))) allowed.add(n);
   const times = timeFragments(items);
@@ -148,7 +199,7 @@ export function checkAnswer(text: string, items: EvidenceItem[], alsoAllowed: st
     const ids = [...sentence.matchAll(CITATION)].flatMap((m) => m[0].match(/E\d+/g) ?? []).filter((id) => known.has(id));
     const clean = sentence.replace(CITATION, "").replace(/\s+([.,;:!?])/g, "$1").trim();
     if (!clean || /^[.,;:!?]+$/.test(clean)) continue;
-    if (numbersIn(withoutTimes(clean, times)).some((n) => !allowed.has(n))) {
+    if (numbersIn(withoutTimes(clean, times)).some((n) => !allowed.has(n)) || !namesAreKnown(clean, knownText)) {
       removed += 1;
       continue;
     }
