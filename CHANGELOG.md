@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.7.29
+
+Asked 18 December 2026: "wave need more realistic ... it need to be more
+interactive".
+
+### Changed
+- **The water bends the map under it.** Where the browser has WebGL (every
+  browser that can draw the map), moving the mouse over water now shows the
+  map itself through the moving surface: streets, labels and satellite
+  photos wobble under the ripples, with the sky's sheen on the steeper faces
+  and the sun's glint on the crests. Still water is left exactly as the map
+  draws it. The picked place's pin stands on the water and is never bent
+  with it. Without WebGL, the light and shade from v3.7.27 are used.
+
 ## v3.7.28
 
 Asked 18 December 2026: "not only driving, add new layer in that I need to
