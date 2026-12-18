@@ -6,6 +6,7 @@ import { useLocationStore } from "@/stores/locationStore";
 import { rippleWaterAtNow } from "./waterMask";
 import { CELL_PX, DAMPING, WaveField } from "./waveField";
 import { createWaterGl, type WaterGl } from "./waterGl";
+import { onWaterDisturb } from "./waterBus";
 import "./WaterRipples.css";
 
 /**
@@ -260,6 +261,20 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     fit();
   };
 
+  // Ships under Map life push the water as they sail (waterBus.ts): rings behind every hull.
+  const offDisturb = onWaterDisturb((x, y, strength) => {
+    if (moving) return;
+    if (!field) fit();
+    const f = field!;
+    const cx = Math.floor(x / CELL_PX);
+    const cy = Math.floor(y / CELL_PX);
+    if (cx < 1 || cy < 1 || cx >= f.w - 1 || cy >= f.h - 1) return;
+    f.resolveAround(cx, cy, RESOLVE_CELLS, waterCell);
+    f.disturb(x / CELL_PX, y / CELL_PX, strength, DROP_RADIUS);
+    watchMap(true);
+    if (!frame) frame = deps.requestFrame(tick);
+  });
+
   map.on("mousemove", onMove);
   map.on("mouseout", onLeave);
   map.on("movestart", onMoveStart);
@@ -273,6 +288,7 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
       map.off("movestart", onMoveStart);
       map.off("moveend", onMoveEnd);
       map.off("resize", onResize);
+      offDisturb();
       clearAll();
       gl?.dispose();
     },

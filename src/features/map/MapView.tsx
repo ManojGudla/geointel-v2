@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import maplibregl, { Map as MapLibreMap, Marker, NavigationControl, FullscreenControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { buildBasemapStyle, OSM_CREDIT } from "./basemaps";
 import { withTileFallback } from "./tileFallback";
 import { ensureMapProtocols } from "./mapProtocols";
 import { WaterRipples } from "./WaterRipples";
+import { useMapLifeStore } from "./life/lifeStore";
+
+/** Ships & planes (for fun): loaded only once someone switches them on. */
+const MapLife = lazy(() => import("./life/MapLife"));
 import { areaView, circlePolygon, wrapLongitude } from "./geo";
 import { useMapStore } from "@/stores/mapStore";
 import { useLocationStore } from "@/stores/locationStore";
@@ -664,6 +668,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     () => (trafficEnabled && trafficAvailable && trafficRefresh !== null ? trafficTileTemplates(trafficRefresh, basemap === "dark") : null),
     [trafficEnabled, trafficAvailable, trafficRefresh, basemap]
   );
+  const lifeOn = useMapLifeStore((s) => s.enabled);
 
   // Dated satellite imagery (features/timeline). Pure URL construction - no
   // request until MapLibre asks for a tile.
@@ -1550,6 +1555,11 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     <div className="map-view">
       <div ref={containerRef} className="map-view__canvas" role="application" aria-label="Interactive map" />
       <WaterRipples mapRef={mapRef} ready={loadPhase === "ready"} />
+      {lifeOn && (
+        <Suspense fallback={null}>
+          <MapLife mapRef={mapRef} ready={loadPhase === "ready"} />
+        </Suspense>
+      )}
       <MapLoadState phase={loadPhase} onRetry={() => setRetryToken((t) => t + 1)} />
     </div>
   );

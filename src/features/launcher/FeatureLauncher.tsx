@@ -10,6 +10,7 @@ import { useReportStore } from "@/stores/reportStore";
 import { useMeasureStore } from "@/stores/measureStore";
 import { useGamesStore } from "@/stores/gamesStore";
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
+import { useMapLifeStore } from "@/features/map/life/lifeStore";
 import { useCommandPaletteStore } from "@/stores/commandPaletteStore";
 import { useTourStore } from "@/features/tour/tourStore";
 import { selectMapPoint } from "@/features/location/selectPoint";
@@ -160,6 +161,13 @@ export function FeatureLauncher() {
       tiles: [
         { id: "cricket", icon: "cricket", title: "Cricket: Super Chase", body: "Bat for your team and chase the target.", run: () => playGame("cricket") },
         { id: "games", icon: "play", title: "All games", body: "maNOWj PLAY: quick games for a break.", run: () => openGames() },
+        {
+          id: "life",
+          icon: "ships",
+          title: "Ships & planes",
+          body: "Boats sail the water and planes fly over, just for fun.",
+          run: () => useMapLifeStore.getState().setEnabled(true),
+        },
       ],
     },
   ];
