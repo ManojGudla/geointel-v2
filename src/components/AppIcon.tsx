@@ -22,6 +22,7 @@ import {
   Route,
   Ruler,
   Search,
+  Ship,
   Sparkles,
   TrafficCone,
   Trophy,
@@ -65,6 +66,7 @@ export const ICONS = {
   cricket: Trophy,
   magic: WandSparkles,
   traffic: TrafficCone,
+  ships: Ship,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

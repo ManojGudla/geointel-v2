@@ -14,6 +14,7 @@ import { GISLayerManager } from "@/features/gis/GISLayerManager";
 import { Buildings3DStatus } from "@/features/map/Buildings3DStatus";
 import { MapControls } from "@/features/map/MapControls";
 import { LiveLayersPanel } from "@/features/live/LiveLayersPanel";
+import { MapLifeToggle } from "@/features/map/life/MapLifeToggle";
 import { TimelinePanel } from "@/features/timeline/TimelinePanel";
 import { MeasureToolbar } from "@/features/measure/MeasureToolbar";
 import { SpatialAnalysisPanel } from "@/features/analysis/SpatialAnalysisPanel";
@@ -158,6 +159,12 @@ export function SidePanel() {
               <section className="side-panel__group">
                 <h3 className="side-panel__group-title">Live data</h3>
                 <LiveLayersPanel />
+              </section>
+            </ErrorBoundary>
+            <ErrorBoundary label="Ships and planes" variant="panel">
+              <section className="side-panel__group">
+                <h3 className="side-panel__group-title">Just for fun</h3>
+                <MapLifeToggle />
               </section>
             </ErrorBoundary>
           </div>

@@ -67,6 +67,11 @@ export const FEATURE_STATUS: FeatureCategory[] = [
       { name: "Live earthquake layer", status: "live", note: "Layers \u2192 Live data. Real USGS feed, last 24 hours or 7 days, sized and coloured by magnitude." },
       { name: "Live weather radar layer", status: "live", note: "Layers \u2192 Live data. Most recent RainViewer precipitation frame as a map overlay." },
       {
+        name: "Ships & planes (for fun)",
+        status: "live",
+        note: "Layers \u2192 Just for fun. Decoration, not real vessels or flights: ships sail only on water and steer clear of land, with foam behind them and, on a computer, ripples in the water; planes cross with shadows and contrails. Tap one.",
+      },
+      {
         name: "Live traffic layer",
         status: "partial",
         note: "Layers \u2192 Live data \u2192 Live traffic: every road coloured by its speed now, with jams, closures and works, from TomTom, refreshed every 2 minutes. Needs the site's TomTom key; TomTom's free plan covers 200,000 traffic tiles a month.",

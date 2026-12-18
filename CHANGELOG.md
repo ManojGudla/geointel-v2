@@ -1,5 +1,22 @@
 # Changelog
 
+## v3.7.30
+
+Asked 18 December 2026: "add ships in water, flights just they are
+flying ... not real data ... need to look realistic and while ship moving
+ripples need to come ... more engaging".
+
+### Added
+- **Ships & planes (for fun)**, under Layers, Just for fun, and in All
+  features. Decoration, and said to be so wherever it is offered. Ships are
+  launched only on water with room round them for their size (container
+  ships only where most of the view is water, never in a city lake), steer
+  away from land before they reach it, slow in the turn, trail white foam,
+  and on a computer push the water so it ripples behind them. Planes cross
+  high above with a shadow on the ground and two contrails. Tap a ship and
+  it toots, with a ring of ripples; tap a plane and it waggles its wings.
+  Off until switched on, and hidden when the device asks for less motion.
+
 ## v3.7.29
 
 Asked 18 December 2026: "wave need more realistic ... it need to be more

@@ -1,0 +1,142 @@
+/* Ships & planes (for fun): engine.ts places these; nothing here takes the
+   map's clicks except the ships and planes themselves. */
+.map-life {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.map-life__trails {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.life-ship,
+.life-plane,
+.life-plane-shadow,
+.life-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.life-ship,
+.life-plane {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.life-ship svg,
+.life-plane svg,
+.life-plane-shadow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A hull sits in the water: a thin, close shadow. */
+.life-ship {
+  filter: drop-shadow(0 1px 1.2px rgba(0, 20, 40, 0.45));
+}
+
+/* A plane is high above: its shadow falls far off and soft (engine.ts offsets it by height). */
+.life-plane-shadow {
+  pointer-events: none;
+  opacity: 0.2;
+  filter: blur(1.6px);
+}
+
+.life-plane {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+/* Navigation lights: a ship's show on the dark map; a plane's always, with its strobe. */
+.life-light {
+  opacity: 0;
+}
+
+.life-light--always,
+.map-life--night .life-light {
+  opacity: 1;
+}
+
+.life-strobe {
+  opacity: 0;
+  animation: life-strobe 1.4s steps(1) infinite;
+}
+
+@keyframes life-strobe {
+  0% {
+    opacity: 1;
+  }
+  8% {
+    opacity: 0;
+  }
+}
+
+/* Toot: a ship rocks once. Waggle: a plane banks left and right, which from above narrows its wings. */
+.life-ship--toot svg {
+  animation: life-toot 0.7s ease-out;
+}
+
+@keyframes life-toot {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.12);
+  }
+}
+
+.life-plane--waggle svg {
+  animation: life-waggle 1s ease-in-out;
+}
+
+@keyframes life-waggle {
+  0%,
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+  25% {
+    transform: scaleY(0.78);
+  }
+  75% {
+    transform: scaleY(0.84);
+  }
+}
+
+.life-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.life-bubble strong {
+  font-size: var(--text-sm);
+}
+
+.life-bubble span {
+  color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-life {
+    display: none;
+  }
+}
