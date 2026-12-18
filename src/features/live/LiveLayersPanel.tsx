@@ -1,8 +1,18 @@
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
 import { useLocationStore } from "@/stores/locationStore";
 import { useMapStore } from "@/stores/mapStore";
-import { aqiBand, useAirQuality, useEarthquakes, useRadarFrame } from "./useLiveLayers";
+import { TRAFFIC_FLOW_MIN_ZOOM, TRAFFIC_INCIDENT_MIN_ZOOM } from "@/services/live";
+import { aqiBand, useAirQuality, useEarthquakes, useRadarFrame, useTrafficStatus } from "./useLiveLayers";
 import "./LiveLayersPanel.css";
+
+/** TomTom's relative0 colours (api/_routes/traffic.ts): speed against the road's free-flow speed. */
+const TRAFFIC_LEGEND = [
+  { color: "#2EAB30", label: "Moving freely" },
+  { color: "#F1BF40", label: "Slower" },
+  { color: "#F18237", label: "Slow" },
+  { color: "#E70704", label: "Crawling or stopped" },
+  { color: "#C1272D", label: "Closed", dashed: true },
+];
 
 function timeAgo(timestamp: number | null): string {
   if (!timestamp) return "";
@@ -38,6 +48,8 @@ export function LiveLayersPanel() {
   const quakes = useEarthquakes();
   const radar = useRadarFrame();
   const air = useAirQuality();
+  const traffic = useTrafficStatus();
+  const trafficProblem = useLiveLayerStore((s) => s.trafficProblem);
 
   const quakeStatus = !enabled.earthquakes
     ? "Off"
@@ -54,6 +66,17 @@ export function LiveLayersPanel() {
       : radar.isError
         ? "Unavailable: RainViewer didn't respond"
         : `Frame from ${timeAgo(radar.data ? radar.data.frameTime * 1000 : null)}`;
+
+  const trafficReady = enabled.traffic && traffic.data?.available === true;
+  const trafficStatus = !enabled.traffic
+    ? "Off"
+    : traffic.isLoading
+      ? "Checking…"
+      : traffic.isError
+        ? "Unavailable: the site didn't answer"
+        : !traffic.data?.available
+          ? "Not set up yet: the site needs a TomTom key"
+          : (trafficProblem ?? (zoom < TRAFFIC_FLOW_MIN_ZOOM ? "On. Zoom in to a city to see the roads" : "Live, refreshed every 2 minutes"));
 
   const band = aqiBand(air.data?.europeanAqi ?? null);
 
@@ -124,6 +147,38 @@ export function LiveLayersPanel() {
         )}
       </div>
 
+      {/* Live traffic everywhere on the map, not only along a route (18 December 2026). */}
+      <div className="live-layers__row">
+        <label className="live-layers__toggle">
+          <input type="checkbox" checked={enabled.traffic} onChange={() => toggle("traffic")} />
+          <span>
+            <strong>🚦 Live traffic</strong>
+            <span className="live-layers__status">{trafficStatus}</span>
+          </span>
+        </label>
+        {trafficReady && (
+          <>
+            <ul className="live-layers__legend" aria-label="What the road colours mean">
+              {TRAFFIC_LEGEND.map((item) => (
+                <li key={item.label}>
+                  <span
+                    className={`live-layers__swatch${item.dashed ? " live-layers__swatch--dashed" : ""}`}
+                    style={{ background: item.color }}
+                    aria-hidden="true"
+                  />
+                  {item.label}
+                </li>
+              ))}
+            </ul>
+            <p className="live-layers__source">
+              Road colours show speed against what the road normally allows. From a city view in (zoom {TRAFFIC_INCIDENT_MIN_ZOOM}),
+              lines and icons mark jams, accidents, closures and road works. Source: TomTom Traffic, updated every minute; the map asks
+              for it again every 2 minutes.
+            </p>
+          </>
+        )}
+      </div>
+
       {/* Air quality is a reading, not an overlay - see useLiveLayers.ts. */}
       <div className="live-layers__row">
         <div className="live-layers__aqi-head">
@@ -166,11 +221,11 @@ export function LiveLayersPanel() {
       </div>
 
       {/* Saying plainly what is not here is part of the feature. A toggle for
-          traffic or flights that produced nothing would cost more trust than
-          their absence does. */}
+          flights that produced nothing would cost more trust than its absence
+          does. */}
       <p className="live-layers__note">
-        Wildfire, live traffic, flight and vessel layers aren&apos;t included: none has a free, keyless public source this app can
-        rely on. They&apos;re left out rather than shown as switches that do nothing.
+        Wildfire, flight and vessel layers aren&apos;t included: none has a free public source this app can rely on. They&apos;re
+        left out rather than shown as switches that do nothing.
       </p>
     </div>
   );

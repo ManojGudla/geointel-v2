@@ -77,6 +77,9 @@ const MUST_CACHE = [
   // only by the snapped coordinates, and the heaviest Overpass query in the
   // app - the edge cache is what keeps it off the free mirrors.
   "site.ts",
+  // Live traffic tiles: the same picture for everyone at a given moment, and
+  // the edge is what keeps a room full of viewers to one set of TomTom tiles.
+  "traffic.ts",
   "weather.ts",
 ];
 

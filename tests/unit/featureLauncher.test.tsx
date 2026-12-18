@@ -45,7 +45,7 @@ describe("the feature launcher", () => {
     for (const title of ["Search", "Nearby places", "What's here", "Ask maNOWj", "AI agents", "Make My Trip", "Property & building", "Site plans", "PDF report", "Directions", "Plan travel", "Measure", "Satellite & layers", "Compare cities", "Take the tour", "Cricket: Super Chase", "All games"]) {
       expect(within(dialog).getByText(title), title).toBeTruthy();
     }
-    expect(dialog.querySelectorAll(".launcher__tile").length).toBe(17);
+    expect(dialog.querySelectorAll(".launcher__tile").length).toBe(18);
   });
 
   it("uses the middle of the map for a tile that needs a place, then opens it", () => {

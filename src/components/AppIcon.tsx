@@ -23,6 +23,7 @@ import {
   Ruler,
   Search,
   Sparkles,
+  TrafficCone,
   Trophy,
   WandSparkles,
 } from "lucide-react";
@@ -63,6 +64,7 @@ export const ICONS = {
   movies: Clapperboard,
   cricket: Trophy,
   magic: WandSparkles,
+  traffic: TrafficCone,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

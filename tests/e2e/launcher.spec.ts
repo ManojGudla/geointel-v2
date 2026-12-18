@@ -14,7 +14,7 @@ test("All features shows every feature as a tile, and a tile does what it says",
   await page.getByRole("button", { name: /All features/ }).click();
   const launcher = page.getByRole("dialog", { name: "Everything you can do" });
   await expect(launcher).toBeVisible();
-  await expect(launcher.locator(".launcher__tile")).toHaveCount(17);
+  await expect(launcher.locator(".launcher__tile")).toHaveCount(18);
 
   // The PDF report, one tap away.
   await launcher.getByRole("button", { name: /^PDF report/ }).click();

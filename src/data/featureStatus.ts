@@ -64,9 +64,13 @@ export const FEATURE_STATUS: FeatureCategory[] = [
       { name: "Fullscreen mode", status: "live" },
       { name: "Map rotation & compass", status: "live" },
       { name: "Smooth pan, zoom & scroll on all devices", status: "live" },
-      { name: "Live traffic layer", status: "planned", note: "No free provider offers real-time traffic data without a paid API." },
       { name: "Live earthquake layer", status: "live", note: "Layers \u2192 Live data. Real USGS feed, last 24 hours or 7 days, sized and coloured by magnitude." },
       { name: "Live weather radar layer", status: "live", note: "Layers \u2192 Live data. Most recent RainViewer precipitation frame as a map overlay." },
+      {
+        name: "Live traffic layer",
+        status: "partial",
+        note: "Layers \u2192 Live data \u2192 Live traffic: every road coloured by its speed now, with jams, closures and works, from TomTom, refreshed every 2 minutes. Needs the site's TomTom key; TomTom's free plan covers 200,000 traffic tiles a month.",
+      },
       { name: "Air quality reading", status: "live", note: "European AQI plus PM2.5, PM10, NO\u2082 and ozone for the selected location, from Open-Meteo (CAMS). Modelled on a coarse grid, so it describes the area rather than the street." },
       {
         name: "Historical satellite imagery timeline",

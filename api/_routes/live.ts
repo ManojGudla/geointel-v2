@@ -16,8 +16,10 @@ import { TtlCache, RateLimiter, fetchWithTimeout } from "../_lib/cache.js";
  *                                    weather provider
  *
  *   excluded   NASA FIRMS wildfires  needs a (free) registered API key
- *              Live traffic          no free source exists at all
  *              Flights / ships       free tiers withdrawn or unusable
+ *
+ *   elsewhere  Live traffic          TomTom, with the site's own key since
+ *                                    18 December 2026: see traffic.ts
  *
  * The excluded ones are not stubbed, faked or shown as "coming soon"
  * toggles that do nothing - they're simply absent, and the panel says why.
