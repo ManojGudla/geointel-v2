@@ -1,5 +1,40 @@
 # Changelog
 
+## v3.7.31
+
+Asked 18 December 2026: "cricket game ... need more realistic ... it need
+to be more interactive" (and on 17 December: "need to get feel like real
+game").
+
+### Added
+- **Cricket in 3D.** The match is now drawn in 3D: a stadium with two
+  tiers of stands, a crowd that jumps, does a Mexican wave and flashes
+  phones when a boundary goes, LED boards round the rope that change to
+  FOUR!, SIX! or WICKET!, sightscreens, floodlights, a mown outfield and a
+  worn pitch, under a sunny sky with shadows. The bowler runs in, bounds and
+  bowls over the top from his own hand; fielders walk in with him; the
+  keeper rises and takes the ball; the umpire signals. The batter plays a
+  real stroke for each shot (a drive, a pull, a cut, a defence, a loft, or a
+  leave), stepping to the ball, with the middle of the bat on the ball at
+  the moment of contact.
+- **Following the ball.** After a shot, a moving camera chases the ball:
+  the nearest fielder runs after it, dives at the rope or takes the catch,
+  the batters run between the wickets or meet mid-pitch after a boundary,
+  and a six lands in the crowd under fireworks.
+- **Replays of fours and sixes**, side-on and slowed down, with a REPLAY
+  badge. A tap skips it.
+- **3D / 2D switch** on the pitch, remembered on the device, for slower
+  phones. A device without WebGL 2 keeps the 2D view, and the 3D view lowers
+  its own detail (sharpness, then shadows) if the device cannot keep a
+  smooth frame rate.
+
+### How it works
+- The timing, the shots and the scoring are unchanged: the 3D view draws
+  the same moments the 2D view did, through a camera built to match the 2D
+  one exactly, so the timing ring is still in the right place.
+- The 3D part (with the three.js library) loads only when the cricket game
+  opens, after the game has started drawing, so it never holds the game up.
+
 ## v3.7.30
 
 Asked 18 December 2026: "add ships in water, flights just they are
