@@ -1,5 +1,22 @@
 # Changelog
 
+## v3.7.27
+
+Reported 18 December 2026 with a screenshot of Hussain Sagar: "water
+effect was not natural", then "borders".
+
+### Changed
+- **Water waves look like water.** The cursor drops a ring where it first
+  touches the water and every 18 px after, instead of dragging a trench
+  that lit up as a white lip and a dark gash. Waves spread twice as fast,
+  so a sweep leaves a wake of overlapping rings, and the light is gentle
+  and in the water's own colours: a sky-white sheen and a deeper blue,
+  never navy.
+- **The waves meet the shore where it is drawn.** On the Standard map the
+  shore is read from the map's own tiles, up to street level, instead of a
+  coarser copy that put it up to 15 px off, in steps. The rings now run on
+  to the shore and fade over the last few pixels.
+
 ## v3.7.26
 
 The last item of the 17 December 2026 list, "logo also not good", and
