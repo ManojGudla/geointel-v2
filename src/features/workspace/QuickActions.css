@@ -33,6 +33,13 @@
   padding-inline: 8px;
 }
 
+/* Icon to word: 4px, which with the 768px column fits all seven on one line
+   from a 1280px laptop with the side panel open (18 December 2026). Two
+   classes, to outrank the generic ".quick-actions button" pill below. */
+.quick-actions .quick-actions__row > button {
+  gap: 4px;
+}
+
 /* The fade only where there is something to scroll to (see QuickActions.tsx). */
 .quick-actions__row--overflowing {
   padding-right: 28px;
