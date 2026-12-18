@@ -19,7 +19,15 @@ vi.mock("../../src/features/map/waterMask", () => ({
   },
 }));
 
-import { MAX_STROKE_PX, WaterRipples, rippleTileZoom, startWaves, type WaveDeps } from "../../src/features/map/WaterRipples";
+import {
+  DROP_SPACING_PX,
+  MAX_STROKE_PX,
+  STEPS_PER_FRAME,
+  WaterRipples,
+  rippleTileZoom,
+  startWaves,
+  type WaveDeps,
+} from "../../src/features/map/WaterRipples";
 import { CALM, CELL_PX, LEARN_PER_STEP, SHORE_CELLS, WaveField } from "../../src/features/map/waveField";
 
 /* ------------------------------------------------------------------ the water surface */
@@ -138,13 +146,39 @@ describe("the water surface", () => {
     let dark = 0;
     for (let i = 0; i < 40 * 40; i++) {
       if (data[i * 4 + 3]! === 0) continue;
-      // Glints are a slightly blue white (236, 248, 255); shade is deep blue (0, 36, 70).
+      // The sheen is a sky white (242, 250, 255); the shade is the water's deeper blue (16, 86, 120).
       if (data[i * 4]! > 200) bright++;
       else dark++;
     }
     expect(bright).toBeGreaterThan(10);
     expect(dark).toBeGreaterThan(10);
     for (let y = 0; y < 40; y++) expect(data[(y * 40 + 37) * 4 + 3]).toBe(0);
+  });
+
+  it("lights the water gently and in its own colours, never a white lip or a navy gash", () => {
+    // 18 December 2026, "water effect was not natural": the old light went up to 55% white and 36% navy.
+    const f = field(60, 60);
+    f.disturb(30, 30, 3, 3.5);
+    for (let k = 0; k < 4; k++) f.step();
+    const data = new Uint8ClampedArray(60 * 60 * 4);
+    f.shade(data);
+    let glint = 0;
+    let shade = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      const a = data[i * 4 + 3]!;
+      if (a === 0) continue;
+      if (data[i * 4]! > 200) glint = Math.max(glint, a);
+      else {
+        shade = Math.max(shade, a);
+        // The shade is blue water, not navy: plenty of blue and green in it.
+        expect(data[i * 4 + 2]!).toBeGreaterThanOrEqual(110);
+        expect(data[i * 4 + 1]!).toBeGreaterThanOrEqual(80);
+      }
+    }
+    expect(glint).toBeGreaterThan(40);
+    expect(shade).toBeGreaterThan(25);
+    expect(glint).toBeLessThanOrEqual(Math.round(255 * 0.42));
+    expect(shade).toBeLessThanOrEqual(Math.round(255 * 0.26));
   });
 
   it("asks about each cell once, and again only if its map tile was still loading", () => {
@@ -302,6 +336,57 @@ describe("waves under the cursor (MOCK map and canvas)", () => {
     fire("moveend");
     fire("mousemove", 170, 75);
     expect(waves.field()!.active).toBe(true);
+    waves.stop();
+  });
+
+  it("drops a ring every few pixels of travel instead of dragging a trench, at most one a move", () => {
+    // 18 December 2026: a continuous dip along the path lit up as a white lip and a dark gash.
+    const { map, fire } = fakeMap();
+    const f = frames();
+    const drops = vi.spyOn(WaveField.prototype, "disturb");
+    const waves = startWaves(map, document.createElement("canvas"), { water: () => mask.water, ...f.deps });
+    // Ten px a move: a ring where the cursor first touches the water, then one each DROP_SPACING_PX.
+    for (let x = 60; x <= 140; x += 10) fire("mousemove", x, 75);
+    const at = drops.mock.calls.map(([cx]) => Math.round(cx * CELL_PX));
+    expect(at[0]).toBe(60);
+    expect(at.length).toBe(1 + Math.floor(80 / (Math.ceil(DROP_SPACING_PX / 10) * 10)));
+    for (let k = 1; k < at.length; k++) expect(at[k]! - at[k - 1]!).toBeGreaterThanOrEqual(DROP_SPACING_PX);
+    // A quick flick across the water: one ring where it lands, not a line of them.
+    drops.mockClear();
+    fire("mousemove", 140 + MAX_STROKE_PX - 5, 75);
+    expect(drops).toHaveBeenCalledTimes(1);
+    waves.stop();
+  });
+
+  it("spreads the waves two cells a frame, fast enough to keep up with a moving hand", () => {
+    const { map, fire } = fakeMap();
+    const f = frames();
+    const waves = startWaves(map, document.createElement("canvas"), { water: () => mask.water, ...f.deps });
+    fire("mousemove", 150, 75);
+    const field = waves.field()!;
+    const before = field.minX;
+    f.run(1);
+    expect(before - field.minX).toBe(STEPS_PER_FRAME);
+    expect(STEPS_PER_FRAME).toBe(2);
+    waves.stop();
+  });
+
+  it("on the Standard map, reads the very tiles it draws, up to level 19, so the waves meet the shore where it is drawn", () => {
+    expect(rippleTileZoom(16.4, true)).toBe(17);
+    expect(rippleTileZoom(18.7, true)).toBe(19);
+    expect(rippleTileZoom(21, true)).toBe(19);
+    // On another map each tile is a download: still never above 15.
+    expect(rippleTileZoom(16.4, false)).toBe(15);
+    const { map, fire } = fakeMap(16.4);
+    const f = frames();
+    const asked: number[] = [];
+    const waves = startWaves(map, document.createElement("canvas"), {
+      water: (_lat, _lon, z) => (asked.push(z), true),
+      standardMapOn: () => true,
+      ...f.deps,
+    });
+    fire("mousemove", 150, 75);
+    expect(new Set(asked)).toEqual(new Set([17]));
     waves.stop();
   });
 

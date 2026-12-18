@@ -10,6 +10,14 @@
  * shore and fade, and what the eye sees is light: bright where the surface
  * tilts towards the sky, dark where it tilts away. That is what this does.
  *
+ * 18 December 2026, "water effect was not natural" and "borders": the
+ * light was too strong and too dark (a navy shadow and a white lip, which
+ * read as stamped plastic), and the waves died away a hand's width short of
+ * the shore. Now the light is the water's own colours and gentle, a ring
+ * reads round instead of embossed, and the waves run on to within a few
+ * pixels of the shore (WaterRipples.tsx reads the shore at the detail the
+ * map draws it).
+ *
  * Each step, every water cell's new height is half the sum of its four
  * neighbours less its own height a step ago, damped a little: a discrete
  * wave equation that travels about one cell a step. Land cells stay at
@@ -19,8 +27,12 @@
 
 /** One grid cell covers this many screen pixels: coarse enough to be cheap, fine enough to look like water once smoothed. */
 export const CELL_PX = 3;
-/** Each step keeps this much of the motion. Lower dies out sooner: at 60 steps a second a ripple fades in about a second and a half. */
-export const DAMPING = 0.97;
+/**
+ * Each step keeps this much of the motion. Lower dies out sooner. The waves
+ * take two steps a frame (WaterRipples.tsx), 120 a second, so a ripple
+ * fades in about a second and a half, as it did at one step a frame and 0.97.
+ */
+export const DAMPING = 0.982;
 /** How much each step leans towards the neighbours' average: enough to smooth grid-sized ripples, too little to slow real ones. */
 export const SMOOTH = 0.02;
 /*
@@ -31,8 +43,13 @@ export const SMOOTH = 0.02;
   yet) the waves lose energy fast and their light fades out, so they die
   away along the shore instead of ringing against it.
 */
-/** How far from land, in cells, the water counts as shore. Distances are counted up to SHORE_CELLS + 1, which is open water. */
-export const SHORE_CELLS = 8;
+/**
+ * How far from land, in cells, the water counts as shore. Distances are
+ * counted up to SHORE_CELLS + 1, which is open water. 8 until 18 December
+ * 2026: with the shore read coarsely, the waves had to die 24 px out or ring
+ * against a blocky coast; read at the map's own detail, 15 px is enough.
+ */
+export const SHORE_CELLS = 5;
 /**
  * How much motion a cell keeps each step, by its distance from land (1 is
  * next to land): losses that grow gently towards the land, so the waves are
@@ -41,8 +58,26 @@ export const SHORE_CELLS = 8;
  * as against a plain wall.
  */
 const SHORE_KEEP = Array.from({ length: SHORE_CELLS + 2 }, (_, d) => (d === 0 ? 0 : d > SHORE_CELLS ? 1 : 1 - 0.5 * ((SHORE_CELLS + 1 - d) / SHORE_CELLS) ** 2));
-/** How much of its light a cell shows, by its distance from land: dark next to it, full four cells out. */
-const SHORE_LIGHT = Array.from({ length: SHORE_CELLS + 2 }, (_, d) => [0, 0.2, 0.5, 0.8][d] ?? 1);
+/** How much of its light a cell shows, by its distance from land: faint right next to it, full three cells (9 px) out. */
+const SHORE_LIGHT = Array.from({ length: SHORE_CELLS + 2 }, (_, d) => [0, 0.2, 0.6][d] ?? 1);
+/*
+  The light (18 December 2026). Seen from above, ripples change the water's
+  colour only a little: the slopes facing the sky's bright side catch a
+  sheen, the others look a shade deeper. The colours are those: a sky white
+  and the water's own deeper blue, never navy, and never more than about
+  two fifths of the way to either.
+*/
+/** The sheen on slopes facing the light: a white with the sky's blue in it. */
+const GLINT_RGB = [242, 250, 255] as const;
+/** The deeper water on slopes facing away. */
+const SHADE_RGB = [16, 86, 120] as const;
+/** The most either covers the map. */
+const GLINT_MAX = 0.42;
+const SHADE_MAX = 0.26;
+/** How strongly a slope towards the light (upper left) lights the water. */
+const TILT_GAIN = 2.4;
+/** And a crest, whichever way it faces: what makes a ring read round, not stamped. */
+const CREST_GAIN = 1.1;
 /** At most this many cells are looked up on the map in one step; the rest wait for the next. */
 export const LEARN_PER_STEP = 5000;
 /** Below this height everywhere, the water is calm and the animation stops. */
@@ -251,9 +286,11 @@ export class WaveField {
   }
 
   /**
-   * Light on the water, into an RGBA image one pixel per cell: white where
-   * the surface tilts towards the light (from the upper left), deep blue
-   * where it tilts away, clear where it is flat and on land.
+   * Light on the water, into an RGBA image one pixel per cell: a sheen where
+   * the surface tilts towards the light (from the upper left) or rises in a
+   * crest, a deeper blue where it tilts away or dips, clear where it is flat
+   * and on land. tanh keeps the steepest faces from going flat white or flat
+   * dark, which is what made the old light look like a stamp.
    */
   shade(data: Uint8ClampedArray): void {
     if (!this.active) return;
@@ -267,20 +304,19 @@ export class WaveField {
         }
         // Fades out along the shore, so the waves never draw a bright line round the coast.
         const light = SHORE_LIGHT[shore[i]!]!;
-        const slope = (cur[i + 1]! - cur[i - 1]! + cur[i + w]! - cur[i - w]!) * 2.8;
-        if (slope > 0) {
-          // A glint: a little brighter than linear at the steepest faces, as sunlight on ripples is, but never paint-white.
-          const s = Math.min(1, slope);
-          data[o] = 236;
-          data[o + 1] = 248;
-          data[o + 2] = 255;
-          data[o + 3] = Math.round(255 * light * Math.min(0.55, 0.4 * s + 0.15 * s * s));
+        const tilt = cur[i + 1]! - cur[i - 1]! + cur[i + w]! - cur[i - w]!;
+        const crest = 4 * cur[i]! - cur[i - 1]! - cur[i + 1]! - cur[i - w]! - cur[i + w]!;
+        const t = Math.tanh(tilt * TILT_GAIN + crest * CREST_GAIN);
+        if (t > 0) {
+          data[o] = GLINT_RGB[0];
+          data[o + 1] = GLINT_RGB[1];
+          data[o + 2] = GLINT_RGB[2];
+          data[o + 3] = Math.round(255 * light * GLINT_MAX * t);
         } else {
-          const s = Math.min(1, -slope);
-          data[o] = 0;
-          data[o + 1] = 36;
-          data[o + 2] = 70;
-          data[o + 3] = Math.round(255 * light * 0.36 * s);
+          data[o] = SHADE_RGB[0];
+          data[o + 1] = SHADE_RGB[1];
+          data[o + 2] = SHADE_RGB[2];
+          data[o + 3] = Math.round(255 * light * SHADE_MAX * -t);
         }
       }
     }
