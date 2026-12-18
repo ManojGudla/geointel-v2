@@ -181,6 +181,24 @@ describe("the water surface", () => {
     expect(shade).toBeLessThanOrEqual(Math.round(255 * 0.26));
   });
 
+  it("hands the WebGL water its slopes, shore light and where the water is", () => {
+    const f = field(40, 20, (x) => x >= 34);
+    f.disturb(15, 10, 2, 3.5);
+    for (let k = 0; k < 3; k++) f.step();
+    const data = new Uint8Array(40 * 20 * 4);
+    f.encodeSurface(data);
+    const at = (x: number, y: number) => Array.from(data.subarray((y * 40 + x) * 4, (y * 40 + x) * 4 + 4));
+    // Land: nothing drawn.
+    expect(at(36, 10)[3]).toBe(0);
+    // Open water: drawn, in full light; right by the shore, much dimmer.
+    expect(at(15, 10)[3]).toBe(255);
+    expect(at(15, 10)[2]).toBe(255);
+    expect(at(33, 10)[2]).toBeLessThanOrEqual(Math.round(255 * 0.2));
+    // The wave's two sides slope opposite ways, across and down.
+    expect(Math.sign(at(10, 10)[0]! - 128)).toBe(-Math.sign(at(20, 10)[0]! - 128));
+    expect(Math.sign(at(15, 5)[1]! - 128)).toBe(-Math.sign(at(15, 15)[1]! - 128));
+  });
+
   it("asks about each cell once, and again only if its map tile was still loading", () => {
     const f = new WaveField(10, 10);
     const asked = new Map<string, number>();
@@ -369,6 +387,49 @@ describe("waves under the cursor (MOCK map and canvas)", () => {
     expect(before - field.minX).toBe(STEPS_PER_FRAME);
     expect(STEPS_PER_FRAME).toBe(2);
     waves.stop();
+  });
+
+  it("draws with the WebGL water when there is one, reads the map under it while the waves run, and keeps the pin dry", () => {
+    // MOCK WebGL: a recording stand-in for waterGl.ts.
+    const { map, fire, handlers } = fakeMap();
+    const f = frames();
+    const calls: string[] = [];
+    const zones: unknown[] = [];
+    const gl = {
+      setUnder: vi.fn(() => calls.push("setUnder")),
+      hasUnder: () => true,
+      resize: vi.fn(() => calls.push("resize")),
+      draw: vi.fn((_field: unknown, keepClear: unknown) => {
+        calls.push("draw");
+        zones.push(keepClear);
+      }),
+      clear: vi.fn(() => calls.push("clear")),
+      dispose: vi.fn(() => calls.push("dispose")),
+    };
+    const repaint = vi.fn();
+    Object.assign(map, { getCanvas: () => document.createElement("canvas"), triggerRepaint: repaint });
+    const waves = startWaves(map, document.createElement("canvas"), {
+      water: () => mask.water,
+      makeGl: () => gl,
+      keepClear: () => [{ x: 150, y: 57, r: 26 }],
+      ...f.deps,
+    });
+    fire("mousemove", 150, 75);
+    expect(calls).toContain("resize");
+    // The map is read in its next frame, and again each time it redraws while the waves run.
+    expect(repaint).toHaveBeenCalled();
+    expect(handlers.render?.length).toBe(1);
+    fire("render");
+    expect(gl.setUnder).toHaveBeenCalledTimes(1);
+    f.run(3);
+    expect(gl.draw).toHaveBeenCalled();
+    expect(zones.at(-1)).toEqual([{ x: 150, y: 57, r: 26 }]);
+    // Calm: cleared, and the map no longer read.
+    f.run(2000);
+    expect(gl.clear).toHaveBeenCalled();
+    expect(handlers.render?.length ?? 0).toBe(0);
+    waves.stop();
+    expect(gl.dispose).toHaveBeenCalled();
   });
 
   it("on the Standard map, reads the very tiles it draws, up to level 19, so the waves meet the shore where it is drawn", () => {
