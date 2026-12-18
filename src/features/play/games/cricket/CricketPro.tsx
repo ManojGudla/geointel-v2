@@ -34,7 +34,9 @@ import { RoundSummary } from "../../components/RoundSummary";
 import { usePlayStore } from "../../progress/playStore";
 import type { AppliedRound } from "../../progress/applyRound";
 import { sfx, startCrowdAmbience } from "../../sfx";
-import { DEFAULT_TEAM, TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveTeam, savedDifficulty, savedTeam, teamByCode } from "./teams";
+import { DEFAULT_TEAM, TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveGraphics, saveTeam, savedDifficulty, savedGraphics, savedTeam, teamByCode, type Graphics } from "./teams";
+import type { Cricket3D } from "./three/scene3d";
+import { REPLAY_LEAD_MS, REPLAY_SPEED, replayFrameAt, replayLength, replaySpan, type Replay } from "./replay";
 import "./CricketPro.css";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
@@ -251,9 +253,21 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const [playing, setPlaying] = useState<PlayingReview | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [summaryReady, setSummaryReady] = useState(false);
+  /*
+    The 3D view (18 December 2026: "cricket game ... need more realistic ...
+    more interactive"). It loads after the game has started drawing in 2D,
+    so the match is never held up by it, and a device without WebGL 2 simply
+    keeps the 2D view. "2d" is also a choice, for slow phones.
+  */
+  const [graphics, setGraphics] = useState<Graphics>(() => savedGraphics());
+  const [view3d, setView3d] = useState<"off" | "loading" | "on" | "unsupported">("off");
+  const [replaying, setReplaying] = useState(false);
+  const replayRef = useRef<Replay>({ frames: [], contactAt: 0, state: "done", startAt: 0 });
 
   const recordRound = usePlayStore((s) => s.recordRound);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement>(null);
+  const view3dRef = useRef<Cricket3D | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const rngRef = useRef<Rng | null>(null);
@@ -390,6 +404,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       gestureAt: null,
       input: null,
     };
+    replayRef.current = { frames: [], contactAt: now + RUNUP_MS + delivery.travelMs, state: "recording", startAt: 0 };
+    setReplaying(false);
     setHudDelivery(delivery);
     setSplash(null);
     setTimingMeter(null);
@@ -558,10 +574,15 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     endGesture();
   };
 
-  // Auto-bowl the next ball after a short pause, unless a review is pending.
+  // Auto-bowl the next ball after a short pause, unless a review is pending
+  // (a longer pause after a four or a six in 3D, for its replay).
   useEffect(() => {
     if (phase !== "result" || shout) return;
-    autoNext.current = window.setTimeout(() => bowl(), NEXT_BALL_MS);
+    const L = live.current;
+    const R = replayRef.current;
+    const boundary = !!L.result && (L.result.outcome === 4 || L.result.outcome === 6);
+    const replayMs = view3dRef.current && boundary && R.state === "recording" && R.frames.length > 8 ? replayLength(R) : 0;
+    autoNext.current = window.setTimeout(() => bowl(), NEXT_BALL_MS + replayMs);
     return () => {
       if (autoNext.current) window.clearTimeout(autoNext.current);
     };
@@ -570,6 +591,42 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   // The canvas only exists while the match screen is showing (not before the
   // first state, not behind the scorecard), so the loop starts with it.
   const stageMounted = state !== null && !(phase === "done" && summaryReady && !shout && !playing);
+
+  // The 3D view: three.js is fetched only now, with the game already drawing
+  // in 2D underneath, and given back (with its GPU memory) when the match
+  // screen goes. Without WebGL 2 the 2D view simply stays.
+  useEffect(() => {
+    if (!stageMounted || graphics !== "3d") {
+      setView3d("off");
+      return;
+    }
+    const canvas = glCanvasRef.current;
+    if (!canvas) return;
+    let cancelled = false;
+    let view: Cricket3D | null = null;
+    setView3d("loading");
+    import("./three/scene3d")
+      .then((m) => {
+        if (cancelled) return;
+        view = m.createCricket3D(canvas);
+        if (!view) {
+          setView3d("unsupported");
+          return;
+        }
+        const r = stageRef.current?.getBoundingClientRect();
+        if (r) view.resize(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));
+        view3dRef.current = view;
+        setView3d("on");
+      })
+      .catch(() => {
+        if (!cancelled) setView3d("unsupported");
+      });
+    return () => {
+      cancelled = true;
+      if (view3dRef.current === view) view3dRef.current = null;
+      view?.dispose();
+    };
+  }, [stageMounted, graphics]);
 
   // The render loop.
   useEffect(() => {
@@ -582,6 +639,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     let W = 0;
     let H = 0;
     let dpr = 1;
+    let sized3d: Cricket3D | null = null;
     const resize = () => {
       const r = stage.getBoundingClientRect();
       dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -591,6 +649,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       canvas.height = Math.round(H * dpr);
       canvas.style.width = `${W}px`;
       canvas.style.height = `${H}px`;
+      view3dRef.current?.resize(W, H, dpr);
+      sized3d = view3dRef.current;
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -707,11 +767,67 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       }
 
       const r = L.result;
+      // The 3D view when it is up (it can drop out if the GPU loses its context: then 2D again).
+      let view = view3dRef.current;
+      if (view?.lost) {
+        view3dRef.current = null;
+        view = null;
+        setView3d("unsupported");
+      }
+      if (view && view !== sized3d) {
+        view.resize(W, H, dpr);
+        sized3d = view;
+      }
+      if (view) ctx.clearRect(0, 0, W, H);
+
+      // The replay of a four or a six: the recorded frames again, side-on and slowed down.
+      const R = replayRef.current;
+      if (view && R.state === "recording" && L.phase === "result" && r && (r.outcome === 4 || r.outcome === 6) && R.frames.length > 8 && now - L.phaseAt >= REPLAY_LEAD_MS) {
+        R.state = "playing";
+        R.startAt = now;
+        setReplaying(true);
+      }
+      if (R.state === "playing") {
+        const [from, to] = replaySpan(R);
+        const clock = from + (now - R.startAt) * REPLAY_SPEED;
+        if (!view || L.phase !== "result" || clock > to + 120) {
+          R.state = "done";
+          setReplaying(false);
+        } else {
+          view.renderBroadcast({ ...replayFrameAt(R.frames, clock), t }, { camera: "replay", k: (clock - from) / Math.max(1, to - from) });
+          raf = requestAnimationFrame(frame);
+          return;
+        }
+      }
+
       if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight) {
-        drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current);
+        if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null });
+        else drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current);
       } else {
         const cam = makeCamera(W, H);
-        drawBroadcast(ctx, cam, {
+        // For the 3D batter: the stroke as a whole (0 top of the backlift, 0.5 on the ball, 1 finished).
+        let stroke: SceneFrame["stroke"] = null;
+        let leave = 0;
+        const contact = tr && d ? ballAt(tr, 1, d.bowler, L.wide, "keeper") : null;
+        if (contact && L.shot && L.shotAt !== null) {
+          const angle = L.result?.landing?.angle ?? null;
+          if (L.phase === "delivery") {
+            const connects = !!L.result && L.result.contact !== "miss" && !L.wide;
+            const since = Math.max(0, now - L.shotAt);
+            // A connecting shot comes down to just short of the ball and meets it when it arrives.
+            stroke = { shot: L.shot, p: connects ? Math.min(0.46, (since / 150) * 0.46) : Math.min(1, since / 320), angle, contact };
+          } else if (L.phase === "after") {
+            stroke = { shot: L.shot, p: 0.5 + 0.5 * Math.min(1, (now - L.phaseAt) / 320), angle, contact };
+          } else if (L.phase === "result" || L.phase === "done") {
+            stroke = { shot: L.shot, p: 1, angle, contact };
+          }
+        } else if (L.phase === "delivery" && d) {
+          // No shot yet: bat up and out of the way as the ball goes past.
+          leave = Math.max(0, Math.min(1, ((now - L.releaseAt) / d.travelMs - 0.72) / 0.2));
+        } else if ((L.phase === "result" || L.phase === "done") && d && !L.shot) {
+          leave = 1 - Math.max(0, Math.min(1, (now - L.phaseAt - 800) / 600));
+        }
+        const frame: SceneFrame = {
           t,
           runup,
           ball: ballPos,
@@ -734,7 +850,16 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
                 : "none",
           excite: L.excite,
           kits: kitsRef.current,
-        });
+          backlift,
+          stroke,
+          leave,
+        };
+        if (view) view.renderBroadcast(frame);
+        else drawBroadcast(ctx, cam, frame);
+        // Kept for the replay. (The ball's tail is the live array: copied.)
+        if (view && R.state === "recording" && (L.phase === "delivery" || L.phase === "after") && R.frames.length < 900) {
+          R.frames.push({ at: now, frame: { ...frame, trail: frame.trail ? frame.trail.map((b) => ({ ...b })) : undefined } });
+        }
         // The timing ring, on Easy and Normal, until the shot is played.
         if (L.phase === "delivery" && d && tr && !L.wide && L.shotAt === null && difficulty !== "hard") {
           const at = ballAt(tr, 1, d.bowler, false, "keeper");
@@ -826,6 +951,12 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     );
   }, [phase, state, difficulty, recordRound]);
 
+  const toggleGraphics = () => {
+    const next: Graphics = graphics === "3d" ? "2d" : "3d";
+    setGraphics(next);
+    saveGraphics(next);
+  };
+
   const toggleFullscreen = () => {
     const node = shellRef.current;
     if (!node) return;
@@ -896,7 +1027,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         onPointerUp={onPointerUp}
         onPointerCancel={endGesture}
       >
-        <canvas ref={canvasRef} className="cp-canvas" role="img" aria-label="Cricket match, broadcast view" />
+        {/* The 3D picture sits under the 2D canvas, which then only draws the timing ring and the radar on top. */}
+        <canvas ref={glCanvasRef} className={`cp-canvas cp-canvas--gl${view3d === "on" ? " is-on" : ""}`} aria-hidden="true" />
+        <canvas ref={canvasRef} className="cp-canvas cp-canvas--2d" role="img" aria-label={view3d === "on" ? "Cricket match, 3D broadcast view" : "Cricket match, broadcast view"} />
 
         {/* TV graphics */}
         <div className="cp-tv" aria-live="polite">
@@ -948,6 +1081,20 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           </div>
         )}
 
+        {view3d !== "unsupported" && (
+          <button
+            type="button"
+            className="cp-gfx"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={toggleGraphics}
+            aria-pressed={graphics === "3d"}
+            aria-label={graphics === "3d" ? "3D view is on. Switch to the simple 2D view" : "Simple 2D view is on. Switch to the 3D view"}
+            title={graphics === "3d" ? "Simple 2D view (for slower phones)" : "3D view"}
+          >
+            {graphics === "3d" ? (view3d === "loading" ? "3D…" : "3D") : "2D"}
+          </button>
+        )}
+
         <button
           type="button"
           className="cp-fs"
@@ -958,7 +1105,13 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           {fullscreen ? "⤡" : "⤢"}
         </button>
 
-        {splash && (phase === "result" || phase === "done") && (
+        {replaying && (
+          <div className="cp-replay" aria-hidden="true">
+            <span className="cp-replay__dot" /> REPLAY
+          </div>
+        )}
+
+        {splash && !replaying && (phase === "result" || phase === "done") && (
           <div className={`cp-splash cp-splash--${splash.tone}`} role="status">
             <span className="cp-splash__big">{splash.big}</span>
             <span className="cp-splash__timing">{splash.timing}</span>

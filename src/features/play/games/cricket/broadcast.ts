@@ -425,6 +425,17 @@ export interface SceneFrame {
   excite: number;
   /** The two sides' colours: yours batting, theirs in the field. The default kits without. */
   kits?: { batting: Kit; fielding: Kit };
+  /**
+   * For the 3D view, which moves the batter's whole body rather than a bat
+   * angle: how far the bat is lifted (0 grounded, 1 top of the backlift),
+   * the shot being played with how far through it the bat is (0 top of the
+   * backlift, 0.5 on the ball at the contact point, 1 the follow-through)
+   * and how far into lifting the bat out of the way of a ball left alone.
+   * The 2D drawing ignores these and uses batAngle.
+   */
+  backlift?: number;
+  stroke?: { shot: Shot | null; p: number; angle: number | null; contact: BallDraw } | null;
+  leave?: number;
 }
 
 const FIELDERS: Array<[number, number]> = [
@@ -690,7 +701,7 @@ export interface Flight {
 }
 
 /** Where the boundary is along a line from the batter, in metres. */
-function boundaryAlong(angleDeg: number): number {
+export function boundaryAlong(angleDeg: number): number {
   const a = (angleDeg * Math.PI) / 180;
   const dz = Math.cos(a);
   // Batter at z = 0, centre at FIELD_CENTRE_Z: solve |(0,0)+t(dx,dz) - (0,cz)| = R.
