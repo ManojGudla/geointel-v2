@@ -129,6 +129,11 @@
   justify-content: center;
 }
 
+.search-bar__locate-icon {
+  display: inline-flex;
+  color: var(--color-brand-text);
+}
+
 .search-bar__locate:disabled > span[aria-hidden="true"] {
   animation: search-bar-locating 1s ease-in-out infinite;
 }
