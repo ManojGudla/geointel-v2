@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchAirQuality, fetchEarthquakes, fetchRadarFrame } from "@/services/live";
+import { fetchAirQuality, fetchEarthquakes, fetchRadarFrame, fetchTrafficStatus, TRAFFIC_REFRESH_MS, trafficRefreshCount } from "@/services/live";
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
 import { useLocationStore } from "@/stores/locationStore";
 
@@ -33,6 +34,42 @@ export function useRadarFrame() {
     staleTime: 4 * 60 * 1000,
     refetchInterval: on ? 4 * 60 * 1000 : false,
   });
+}
+
+/** Whether the site can draw live traffic (it has a TomTom key). Asked only while the switch is on. */
+export function useTrafficStatus() {
+  const on = useLiveLayerStore((s) => s.enabled.traffic);
+  return useQuery({
+    queryKey: ["live-traffic-status"],
+    queryFn: ({ signal }) => fetchTrafficStatus(signal),
+    enabled: on,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/**
+ * The current two-minute window while live traffic is on, ticking over on
+ * the minute boundary everyone shares, so the map asks for fresh tiles and
+ * every visitor asks for the same ones. Null while it is off.
+ */
+export function useTrafficRefresh(): number | null {
+  const on = useLiveLayerStore((s) => s.enabled.traffic);
+  const [count, setCount] = useState(() => trafficRefreshCount(Date.now()));
+  useEffect(() => {
+    if (!on) return;
+    setCount(trafficRefreshCount(Date.now()));
+    let timer = 0;
+    const schedule = () => {
+      const wait = TRAFFIC_REFRESH_MS - (Date.now() % TRAFFIC_REFRESH_MS) + 500;
+      timer = window.setTimeout(() => {
+        setCount(trafficRefreshCount(Date.now()));
+        schedule();
+      }, wait);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [on]);
+  return on ? count : null;
 }
 
 /**

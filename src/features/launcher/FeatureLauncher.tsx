@@ -9,6 +9,7 @@ import { useAiStore } from "@/stores/aiStore";
 import { useReportStore } from "@/stores/reportStore";
 import { useMeasureStore } from "@/stores/measureStore";
 import { useGamesStore } from "@/stores/gamesStore";
+import { useLiveLayerStore } from "@/stores/liveLayerStore";
 import { useCommandPaletteStore } from "@/stores/commandPaletteStore";
 import { useTourStore } from "@/features/tour/tourStore";
 import { selectMapPoint } from "@/features/location/selectPoint";
@@ -115,6 +116,16 @@ export function FeatureLauncher() {
           body: "By car, on foot or by bike, with road problems on the way.",
           run: () => openDirections(useLocationStore.getState().selectedLocation ?? undefined),
         },
+        {
+          id: "traffic",
+          icon: "traffic",
+          title: "Live traffic",
+          body: "Every road coloured by how fast it's moving now, with jams and closures.",
+          run: () => {
+            if (!useLiveLayerStore.getState().enabled.traffic) useLiveLayerStore.getState().toggle("traffic");
+            openSection("layers");
+          },
+        },
         { id: "plan", icon: "plan", title: "Plan travel", body: "Flights, trains, buses, hotels and films, in India and abroad.", run: () => openSection("travel") },
         {
           id: "measure",
@@ -131,7 +142,7 @@ export function FeatureLauncher() {
     {
       title: "Explore the map",
       tiles: [
-        { id: "layers", icon: "layers", title: "Satellite & layers", body: "Satellite photos, 3D buildings, rain radar and old imagery.", run: () => openSection("layers") },
+        { id: "layers", icon: "layers", title: "Satellite & layers", body: "Satellite photos, 3D buildings, live traffic, rain radar and old imagery.", run: () => openSection("layers") },
         {
           id: "compare",
           icon: "compare",

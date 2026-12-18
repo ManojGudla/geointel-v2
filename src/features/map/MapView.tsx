@@ -23,7 +23,8 @@ import { buildMeasureGeoJSON } from "@/features/measure/measureGeo";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { analysisToGeoJSON } from "@/features/analysis/analysisGeo";
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
-import { useEarthquakes, useRadarFrame } from "@/features/live/useLiveLayers";
+import { useEarthquakes, useRadarFrame, useTrafficRefresh, useTrafficStatus } from "@/features/live/useLiveLayers";
+import { TRAFFIC_FLOW_MIN_ZOOM, TRAFFIC_INCIDENT_MIN_ZOOM, trafficProblemFor, trafficTileTemplates } from "@/services/live";
 import { earthquakesToGeoJSON } from "@/features/live/liveGeo";
 import { useTimelineStore } from "@/stores/timelineStore";
 import { buildGibsTileUrl, GIBS_LAYERS } from "@/features/timeline/gibs";
@@ -92,6 +93,10 @@ const ME_LAYER_LINE = "geointel-me-accuracy-line";
 const ME_BLUE = "#1a73e8";
 const RADAR_SOURCE = "geointel-radar";
 const RADAR_LAYER = "geointel-radar-layer";
+const TRAFFIC_FLOW_SOURCE = "geointel-traffic-flow";
+const TRAFFIC_FLOW_LAYER = "geointel-traffic-flow-layer";
+const TRAFFIC_INCIDENT_SOURCE = "geointel-traffic-incidents";
+const TRAFFIC_INCIDENT_LAYER = "geointel-traffic-incidents-layer";
 
 /**
  * RainViewer stops serving real radar tiles past a fairly low zoom - and
@@ -649,6 +654,16 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     [quakesEnabled, quakes.data]
   );
   const radarTileUrl = radarEnabled ? (radar.data?.tileUrl ?? null) : null;
+  // Live traffic (api/_routes/traffic.ts): only once the site says it has a
+  // TomTom key, and new addresses every two minutes so the tiles are fresh.
+  const trafficEnabled = useLiveLayerStore((s) => s.enabled.traffic);
+  const trafficStatus = useTrafficStatus();
+  const trafficRefresh = useTrafficRefresh();
+  const trafficAvailable = trafficStatus.data?.available === true;
+  const trafficTiles = useMemo(
+    () => (trafficEnabled && trafficAvailable && trafficRefresh !== null ? trafficTileTemplates(trafficRefresh, basemap === "dark") : null),
+    [trafficEnabled, trafficAvailable, trafficRefresh, basemap]
+  );
 
   // Dated satellite imagery (features/timeline). Pure URL construction - no
   // request until MapLibre asks for a tile.
@@ -717,6 +732,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     analysis: analysisCollection,
     earthquakes: quakeCollection,
     radarTileUrl,
+    trafficTiles,
     historyTileUrl,
     historyOpacity,
     historyMaxZoom,
@@ -735,6 +751,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     analysis: analysisCollection,
     earthquakes: quakeCollection,
     radarTileUrl,
+    trafficTiles,
     historyTileUrl,
     historyOpacity,
     historyMaxZoom,
@@ -847,6 +864,10 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
       const source = (event as { sourceId?: string }).sourceId;
       const isStyleFailure = !source;
       if (isStyleFailure) setLoadPhase((p) => (p === "ready" ? p : "failed"));
+      // A refused traffic tile is said in the Live panel, so the switch never just looks broken.
+      if (source === TRAFFIC_FLOW_SOURCE || source === TRAFFIC_INCIDENT_SOURCE) {
+        useLiveLayerStore.getState().setTrafficProblem(trafficProblemFor((event.error as { status?: number } | undefined)?.status));
+      }
       if (import.meta.env.DEV) console.warn("[map]", event.error?.message ?? event);
     });
 
@@ -1149,6 +1170,14 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     if (!map || !styleReadyRef.current) return;
     syncRadar(map, radarTileUrl);
   }, [radarTileUrl]);
+
+  // Each new set of traffic tiles is a fresh try: forget the last refusal.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (trafficTiles) useLiveLayerStore.getState().setTrafficProblem(null);
+    if (!map || !styleReadyRef.current) return;
+    syncTraffic(map, trafficTiles);
+  }, [trafficTiles]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1541,6 +1570,8 @@ interface OverlaySnapshot {
   analysis: GeoJSON.FeatureCollection;
   earthquakes: GeoJSON.FeatureCollection;
   radarTileUrl: string | null;
+  /** Live traffic tile addresses, or null when the layer is off or unavailable. */
+  trafficTiles: { flow: string; incidents: string } | null;
   historyTileUrl: string | null;
   historyOpacity: number;
   historyMaxZoom: number;
@@ -1576,6 +1607,7 @@ function restoreOverlays(map: MapLibreMap, snapshot: OverlaySnapshot) {
   syncAnalysis(map, snapshot.analysis);
   syncEarthquakes(map, snapshot.earthquakes);
   syncRadar(map, snapshot.radarTileUrl);
+  syncTraffic(map, snapshot.trafficTiles);
   syncHistoricalImagery(map, snapshot.historyTileUrl, snapshot.historyOpacity, snapshot.historyMaxZoom, snapshot.historyAttribution);
   syncMe(map, snapshot.me);
 }
@@ -1717,6 +1749,36 @@ function syncRoute(map: MapLibreMap, geometry: Array<[number, number]> | null, s
       type: "FeatureCollection",
       features: stepLocation ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: stepLocation } }] : [],
     });
+  }
+}
+
+/**
+ * Live traffic: road colours (flow) with jams, closures and works over them
+ * (incidents), above the basemap and beneath every vector overlay, like the
+ * radar. The addresses change every two minutes; the sources are kept and
+ * given the new ones (setTiles), so the roads keep their colour while the
+ * fresh tiles arrive instead of blinking off. Each layer has a lowest zoom,
+ * below which MapLibre asks for none of its tiles.
+ */
+function syncTraffic(map: MapLibreMap, tiles: { flow: string; incidents: string } | null) {
+  const layers = [
+    { source: TRAFFIC_FLOW_SOURCE, layer: TRAFFIC_FLOW_LAYER, url: tiles?.flow ?? null, minzoom: TRAFFIC_FLOW_MIN_ZOOM, opacity: 0.85 },
+    { source: TRAFFIC_INCIDENT_SOURCE, layer: TRAFFIC_INCIDENT_LAYER, url: tiles?.incidents ?? null, minzoom: TRAFFIC_INCIDENT_MIN_ZOOM, opacity: 1 },
+  ];
+  for (const { source, layer, url, minzoom, opacity } of layers) {
+    const existing = map.getSource(source) as (maplibregl.RasterTileSource & { tiles?: string[] }) | undefined;
+    if (!url) {
+      if (map.getLayer(layer)) map.removeLayer(layer);
+      if (existing) map.removeSource(source);
+      continue;
+    }
+    if (existing) {
+      if (existing.tiles?.[0] !== url) existing.setTiles([url]);
+      continue;
+    }
+    map.addSource(source, { type: "raster", tiles: [url], tileSize: 256, maxzoom: 22, attribution: "Traffic © TomTom" });
+    const firstOverlay = map.getLayer(MARKER_LAYER_FILL) ? MARKER_LAYER_FILL : undefined;
+    map.addLayer({ id: layer, type: "raster", source, minzoom, paint: { "raster-opacity": opacity, "raster-fade-duration": 0 } }, firstOverlay);
   }
 }
 

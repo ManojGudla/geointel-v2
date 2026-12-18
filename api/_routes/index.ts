@@ -20,6 +20,7 @@ import satellite from "./satellite.js";
 import site from "./site.js";
 import status from "./status.js";
 import teamApply from "./team-apply.js";
+import traffic from "./traffic.js";
 import weather from "./weather.js";
 import aiIntent from "./ai-intent.js";
 import aiAgent from "./ai/agent.js";
@@ -70,6 +71,7 @@ export const ROUTES: Record<string, ApiHandler> = {
   site,
   status,
   "team-apply": teamApply,
+  traffic,
   weather,
   "ai-intent": aiIntent,
   "ai/agent": aiAgent,

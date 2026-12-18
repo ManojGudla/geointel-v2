@@ -11,6 +11,8 @@ export function fakeReqRes(query: Record<string, string> = {}) {
 
   let statusCode = 200;
   let jsonBody: unknown = undefined;
+  /** What a handler wrote with res.end(), for the ones that answer with bytes (a map tile), not JSON. */
+  let rawBody: Buffer | undefined = undefined;
   /**
    * Headers are RECORDED, not just counted. Caching correctness is expressed
    * entirely in headers - a response marked public is served to the next
@@ -28,6 +30,9 @@ export function fakeReqRes(query: Record<string, string> = {}) {
     json(data: unknown) {
       jsonBody = data;
     },
+    end(data?: unknown) {
+      if (data !== undefined) rawBody = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
+    },
     setHeader: vi.fn((name: string, value: string) => {
       headers.set(String(name).toLowerCase(), String(value));
       return res;
@@ -43,6 +48,9 @@ export function fakeReqRes(query: Record<string, string> = {}) {
     },
     get body() {
       return jsonBody;
+    },
+    get raw() {
+      return rawBody;
     },
     /** Case-insensitive, like a real response. Undefined when never set. */
     header(name: string) {

@@ -70,6 +70,14 @@ const CHECKS = [
     warnIf: (d) => (!d.mappedChecked ? "the map tiles for roads being built didn't answer" : null),
     noteIf: (d) => (d.live ? "live check by TomTom" : "no live check (no TomTom key)"),
   },
+  // Live traffic (v3.7.28): whether the site has a TomTom key, and with one, a Hyderabad tile as a visitor's map loads it.
+  {
+    name: "Live traffic",
+    path: `/api/traffic?${qs({ kind: "status" })}`,
+    expect: (d) => typeof d.available === "boolean",
+    noteIf: (d) => (d.available ? "TomTom key set" : "no TomTom key: the layer says it isn't set up"),
+    next: (d) => (d.available ? { name: "Live traffic picture", url: `${base}/api/traffic?${qs({ kind: "flow", z: 12, x: 2941, y: 1847, t: 0 })}`, image: true } : null),
+  },
   { name: "Air quality", path: `/api/live?${qs({ layer: "air-quality", ...HYD })}`, expect: (d) => d && typeof d === "object" },
   // The live map layers (17 December 2026): only air quality was asked before.
   {
@@ -211,7 +219,10 @@ while (queue.length) {
   const mark = r.level === "PASS" ? "PASS" : r.level === "WARN" ? "WARN" : "FAIL";
   console.log(`${mark}  ${check.name.padEnd(28)} ${String(r.ms).padStart(6)} ms${r.why ? `  ${r.why}` : ""}`);
   // A check whose answer names something to fetch next (the radar's picture).
-  if (r.level === "PASS" && check.next && r.data) queue.unshift(check.next(r.data));
+  if (r.level === "PASS" && check.next && r.data) {
+    const follow = check.next(r.data);
+    if (follow) queue.unshift(follow);
+  }
 }
 
 const fails = results.filter((r) => r.level === "FAIL");

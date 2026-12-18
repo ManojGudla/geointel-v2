@@ -197,3 +197,35 @@
   line-height: 1.45;
   color: var(--color-warning);
 }
+
+/* Live traffic's colour key (18 December 2026). */
+.live-layers__legend {
+  list-style: none;
+  margin: 6px 0 4px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: var(--text-xs);
+  color: var(--color-text);
+}
+
+.live-layers__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.live-layers__swatch {
+  display: inline-block;
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+/* A closed road is drawn dashed. */
+.live-layers__swatch--dashed {
+  background-image: repeating-linear-gradient(90deg, transparent 0 4px, rgba(242, 242, 242, 0.9) 4px 7px) !important;
+  background-blend-mode: normal;
+}
