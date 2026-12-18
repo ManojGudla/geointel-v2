@@ -57,7 +57,7 @@
 }
 
 /* "NOW" highlighted, the way the brand is written: maNOWj - in the teal of
-   the satellite in the logo, so it stands apart from the violet name. */
+   the clock hand in the logo, so it stands apart from the violet name. */
 :root .app-header__now {
   background: none;
   -webkit-background-clip: border-box;

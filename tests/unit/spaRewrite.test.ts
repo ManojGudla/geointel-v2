@@ -60,6 +60,8 @@ describe("URL handling without a catch-all rewrite", () => {
       "/sitemap.xml",
       "/llms.txt",
       "/og-image-v3.jpg",
+      "/og-image-v4.jpg",
+      "/favicon.ico",
       "/icons/icon-192.png",
       "/googleb676b63b365dcfba.html",
       "/sw.js",
