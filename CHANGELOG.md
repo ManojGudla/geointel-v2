@@ -1,5 +1,23 @@
 # Changelog
 
+## v3.7.28
+
+Asked 18 December 2026: "not only driving, add new layer in that I need to
+get real time".
+
+### Added
+- **Live traffic layer** (Layers, Live data, Live traffic; also a tile in
+  All features). Every road in view is coloured by how fast traffic is
+  moving now against what the road normally allows (green, yellow, orange,
+  red, and dashed for closed), with jams, accidents, closures and road works
+  drawn over it from a city view in. Refreshed every 2 minutes, anywhere on
+  the map, not only along a route. From TomTom's raster traffic tiles,
+  fetched by the site's own server so its TomTom key never reaches a
+  browser, and cached at the edge for 2 minutes so many visitors looking at
+  one city cost one set of tiles. Without a key the switch says so, and when
+  TomTom refuses (for example its free monthly allowance is used up) the
+  panel says why.
+
 ## v3.7.27
 
 Reported 18 December 2026 with a screenshot of Hussain Sagar: "water
