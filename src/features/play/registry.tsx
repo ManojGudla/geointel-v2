@@ -145,7 +145,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "cricket",
     title: "Cricket Arena",
-    tagline: "A whole match against the computer: call the toss, bat one innings and bowl the other, 1 to 20 overs. Time your shots as the rings meet; pick your bowler, line and length. Scorecards, free hits, DRS and Super Overs.",
+    tagline: "Bat (chase a target or set a score), bowl, or both after the toss, over 2 to 20 overs. Time your shots as the rings meet; pick your bowler, line and length. Full scorecards, milestones, DRS and a trophy for the winner.",
     icon: "🏏",
     categories: ["trending", "sports"],
     duration: "5 min+",

@@ -1,5 +1,52 @@
 # Changelog
 
+## v3.7.41
+
+Cricket Arena, the evening of 19 December 2026: three ways to play, 2 to
+20 overs, resume, milestones and a trophy, the full scorecard, more
+accurate shots and bowling, better-looking players, and a secret.
+
+### Added
+- **Three ways to play.** Batting: chase a target the computer made (its
+  innings is played out ball by ball, with a real scorecard), or set a
+  score with no target against par for the overs and level. Bowling:
+  defend a total your side made. Both: the toss decides, as before.
+- **2 to 20 overs**, any number: a stepper with quick picks for 2, 5, 10
+  and 20. Wickets follow: one an over up to ten, at least three.
+- **Resume.** A half-played match is kept on this device after every ball
+  and offered as "Resume match" on the menu for a day. The pause button
+  now says Pause (and Resume when paused), instead of a sign that read as
+  stop.
+- **Milestones: 50, 100, 150, 200.** A batter's fifty, hundred, 150 and
+  double hundred get a banner, confetti, the crowd, and the batter raising
+  his bat; the side's 50, 100, 150 and 200 get a smaller "100 UP". The
+  winning runs raise the bat too.
+- **Congratulations and a trophy** when you win (or beat par when you set a
+  score): our own gold cup, confetti and the margin.
+- **The full scorecard** on the result: a tab for each innings; every
+  batter with how he was out, runs, balls, fours, sixes and strike rate;
+  extras, the total and who did not bat; every bowler's overs, maidens,
+  runs, wickets and economy.
+- **A secret.** Your batter out? It can be undone, once a wicket at a time,
+  while the wicket is still on screen. (The game doesn't say how.)
+
+### Changed
+- **Shots go where you aim them.** A swipe's own angle is where the ball
+  goes, within a few degrees; with the buttons or keys the timing places
+  it within that side, as a real bat does (early to the leg side of the
+  arc, late to the off). It was anywhere within the side's 65 degrees.
+- **Bowling accuracy is fairer.** The needle takes 2 s a round trip (was
+  1.4), so the green is about an eighth of a second wide, and anywhere in
+  the green is a ball that does what you planned.
+- **The captain plans the bowling**: nobody can be left to bowl two overs
+  in a row or past his share at the end of a long innings (a 20-over
+  innings could make a bowler bowl a fifth over).
+- **Players look better.** Athletic builds (fewer heavy-set bodies), calmer
+  faces (softer brows and lips), sunglasses on the bowler and most fielders
+  by day, and no ragged white fringe round the collar.
+- The bowling prompt sits at the top, off the pitch; on a phone the
+  bowler's speed sits under the corner buttons.
+
 ## v3.7.40
 
 Cricket Arena, continued (19 December 2026): more of real cricket, a night

@@ -23,7 +23,8 @@ async function openArena(page: Page) {
 
 /** After the toss: bat if you can choose, otherwise go on with what the other side chose. */
 async function throughTheToss(page: Page, choice: "🏏 Bat first" | "🎯 Bowl first") {
-  await page.getByRole("button", { name: "▶ Play match" }).click();
+  await page.getByRole("radio", { name: /Both/ }).click();
+  await page.getByRole("button", { name: "▶ Play: toss the coin" }).click();
   await page.getByRole("button", { name: "Heads" }).click();
   const choose = page.getByRole("button", { name: choice });
   const goOn = page.locator(".cp-arena .cp-start");
@@ -39,14 +40,16 @@ test.describe("cricket: Cricket Arena", () => {
     await openArena(page);
 
     const viewport = page.viewportSize()!;
-    const play = page.getByRole("button", { name: "▶ Play match" });
+    const play = page.getByRole("button", { name: /^▶ Play/ });
     await expect(play).toBeVisible();
     await expect(page.locator(".cp-arena__title")).toHaveText(/CRICKET\s*ARENA/);
+    // Three ways to play: batting, bowling, or both after the toss.
+    await expect(page.getByRole("radiogroup", { name: "How to play" }).getByRole("radio")).toHaveCount(3);
     // Every control is on the screen without scrolling.
-    for (const name of ["▶ Play match", "DEFEND", "STROKE", "LOFT"]) {
+    for (const name of [/^▶ Play/, /^DEFEND$/, /^STROKE$/, /^LOFT$/]) {
       const box = (await page.getByRole("button", { name }).first().boundingBox())!;
-      expect(box.y, name).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height, name).toBeLessThanOrEqual(viewport.height);
+      expect(box.y, String(name)).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, String(name)).toBeLessThanOrEqual(viewport.height);
     }
 
     // On a phone the header is one line; the game's description is one tap away.
@@ -101,13 +104,19 @@ test.describe("cricket: Cricket Arena", () => {
     await expect(paused).toBeHidden();
   });
 
-  test("a whole one-over match: the toss, an innings each way, the scorecards and the result", async ({ page }, testInfo) => {
-    // Two innings in real time: about a minute. Once is enough to know the match holds together.
-    test.skip(testInfo.project.name !== "desktop", "the long match runs on the desktop screen only");
+  test("bowling to defend a total: the target, twelve balls, the result and the full scorecard", async ({ page }, testInfo) => {
+    // Twelve balls in real time: about a minute. Once is enough to know the flow holds together.
+    test.skip(testInfo.project.name !== "desktop", "the long game runs on the desktop screen only");
     test.setTimeout(240_000);
     await openArena(page);
-    await page.getByRole("group", { name: "Match format" }).getByRole("button", { name: "1", exact: true }).click();
-    await throughTheToss(page, "🎯 Bowl first");
+    await page.getByRole("radio", { name: /Bowling/ }).click();
+    await page.getByRole("group", { name: "Match format" }).getByRole("button", { name: "2", exact: true }).click();
+    await page.getByRole("button", { name: "▶ Play: bowl" }).click();
+    // Your side's innings, played out: the total to defend.
+    const target = page.locator(".cp-arena").filter({ hasText: "Defend this" });
+    await expect(target).toContainText(/made \d+\/\d+ in [0-9.]+ overs/);
+    await expect(target).toContainText(/need \d+ off 12 balls/);
+    await target.locator(".cp-start").click();
 
     /** Plays until the innings ends: bowls when it's your ball, accepts an umpire's decision, and lets the computer bowl to you. */
     const playInnings = async () => {
@@ -123,7 +132,8 @@ test.describe("cricket: Cricket Arena", () => {
         else if (await start.isVisible()) await start.click();
         else if ((await bowl.isVisible()) && (await bowl.isEnabled())) {
           await bowl.click();
-          await page.waitForTimeout(330);
+          // The needle crosses the middle a quarter of the way round (2 s a round trip).
+          await page.waitForTimeout(500);
           await page.getByRole("button", { name: "RELEASE" }).click();
           bowled += 1;
           // The bowler's figures move on with the ball.
@@ -133,23 +143,17 @@ test.describe("cricket: Cricket Arena", () => {
       throw new Error(`the innings did not finish (${bowled} balls bowled by you)`);
     };
 
-    const first = await playInnings();
-    if (first === "break") {
-      const breakBox = page.locator(".cp-arena").filter({ hasText: "Innings break" });
-      await expect(breakBox).toContainText(/need \d+ to win off 6 balls/);
-      // The scoreboard says the first innings is over: an over bowled, or the side all out.
-      await expect(page.locator(".cp-tv__ov")).toHaveText(/^(1\.0|0\.[0-5])$/);
-      await breakBox.locator(".cp-start").click();
-      await expect(page.locator(".cp-tv__chase")).toContainText(/Need \d+ off 6/);
-      await playInnings();
-    }
+    expect(await playInnings()).toBe("result");
     const summary = page.locator(".round-summary");
     await expect(summary).toBeVisible();
     await expect(summary.locator(".round-summary__headline")).toHaveText(/won by \d+ (runs?|wickets?)|Match tied!/);
-    const lines = summary.locator(".round-summary__lines li");
-    await expect(lines).toHaveCount(4);
-    await expect(lines.nth(0)).toContainText("batting:");
-    await expect(lines.nth(1)).toContainText("Bowling:");
+    // Won: the trophy. Lost: none.
+    const won = /Hyderabad|Pearls/.test((await summary.locator(".round-summary__headline").textContent()) ?? "");
+    await expect(page.locator(".cp-win")).toHaveCount(won ? 1 : 0);
+    // The full scorecard: a tab for each innings, the bowling side's figures.
+    const card = page.getByRole("region", { name: "Scorecard" });
+    await expect(card.getByRole("tab")).toHaveCount(2);
+    await expect(card.locator(".cp-card__table--bowl tbody tr").first()).toBeVisible();
     await expect(summary.getByRole("button", { name: "Play again" })).toBeVisible();
   });
 });

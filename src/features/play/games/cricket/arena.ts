@@ -13,14 +13,40 @@ import { BALLS_PER_OVER, LENGTHS, type Aim, type BowlerType, type Delivery, type
  * you bowl, and the result. Pure, so every rule is tested without a screen.
  */
 
-export type Format = 1 | 2 | 5 | 10 | 20;
-export const FORMATS: readonly Format[] = [1, 2, 5, 10, 20];
+/**
+ * Overs a side, 2 to 20 (asked 19 December 2026: "for 2 - 20 overs"). Any
+ * number in between: the menu steps through them, with quick picks for the
+ * usual ones.
+ */
+export type Format = number;
+export const MIN_OVERS = 2;
+export const MAX_OVERS = 20;
+/** The quick picks beside the stepper. */
+export const FORMATS: readonly Format[] = [2, 5, 10, 20];
 export const DEFAULT_FORMAT: Format = 2;
 
-/** Wickets an innings has: fewer in the shortest games, so a team can actually be bowled out in them. */
-export function wicketsFor(format: Format): number {
-  return format === 1 ? 2 : format === 2 ? 3 : format === 5 ? 5 : 10;
+/** Whole overs from 2 to 20: anything else (an old saved "1", a typo) comes back inside. */
+export function clampOvers(overs: number): Format {
+  return Number.isFinite(overs) ? Math.min(MAX_OVERS, Math.max(MIN_OVERS, Math.round(overs))) : DEFAULT_FORMAT;
 }
+
+/** Wickets an innings has: one per over up to ten, and at least three, so a short game's side can be bowled out. */
+export function wicketsFor(format: Format): number {
+  return Math.min(10, Math.max(3, Math.round(format)));
+}
+
+/**
+ * The three ways to play (asked 19 December 2026: "three options only:
+ * batting (with target and without target) ... and bowling or both as per
+ * the toss").
+ * - bat: you bat one innings, either setting a score (no target) or chasing
+ *   one the computer made.
+ * - bowl: you bowl one innings, defending a total your side made.
+ * - match: the toss decides who bats first; you bat one innings and bowl
+ *   the other.
+ */
+export type ArenaMode = "bat" | "bowl" | "match";
+export const ARENA_MODES: readonly ArenaMode[] = ["bat", "bowl", "match"];
 
 /** The most overs one bowler may bowl: a fifth of the innings, at least one. */
 export function maxOversPerBowler(format: Format): number {
@@ -187,11 +213,33 @@ export function recordBall(card: Scorecard, e: BallEvent, ballsBowledAfter: numb
  */
 export function chooseBowler(card: Scorecard, format: Format): number {
   const cap = maxOversPerBowler(format) * BALLS_PER_OVER;
+  // Overs left in the innings, this one included, and each bowler's overs left.
+  const bowledOvers = Math.floor(card.bowlers.reduce((n, b) => n + b.balls, 0) / BALLS_PER_OVER);
+  const left = Math.max(1, Math.round(format) - bowledOvers);
+  const quota = card.bowlers.map((b) => Math.max(0, Math.floor((cap - b.balls) / BALLS_PER_OVER)));
+  /*
+    A captain plans ahead: whoever bowls this over, the overs after it must
+    still be bowlable with nobody bowling two in a row and nobody past his
+    share (a 20-over innings has exactly five bowlers' worth). Checked for
+    each candidate: after he bowls this one, could the rest be shared out?
+  */
+  const canFinish = (j: number) => {
+    const rest = left - 1;
+    if (rest <= 0) return true;
+    let room = 0;
+    quota.forEach((q, k) => {
+      const mine = k === j ? q - 1 : q;
+      // Nobody can bowl more than every other over of what's left; the one bowling now, one fewer.
+      const most = k === j ? Math.floor(rest / 2) : Math.ceil(rest / 2);
+      room += Math.max(0, Math.min(mine, most));
+    });
+    return room >= rest;
+  };
   let best = -1;
   let bestScore = -Infinity;
   card.bowlers.forEach((b, i) => {
     if (i === card.lastOverBowler && card.bowlers.length > 1) return;
-    if (b.balls >= cap) return;
+    if (b.balls >= cap || !canFinish(i)) return;
     const overs = b.balls / BALLS_PER_OVER;
     const economy = overs > 0 ? b.runs / overs : 7;
     // Fresh bowlers and wicket-takers first; an expensive one waits. A small lean to the order so it is steady.
@@ -202,8 +250,12 @@ export function chooseBowler(card: Scorecard, format: Format): number {
     }
   });
   if (best >= 0) return best;
-  // Everyone has bowled his share (a long innings with few bowlers): whoever didn't bowl the last over.
-  return card.bowlers.findIndex((_, i) => i !== card.lastOverBowler);
+  // No plan works (it can't, from the start of an innings): whoever has the most overs left and didn't bowl the last.
+  let most = -1;
+  quota.forEach((q, i) => {
+    if (i !== card.lastOverBowler && (most < 0 || q > quota[most]!)) most = i;
+  });
+  return most >= 0 ? most : 0;
 }
 
 /** "2-0-14-1": overs, maidens, runs, wickets. */
@@ -348,4 +400,81 @@ export { aimForShot };
 /** What a first innings looks like in numbers, for the second's target. */
 export function inningsSummary(batting: Side, state: MatchState): InningsSummary {
   return { batting, runs: state.runs, wickets: state.wickets, balls: state.ballsBowled };
+}
+
+/* ------------------------------------------------------------------ *
+ * An innings played out without the pictures: the computer's first
+ * innings when you chase, or your side's when you defend a total.
+ * ------------------------------------------------------------------ */
+
+/** Runs an over that the level expects of a side, before the late-overs push. */
+const PAR_RATE: Record<Difficulty, number> = { easy: 6.2, normal: 7.6, hard: 9.0 };
+
+/** What a side "should" make in so many overs at a level: the target you're told to beat when you set a score. */
+export function parScore(format: Format, difficulty: Difficulty): number {
+  const overs = clampOvers(format);
+  return Math.round(PAR_RATE[difficulty] * overs * (1 + Math.min(0.12, overs * 0.006)));
+}
+
+/** One ball of a simulated innings: what the batter got, by the level's mix. */
+function simulatedBall(rng: Rng, difficulty: Difficulty, push: number): { runs: number; kind: BallEvent["kind"]; wicket: boolean; how: "b" | "c" | "lbw" | "run out" | "c†" } {
+  const extra = rng.next();
+  if (extra < 0.022) return { runs: 0, kind: "wide", wicket: false, how: "b" };
+  if (extra < 0.032) return { runs: rng.next() < 0.3 ? 1 : 0, kind: "no-ball", wicket: false, how: "b" };
+  // The harder the level, the better the batting: more boundaries, fewer wickets.
+  const skill = difficulty === "easy" ? -0.04 : difficulty === "hard" ? 0.05 : 0;
+  const wicketChance = 0.055 - skill * 0.3 + push * 0.03;
+  const r = rng.next();
+  if (r < wicketChance) {
+    const h = rng.next();
+    return { runs: 0, kind: "legal", wicket: true, how: h < 0.32 ? "b" : h < 0.68 ? "c" : h < 0.8 ? "lbw" : h < 0.9 ? "c†" : "run out" };
+  }
+  const x = rng.next();
+  const six = 0.04 + skill * 0.3 + push * 0.06;
+  const four = 0.11 + skill * 0.4 + push * 0.05;
+  if (x < six) return { runs: 6, kind: "legal", wicket: false, how: "b" };
+  if (x < six + four) return { runs: 4, kind: "legal", wicket: false, how: "b" };
+  if (x < six + four + 0.03) return { runs: 3, kind: "legal", wicket: false, how: "b" };
+  if (x < six + four + 0.14) return { runs: 2, kind: "legal", wicket: false, how: "b" };
+  if (x < six + four + 0.48) return { runs: 1, kind: "legal", wicket: false, how: "b" };
+  return { runs: 0, kind: "legal", wicket: false, how: "b" };
+}
+
+/**
+ * A whole innings ball by ball, with the same scorecard rules as a played
+ * one (strike, overs, bowler changes, extras): so the side you chase has
+ * real figures, and the result lists real top scorers.
+ */
+export function simulateInnings(
+  format: Format,
+  difficulty: Difficulty,
+  battingXI: readonly Player[],
+  bowlingXI: readonly Player[],
+  rng: Rng,
+  batting: Side
+): { summary: InningsSummary; card: Scorecard } {
+  const overs = clampOvers(format);
+  const totalBalls = overs * 6;
+  const maxWickets = wicketsFor(overs);
+  let card = newScorecard(battingXI, bowlingXI);
+  let runs = 0;
+  let wickets = 0;
+  let balls = 0;
+  let guard = 0;
+  while (balls < totalBalls && wickets < maxWickets && guard++ < totalBalls * 3) {
+    // The last fifth of the innings: going harder, more boundaries and more wickets.
+    const push = balls >= totalBalls * 0.8 ? 1 : 0;
+    const b = simulatedBall(rng, difficulty, push);
+    const bowlerName = card.bowlers[card.bowler]?.name ?? "the bowler";
+    const fielders = bowlingXI.filter((p, i) => i !== 1 && p.name !== bowlerName);
+    const fielder = fielders[Math.floor(rng.next() * Math.max(1, fielders.length))]?.name ?? "a fielder";
+    const keeper = bowlingXI[1]?.name ?? "the keeper";
+    const howOut = b.how === "c" ? `c ${fielder} b ${bowlerName}` : b.how === "c†" ? `c †${keeper} b ${bowlerName}` : b.how === "lbw" ? `lbw b ${bowlerName}` : b.how === "run out" ? `run out (${fielder})` : `b ${bowlerName}`;
+    if (b.kind === "legal") balls++;
+    runs += b.runs + (b.kind === "legal" ? 0 : 1);
+    if (b.wicket) wickets++;
+    card = recordBall(card, { runs: b.runs, kind: b.kind, wicket: b.wicket, howOut: b.wicket ? howOut : undefined, runOut: b.how === "run out" && b.wicket }, balls);
+    if (b.kind === "legal" && balls % 6 === 0 && balls < totalBalls && wickets < maxWickets) card = { ...card, bowler: chooseBowler(card, overs) };
+  }
+  return { summary: { batting, runs, wickets, balls }, card };
 }

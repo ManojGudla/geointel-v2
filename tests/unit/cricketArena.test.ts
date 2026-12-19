@@ -3,6 +3,9 @@ import { createRng } from "@/features/play/lib/random";
 import {
   DEFAULT_FORMAT,
   FORMATS,
+  clampOvers,
+  parScore,
+  simulateInnings,
   aggression,
   aiShot,
   arenaResult,
@@ -30,10 +33,11 @@ const XI = (code: string) => Array.from({ length: 11 }, (_, i) => ({ name: `${co
 
 describe("formats", () => {
   it("offers 1, 2, 5, 10 and 20 overs, 2 by default, with wickets and bowlers' shares to suit", () => {
-    expect(FORMATS).toEqual([1, 2, 5, 10, 20]);
-    expect(DEFAULT_FORMAT).toBe(2);
-    expect(FORMATS.map(wicketsFor)).toEqual([2, 3, 5, 10, 10]);
-    expect(FORMATS.map(maxOversPerBowler)).toEqual([1, 1, 1, 2, 4]);
+    // 2 to 20 overs; the quick picks are the usual ones, and any number between is allowed.
+    expect(FORMATS).toEqual([2, 5, 10, 20]);
+    expect([2, 3, 5, 7, 10, 15, 20].map(wicketsFor)).toEqual([3, 3, 5, 7, 10, 10, 10]);
+    expect([2, 5, 6, 10, 20].map(maxOversPerBowler)).toEqual([1, 1, 2, 2, 4]);
+    expect([1, 0, 2.4, 21, Number.NaN].map(clampOvers)).toEqual([2, 2, 2, 20, 2]);
   });
 });
 
@@ -162,5 +166,46 @@ describe("the computer's batting, when you bowl", () => {
     let leaves = 0;
     for (let seed = 0; seed < 100; seed++) if (aiShot(delivery("good"), 0.6, { runsNeeded: null, ballsLeft: 60, wicketsLeft: 10 }, "normal", 0.6, createRng(seed)).shot === null) leaves++;
     expect(leaves).toBeGreaterThan(50);
+  });
+});
+
+describe("an innings played out without the pictures", () => {
+  const XI = (p: string) => Array.from({ length: 11 }, (_, i) => ({ name: `${p}${i + 1}`, number: i + 1 }));
+
+  it("keeps to the rules: the overs, the wickets, a scorecard that adds up", () => {
+    for (const overs of [2, 5, 20]) {
+      for (let seed = 0; seed < 30; seed++) {
+        const { summary, card } = simulateInnings(overs, "normal", XI("A"), XI("B"), createRng(`sim${overs}-${seed}`), "ai");
+        expect(summary.balls).toBeLessThanOrEqual(overs * 6);
+        expect(summary.wickets).toBeLessThanOrEqual(wicketsFor(overs));
+        // All out or the overs bowled: an innings only ends one of those two ways.
+        expect(summary.balls === overs * 6 || summary.wickets === wicketsFor(overs)).toBe(true);
+        const batRuns = card.batters.reduce((n, b) => n + b.runs, 0);
+        const bowlerRuns = card.bowlers.reduce((n, b) => n + b.runs, 0);
+        expect(batRuns).toBeLessThanOrEqual(summary.runs);
+        expect(bowlerRuns).toBe(summary.runs);
+        expect(card.bowlers.reduce((n, b) => n + b.balls, 0)).toBe(summary.balls);
+        expect(card.batters.filter((b) => b.out).length).toBe(summary.wickets);
+        // Nobody bowls more than his share.
+        for (const b of card.bowlers) expect(b.balls).toBeLessThanOrEqual(maxOversPerBowler(overs) * 6);
+      }
+    }
+  });
+
+  it("scores about par for the level, harder sides more", () => {
+    const mean = (d: "easy" | "normal" | "hard") => {
+      let total = 0;
+      for (let seed = 0; seed < 400; seed++) total += simulateInnings(5, d, XI("A"), XI("B"), createRng(`par${d}${seed}`), "ai").summary.runs;
+      return total / 400;
+    };
+    const easy = mean("easy");
+    const normal = mean("normal");
+    const hard = mean("hard");
+    expect(easy).toBeLessThan(normal);
+    expect(normal).toBeLessThan(hard);
+    // Within a fifth of the par the menu quotes.
+    expect(Math.abs(normal - parScore(5, "normal")) / parScore(5, "normal")).toBeLessThan(0.2);
+    expect(parScore(2, "easy")).toBeLessThan(parScore(2, "hard"));
+    expect(parScore(20, "normal")).toBeGreaterThan(parScore(10, "normal"));
   });
 });

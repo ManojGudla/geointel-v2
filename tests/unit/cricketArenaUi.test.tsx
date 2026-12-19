@@ -20,12 +20,16 @@ describe("the bowling accuracy needle", () => {
     expect(meterAccuracy(METER_PERIOD_MS / 4)).toBeCloseTo(1, 6);
     expect(meterAccuracy(0)).toBeCloseTo(0, 6);
     expect(meterAccuracy(METER_PERIOD_MS / 2)).toBeCloseTo(0, 6);
-    // The green zone drawn on the bar (40% to 60%) is 80% accuracy or better.
+    // The green zone drawn on the bar (40% to 60%) is 95% accuracy or better, and less outside it.
     for (let t = 0; t < METER_PERIOD_MS; t += 7) {
       const pos = meterPosition(t);
-      if (pos >= 0.4 && pos <= 0.6) expect(meterAccuracy(t)).toBeGreaterThanOrEqual(0.8 - 1e-9);
-      else expect(meterAccuracy(t)).toBeLessThan(0.8 + 1e-9);
+      if (pos >= 0.4 && pos <= 0.6) expect(meterAccuracy(t)).toBeGreaterThanOrEqual(0.95 - 1e-9);
+      else expect(meterAccuracy(t)).toBeLessThan(0.95 + 1e-9);
     }
+    // The green lasts about an eighth of a second each time the needle crosses it.
+    let inGreen = 0;
+    for (let t = 0; t < METER_PERIOD_MS / 2; t += 1) if (Math.abs(meterPosition(t) - 0.5) <= 0.1) inGreen++;
+    expect(inGreen).toBeGreaterThan(115);
   });
 });
 
@@ -33,67 +37,93 @@ const TEAM = { code: "HYD", name: "Hyderabad Pearls", shirt: "#0d6e66" };
 const OPP = { code: "DEL", name: "Delhi Comets", shirt: "#1d1a6e" };
 
 describe("the Cricket Arena screens", () => {
-  it("the menu offers the five formats, the levels, day or night, the picture and Play", () => {
+  const menu = (over: Partial<Parameters<typeof ArenaMenu>[0]> = {}) => (
+    <ArenaMenu
+      team={TEAM}
+      opponent={OPP}
+      mode="match"
+      onMode={() => undefined}
+      chase={true}
+      onChase={() => undefined}
+      par={15}
+      format={2}
+      difficulty="easy"
+      difficulties={["easy", "normal", "hard"]}
+      difficultyLabel={{ easy: "Easy", normal: "Normal", hard: "Hard" }}
+      onFormat={() => undefined}
+      onDifficulty={() => undefined}
+      onTeam={() => undefined}
+      night={false}
+      onNight={() => undefined}
+      picture="auto"
+      pictureOk={true}
+      onPicture={() => undefined}
+      onPlay={() => undefined}
+      onGuide={() => undefined}
+      {...over}
+    />
+  );
+
+  it("the menu: three ways to play, batting with or without a target, and 2 to 20 overs", () => {
+    const onMode = vi.fn();
+    const onChase = vi.fn();
     const onFormat = vi.fn();
     const onPlay = vi.fn();
-    const onNight = vi.fn();
-    const onPicture = vi.fn();
-    const { rerender } = render(
-      <ArenaMenu
-        team={TEAM}
-        opponent={OPP}
-        format={2}
-        difficulty="easy"
-        difficulties={["easy", "normal", "hard"]}
-        difficultyLabel={{ easy: "Easy", normal: "Normal", hard: "Hard" }}
-        onFormat={onFormat}
-        onDifficulty={() => undefined}
-        onTeam={() => undefined}
-        night={false}
-        onNight={onNight}
-        picture="auto"
-        pictureOk={true}
-        onPicture={onPicture}
-        onPlay={onPlay}
-        onGuide={() => undefined}
-      />
-    );
-    fireEvent.click(screen.getByRole("button", { name: "🌙 Night, under lights" }));
-    expect(onNight).toHaveBeenCalledWith(true);
-    expect(screen.getByRole("button", { name: "☀️ Day" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "2D" }));
-    expect(onPicture).toHaveBeenCalledWith("2d");
+    const { rerender } = render(menu({ onMode, onChase, onFormat, onPlay }));
+    const modes = screen.getByRole("radiogroup", { name: "How to play" });
+    expect([...modes.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["🏏 Batting", "🎯 Bowling", "🪙 Both"]);
+    expect(screen.getByRole("radio", { name: /Both/ }).getAttribute("aria-checked")).toBe("true");
+    // Only batting asks about a target.
+    expect(screen.queryByRole("group", { name: "Target" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Batting/ }));
+    expect(onMode).toHaveBeenCalledWith("bat");
+    expect(screen.getByRole("button", { name: "▶ Play: toss the coin" })).toBeTruthy();
+    rerender(menu({ mode: "bat", chase: false, onMode, onChase, onFormat, onPlay }));
+    expect(screen.getByRole("group", { name: "Target" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "With a target" }));
+    expect(onChase).toHaveBeenCalledWith(true);
+    // With no target, par is the mark.
+    expect(screen.getByText(/Par for 2 overs on Easy: 15/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "▶ Play: set a score" }));
+    expect(onPlay).toHaveBeenCalled();
+    // Overs: a stepper from 2 to 20, and quick picks.
+    expect((screen.getByRole("button", { name: "One over fewer" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "One over more" }));
+    expect(onFormat).toHaveBeenCalledWith(3);
     const formats = screen.getByRole("group", { name: "Match format" });
-    expect([...formats.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["1", "2", "5", "10", "20"]);
-    expect(screen.getByRole("button", { name: "2" }).getAttribute("aria-pressed")).toBe("true");
+    expect([...formats.querySelectorAll(".cp-overs__quick button")].map((b) => b.textContent)).toEqual(["2", "5", "10", "20"]);
     fireEvent.click(screen.getByRole("button", { name: "20" }));
     expect(onFormat).toHaveBeenCalledWith(20);
-    fireEvent.click(screen.getByRole("button", { name: "▶ Play match" }));
-    expect(onPlay).toHaveBeenCalled();
+    rerender(menu({ mode: "bowl", format: 20, onFormat }));
+    expect((screen.getByRole("button", { name: "One over more" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "▶ Play: bowl" })).toBeTruthy();
+    expect(screen.getByText(/10 wickets/)).toBeTruthy();
+  });
 
-    // A device without 3D isn't offered a picture quality it can't have.
-    rerender(
-      <ArenaMenu
-        team={TEAM}
-        opponent={OPP}
-        format={2}
-        difficulty="easy"
-        difficulties={["easy", "normal", "hard"]}
-        difficultyLabel={{ easy: "Easy", normal: "Normal", hard: "Hard" }}
-        onFormat={onFormat}
-        onDifficulty={() => undefined}
-        onTeam={() => undefined}
-        night={true}
-        onNight={onNight}
-        picture="2d"
-        pictureOk={false}
-        onPicture={onPicture}
-        onPlay={onPlay}
-        onGuide={() => undefined}
-      />
-    );
+  it("settings hold the ground and the picture; a device without 3D gets no picture choice", () => {
+    const onNight = vi.fn();
+    const onPicture = vi.fn();
+    const { rerender } = render(menu({ onNight, onPicture }));
+    expect(screen.queryByRole("group", { name: "Stadium" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "⚙ Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "🌙 Night, under lights" }));
+    expect(onNight).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "2D" }));
+    expect(onPicture).toHaveBeenCalledWith("2d");
+    rerender(menu({ night: true, picture: "2d", pictureOk: false }));
     expect(screen.queryByRole("group", { name: "Picture quality" })).toBeNull();
     expect(screen.getByRole("button", { name: "🌙 Night, under lights" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a half-played match is offered first: resume it, or start a new one", () => {
+    const onResume = vi.fn();
+    const onDiscard = vi.fn();
+    render(menu({ resume: { line: "HYD 24/1 (1.2 ov) · 2 overs", onResume, onDiscard } }));
+    expect(screen.getByText("HYD 24/1 (1.2 ov) · 2 overs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "▶ Resume match" }));
+    expect(onResume).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new one" }));
+    expect(onDiscard).toHaveBeenCalled();
   });
 
   it("paused: resume, the guide, a fresh start or the other games", () => {

@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { FORMATS, figures, type Coin, type Format, type Scorecard, type Toss, type TossChoice } from "./arena";
+import { useEffect, useRef, useState } from "react";
+import { FORMATS, MAX_OVERS, MIN_OVERS, clampOvers, figures, wicketsFor, type ArenaMode, type Coin, type Format, type Scorecard, type Toss, type TossChoice } from "./arena";
 import { BOWLER_LABEL, LENGTH_LABEL, LENGTHS, type Aim, type BowlerType, type Difficulty, type Length } from "./timing";
 import { LEAGUE_NAME, LEAGUE_TEAMS, NATIONAL_TEAMS } from "./teams";
 
@@ -22,9 +22,31 @@ const DIFFICULTY_NOTE: Record<Difficulty, string> = {
   hard: "Express pace, no timing ring, and batters who seldom miss.",
 };
 
+/** The three ways to play, as the menu shows them. */
+const MODE_CHOICES: ReadonlyArray<[ArenaMode, string, string]> = [
+  ["bat", "🏏 Batting", "You bat one innings"],
+  ["bowl", "🎯 Bowling", "You bowl one innings"],
+  ["match", "🪙 Both", "Bat and bowl: the toss decides"],
+];
+
+/** A saved match left half-played, as the menu offers to resume it. */
+export interface ResumeOffer {
+  /** "HYD 24/1 (1.2 ov) v DEL". */
+  line: string;
+  onResume: () => void;
+  onDiscard: () => void;
+}
+
 export function ArenaMenu(props: {
   team: TeamLike;
   opponent: TeamLike;
+  mode: ArenaMode;
+  onMode: (m: ArenaMode) => void;
+  /** Batting only: chase a target the computer set, or set a score with none. */
+  chase: boolean;
+  onChase: (chase: boolean) => void;
+  /** What a side should make at this level: shown when you bat with no target. */
+  par: number;
   format: Format;
   difficulty: Difficulty;
   difficulties: readonly Difficulty[];
@@ -39,10 +61,16 @@ export function ArenaMenu(props: {
   /** False when the device has no 3D: only 2D is offered. */
   pictureOk: boolean;
   onPicture: (p: "auto" | "high" | "low" | "2d") => void;
+  /** A match left half-played, to pick up where it stopped. */
+  resume?: ResumeOffer | null;
   onPlay: () => void;
   onGuide: () => void;
 }) {
-  const { team, opponent, format } = props;
+  const { team, opponent, format, mode } = props;
+  const [settings, setSettings] = useState(false);
+  const overs = clampOvers(format);
+  const play =
+    mode === "match" ? "▶ Play: toss the coin" : mode === "bowl" ? "▶ Play: bowl" : props.chase ? "▶ Play: chase the target" : "▶ Play: set a score";
   return (
     <div className="cp-prompt cp-prompt--start cp-arena" onPointerDown={(e) => e.stopPropagation()}>
       <p className="cp-arena__title">
@@ -51,14 +79,57 @@ export function ArenaMenu(props: {
       <p className="cp-prompt__vs">
         {team.name} v {opponent.name}
       </p>
+      {props.resume && (
+        <div className="cp-resume">
+          <button type="button" className="cp-start cp-start--resume" onClick={props.resume.onResume}>
+            ▶ Resume match
+          </button>
+          <span className="cp-resume__line">{props.resume.line}</span>
+          <button type="button" className="cp-arena__link" onClick={props.resume.onDiscard}>
+            Start a new one
+          </button>
+        </div>
+      )}
+      <div className="cp-modes" role="radiogroup" aria-label="How to play">
+        {MODE_CHOICES.map(([m, label, note]) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} className={`cp-mode${mode === m ? " is-on" : ""}`} onClick={() => props.onMode(m)}>
+            <b>{label}</b>
+            <small>{note}</small>
+          </button>
+        ))}
+      </div>
+      {mode === "bat" && (
+        <div className="cp-arena__row" role="group" aria-label="Target">
+          <span className="cp-arena__label">Target</span>
+          <div className="play-segmented play-segmented--small">
+            <button type="button" className={props.chase ? "active" : ""} aria-pressed={props.chase} onClick={() => props.onChase(true)}>
+              With a target
+            </button>
+            <button type="button" className={!props.chase ? "active" : ""} aria-pressed={!props.chase} onClick={() => props.onChase(false)}>
+              No target
+            </button>
+          </div>
+        </div>
+      )}
       <div className="cp-arena__row" role="group" aria-label="Match format">
         <span className="cp-arena__label">Overs</span>
-        <div className="play-segmented play-segmented--small">
-          {FORMATS.map((f) => (
-            <button key={f} type="button" className={format === f ? "active" : ""} aria-pressed={format === f} onClick={() => props.onFormat(f)}>
-              {f}
-            </button>
-          ))}
+        <div className="cp-overs">
+          <button type="button" className="cp-overs__step" aria-label="One over fewer" disabled={overs <= MIN_OVERS} onClick={() => props.onFormat(overs - 1)}>
+            −
+          </button>
+          <output className="cp-overs__value" aria-live="polite" aria-label={`${overs} overs`}>
+            {overs}
+          </output>
+          <button type="button" className="cp-overs__step" aria-label="One over more" disabled={overs >= MAX_OVERS} onClick={() => props.onFormat(overs + 1)}>
+            +
+          </button>
+          <span className="cp-overs__quick">
+            {FORMATS.map((f) => (
+              <button key={f} type="button" className={overs === f ? "is-on" : ""} aria-pressed={overs === f} onClick={() => props.onFormat(f)}>
+                {f}
+              </button>
+            ))}
+          </span>
         </div>
       </div>
       <div className="cp-arena__row" role="group" aria-label="Difficulty">
@@ -71,35 +142,6 @@ export function ArenaMenu(props: {
           ))}
         </div>
       </div>
-      <div className="cp-arena__row" role="group" aria-label="Stadium">
-        <span className="cp-arena__label">Ground</span>
-        <div className="play-segmented play-segmented--small">
-          {([false, true] as const).map((n) => (
-            <button key={String(n)} type="button" className={props.night === n ? "active" : ""} aria-pressed={props.night === n} onClick={() => props.onNight(n)}>
-              {n ? "🌙 Night, under lights" : "☀️ Day"}
-            </button>
-          ))}
-        </div>
-      </div>
-      {props.pictureOk && (
-        <div className="cp-arena__row" role="group" aria-label="Picture quality">
-          <span className="cp-arena__label">Picture</span>
-          <div className="play-segmented play-segmented--small">
-            {(
-              [
-                ["auto", "Auto"],
-                ["high", "High"],
-                ["low", "Low"],
-                ["2d", "2D"],
-              ] as const
-            ).map(([q, label]) => (
-              <button key={q} type="button" className={props.picture === q ? "active" : ""} aria-pressed={props.picture === q} onClick={() => props.onPicture(q)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <label className="cp-pick__team">
         <span>Your team</span>
         <select value={team.code} onChange={(e) => props.onTeam(e.target.value)} aria-label="Your team">
@@ -119,13 +161,54 @@ export function ArenaMenu(props: {
           </optgroup>
         </select>
       </label>
-      <p className="cp-prompt__note">{DIFFICULTY_NOTE[props.difficulty]}</p>
+      <p className="cp-prompt__note">
+        {mode === "bat" && !props.chase ? `Par for ${overs} overs on ${props.difficultyLabel[props.difficulty]}: ${props.par}. ` : ""}
+        {wicketsFor(overs)} wickets. {DIFFICULTY_NOTE[props.difficulty]}
+      </p>
       <button type="button" className="cp-start" onClick={props.onPlay}>
-        ▶ Play match
+        {play}
       </button>
-      <button type="button" className="cp-arena__link" onClick={props.onGuide}>
-        How to play
-      </button>
+      <div className="cp-arena__choices cp-arena__choices--small">
+        <button type="button" className="cp-arena__link" aria-expanded={settings} onClick={() => setSettings(!settings)}>
+          ⚙ Settings
+        </button>
+        <button type="button" className="cp-arena__link" onClick={props.onGuide}>
+          How to play
+        </button>
+      </div>
+      {settings && (
+        <div className="cp-settings">
+          <div className="cp-arena__row" role="group" aria-label="Stadium">
+            <span className="cp-arena__label">Ground</span>
+            <div className="play-segmented play-segmented--small">
+              {([false, true] as const).map((n) => (
+                <button key={String(n)} type="button" className={props.night === n ? "active" : ""} aria-pressed={props.night === n} onClick={() => props.onNight(n)}>
+                  {n ? "🌙 Night, under lights" : "☀️ Day"}
+                </button>
+              ))}
+            </div>
+          </div>
+          {props.pictureOk && (
+            <div className="cp-arena__row" role="group" aria-label="Picture quality">
+              <span className="cp-arena__label">Picture</span>
+              <div className="play-segmented play-segmented--small">
+                {(
+                  [
+                    ["auto", "Auto"],
+                    ["high", "High"],
+                    ["low", "Low"],
+                    ["2d", "2D"],
+                  ] as const
+                ).map(([q, label]) => (
+                  <button key={q} type="button" className={props.picture === q ? "active" : ""} aria-pressed={props.picture === q} onClick={() => props.onPicture(q)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -176,17 +259,30 @@ export function TossPanel(props: { team: TeamLike; opponent: TeamLike; toss: Tos
   );
 }
 
-/** The accuracy needle: back and forth across the bar; the middle is a perfect ball. */
-export const METER_PERIOD_MS = 1400;
+/**
+ * The accuracy needle: back and forth across the bar; the middle is a
+ * perfect ball. Slower than it was (1.4 s a round trip, which left about a
+ * tenth of a second in the green: "need more accuracy", 19 December 2026),
+ * now 2 s, so the green is about an eighth of a second wide.
+ */
+export const METER_PERIOD_MS = 2000;
+/** The green zone drawn on the bar: from 40% to 60%. */
+export const METER_GREEN = 0.1;
 
 /** Where the needle is, 0 to 1, a time after it started. */
 export function meterPosition(elapsedMs: number): number {
   return (1 - Math.cos((2 * Math.PI * elapsedMs) / METER_PERIOD_MS)) / 2;
 }
 
-/** How accurate a ball released at that moment is: 1 in the middle, 0 at either end. */
+/**
+ * How accurate a ball released at that moment is: anywhere in the green is
+ * 95% or better (the ball does what you planned), falling away to 0 at
+ * either end.
+ */
 export function meterAccuracy(elapsedMs: number): number {
-  return 1 - Math.abs(meterPosition(elapsedMs) - 0.5) * 2;
+  const d = Math.abs(meterPosition(elapsedMs) - 0.5);
+  if (d <= METER_GREEN) return 1 - d * 0.5;
+  return Math.max(0, 0.95 - ((d - METER_GREEN) / (0.5 - METER_GREEN)) * 0.95);
 }
 
 function MeterNeedle({ startedAt }: { startedAt: number }) {
@@ -295,10 +391,10 @@ export function ScoreStrip({ card }: { card: Scorecard | undefined }) {
   );
 }
 
-export function InningsBreak(props: { line: string; detail: string; action: string; onStart: () => void }) {
+export function InningsBreak(props: { line: string; detail: string; action: string; onStart: () => void; title?: string }) {
   return (
     <div className="cp-prompt cp-prompt--start cp-arena" onPointerDown={(e) => e.stopPropagation()}>
-      <p className="cp-arena__title">Innings break</p>
+      <p className="cp-arena__title">{props.title ?? "Innings break"}</p>
       <p className="cp-prompt__vs">{props.line}</p>
       <p className="cp-arena__detail">{props.detail}</p>
       <button type="button" className="cp-start" onClick={props.onStart}>
@@ -368,6 +464,50 @@ export function ControlsGuide({ onClose }: { onClose: () => void }) {
       <button type="button" className="cp-start" onClick={onClose}>
         Got it
       </button>
+    </div>
+  );
+}
+
+/**
+ * A milestone (asked 19 December 2026: "after 50, 100, 150, 200
+ * celebrations need to be there"): a batter's fifty, hundred, 150 or double
+ * hundred, or the side's 50, 100, 150 or 200. A banner across the pitch,
+ * confetti falling through it, the crowd on its feet; the batter raises his
+ * bat in the 3D view.
+ */
+export interface Milestone {
+  /** "FIFTY!", "HUNDRED!", "150!", "DOUBLE HUNDRED!", or "50 UP" for the side. */
+  big: string;
+  /** "DESAI 52* (31)" or "HYD 100/2 in 9.3 overs". */
+  line: string;
+  /** A batter's milestone is the bigger party; the side's is a smaller graphic. */
+  kind: "batter" | "team";
+  /** Your side's, or theirs (when you bowl, the crowd still cheers their man). */
+  ours: boolean;
+}
+
+const CONFETTI = ["#f5c518", "#ef4444", "#22c55e", "#3b82f6", "#ffffff", "#f97316", "#a855f7"];
+
+export function MilestoneBanner({ milestone }: { milestone: Milestone }) {
+  const pieces = milestone.kind === "batter" ? 46 : 22;
+  return (
+    <div className={`cp-milestone cp-milestone--${milestone.kind}${milestone.ours ? " is-ours" : ""}`} role="status" aria-live="assertive">
+      <div className="cp-milestone__confetti" aria-hidden="true">
+        {Array.from({ length: pieces }, (_, i) => (
+          <i
+            key={i}
+            style={{
+              left: `${(i * 37) % 100}%`,
+              background: CONFETTI[i % CONFETTI.length],
+              animationDelay: `${((i * 53) % 90) / 100}s`,
+              animationDuration: `${1.6 + ((i * 29) % 70) / 100}s`,
+              transform: `rotate(${(i * 47) % 360}deg)`,
+            }}
+          />
+        ))}
+      </div>
+      <p className="cp-milestone__big">{milestone.big}</p>
+      <p className="cp-milestone__line">{milestone.line}</p>
     </div>
   );
 }

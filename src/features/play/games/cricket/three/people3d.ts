@@ -54,11 +54,14 @@ export interface Look {
   hairStyle: "short" | "crop" | "long" | "bald";
   /** Who this is, for a body of his own (humans3d.ts): the same seed, the same person, every match. */
   seed?: number;
+  /** Wraparound sunglasses. */
+  shades?: boolean;
   /** How tightly each hand (left, right) closes, 0 loosely curled to 1 a full grip; gloves grip a bat when left out. */
   grip?: readonly [number, number];
 }
 
 const PAD = new Color("#f3f4f7");
+const SHADES = new Color("#0b0f14");
 const GRILLE = new Color("#dde2ea");
 const WHITE = new Color("#ffffff");
 
@@ -448,10 +451,16 @@ export class People {
         this.blob(_p, _q, 0.05 * s, 0.085 * s, 0.045 * s, PAD);
       }
     }
-    if (look.head === "none") return;
+    if (look.head === "none" && !look.shades) return;
     _u.copy(sk.spineUp).addScaledVector(sk.headFwd, -sk.spineUp.dot(sk.headFwd)).normalize();
     _r.crossVectors(sk.headFwd, _u).normalize();
     basisQuat(_u, _r, _q);
+    // Wraparound sunglasses, as most fielders and many bowlers wear: dark lenses across the eyes.
+    if (look.shades) {
+      _p.copy(sk.head).addScaledVector(_u, -0.032 * s).addScaledVector(sk.headFwd, 0.085 * s);
+      this.blob(_p, _q, 0.072 * s, 0.018 * s, 0.032 * s, SHADES);
+    }
+    if (look.head === "none") return;
     if (look.head === "cap") {
       _p.copy(sk.head).addScaledVector(_u, 0.045 * s).addScaledVector(sk.headFwd, -0.008 * s);
       _m.compose(_p, _q, _s.set(0.098 * s, 0.1 * s, 0.112 * s));

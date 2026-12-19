@@ -26,7 +26,9 @@ import {
 } from "./timing";
 import {
   DEFAULT_FORMAT,
-  FORMATS,
+  clampOvers,
+  parScore,
+  simulateInnings,
   aiShot,
   arenaResult,
   battingFirst,
@@ -39,6 +41,7 @@ import {
   runRate,
   tossFor,
   wicketsFor,
+  type ArenaMode,
   type Coin,
   type Format,
   type InningsSummary,
@@ -46,7 +49,9 @@ import {
   type Toss,
   type TossChoice,
 } from "./arena";
-import { ArenaMenu, BowlingControls, ControlsGuide, InningsBreak, PausePanel, ScoreStrip, TossPanel, meterAccuracy, type BowlPlan } from "./ArenaUi";
+import { ArenaMenu, BowlingControls, ControlsGuide, InningsBreak, MilestoneBanner, PausePanel, ScoreStrip, TossPanel, meterAccuracy, type BowlPlan, type Milestone } from "./ArenaUi";
+import { ScorecardTable, WinCelebration } from "./ArenaScorecard";
+import { clearMatch, loadMatch, saveMatch, type SavedMatch } from "./savedMatch";
 import { squadPrints } from "./squad";
 import { runningAndKeeping, specialBig } from "./running";
 import { loadProgress, subscribeLoadProgress } from "./loadProgress";
@@ -60,12 +65,20 @@ import { usePlayStore } from "../../progress/playStore";
 import type { AppliedRound } from "../../progress/applyRound";
 import { sfx, startCrowdAmbience, startMenuMusic } from "../../sfx";
 import { canSpeak, commentaryOn, primeSpeech, setCommentaryOn, speak, stopSpeaking } from "./voice";
-import { DEFAULT_TEAM, battingKit, fieldingKit, opponentFor, saveDifficulty, saveFormat, saveGraphics, saveNight, saveQuality, saveTeam, savedDifficulty, savedFormat, savedGraphics, savedNight, savedQuality, savedTeam, teamByCode, type Graphics } from "./teams";
+import { DEFAULT_TEAM, battingKit, fieldingKit, opponentFor, saveDifficulty, saveFormat, saveGraphics, saveMode, saveNight, saveQuality, saveTeam, savedDifficulty, savedGraphics, savedMode, savedNight, savedOvers, savedQuality, savedTeam, teamByCode, type Graphics } from "./teams";
 import type { Cricket3D } from "./three/scene3d";
 import { REPLAY_LEAD_MS, REPLAY_SPEED, replayFrameAt, replayLength, replaySpan, type Replay } from "./replay";
 import "./CricketPro.css";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
+
+/** How far the striker's bat is raised, `start` ms ago: up in under half a second, held, then down by 3.5 s. */
+export function celebrateLevel(start: number | null, now: number): number {
+  if (start === null) return 0;
+  const t = (now - start) / 1000;
+  if (t < 0 || t > 3.5) return 0;
+  return t < 0.45 ? t / 0.45 : t < 3 ? 1 : 1 - (t - 3) / 0.5;
+}
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 const RUNUP_MS = 1500;
 /** Pause before the next ball bowls itself. A tap bowls it sooner. */
@@ -269,8 +282,21 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     the result. `stage` is where the match is; the ball-by-ball `phase`
     below is unchanged.
   */
-  const [format, setFormat] = useState<Format>(() => savedFormat(FORMATS) ?? DEFAULT_FORMAT);
-  const [stage, setStage] = useState<"menu" | "toss" | "play">("menu");
+  const [format, setFormat] = useState<Format>(() => savedOvers() ?? DEFAULT_FORMAT);
+  /** Batting (with or without a target), bowling, or both after the toss. */
+  const [mode, setMode] = useState<ArenaMode>(() => savedMode().mode);
+  const [withTarget, setWithTarget] = useState<boolean>(() => savedMode().chase);
+  /** One innings, yours, with no target: the match is that innings. */
+  const singleInnings = mode === "bat" && !withTarget;
+  const singleRef = useRef(singleInnings);
+  singleRef.current = singleInnings;
+  /** "target": the score to chase or defend, before a one-innings game starts. */
+  const [stage, setStage] = useState<"menu" | "toss" | "target" | "play">("menu");
+  /** A half-played match from before, offered on the menu. */
+  const [saved, setSaved] = useState<SavedMatch | null>(() => loadMatch());
+  /** A fifty, a hundred, 50 up...: on screen for a few seconds. */
+  const [milestone, setMilestone] = useState<Milestone | null>(null);
+  const milestoneTimer = useRef<number | null>(null);
   const [toss, setToss] = useState<Toss | null>(null);
   const [innings, setInnings] = useState<0 | 1>(0);
   const [userBats, setUserBats] = useState(true);
@@ -360,6 +386,14 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const dirRef = useRef<ShotDir>("straight");
   dirRef.current = dir;
   const recordedRef = useRef(false);
+  /** Set while a saved match is put back, so the overs and level it brings don't start a new one. */
+  const resumingRef = useRef(false);
+  /** The striker raising his bat: when it started (performance.now()), for the 3D view. */
+  const celebrateAt = useRef<number | null>(null);
+  /** The state before the ball that got your batter out: what the secret second life goes back to. */
+  const lastOut = useRef<MatchState | null>(null);
+  const secretTaps = useRef<number[]>([]);
+  const secretKeys = useRef("");
   const ambienceStop = useRef<(() => void) | null>(null);
   const speechPrimed = useRef(false);
   const swipeRef = useRef<Swipe | null>(null);
@@ -426,7 +460,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       setMeterAt(null);
       setCallOut(
         index === 0
-          ? `${bat.name} bat first. ${format} over${format === 1 ? "" : "s"}, ${wicketsFor(format)} wickets.`
+          ? `${bat.name} bat. ${format} overs, ${wicketsFor(format)} wickets.`
           : `${bat.name} need ${target} to win off ${totalBalls} balls.`
       );
       live.current = { ...live.current, phase: "idle", result: null, shot: null, shotAt: null, flight: null, stumpsAt: null, delivery: null, traj: null };
@@ -469,12 +503,85 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     setLastAccuracy(null);
     setPaused(false);
     setPauseWanted(false);
+    setMilestone(null);
     if (aiTimer.current) window.clearTimeout(aiTimer.current);
     live.current = { ...live.current, phase: "idle", result: null, shot: null, shotAt: null, flight: null, stumpsAt: null, delivery: null, traj: null };
     setPhase("idle");
   }, [format]);
 
+  /** Play from the menu: the toss for a match; straight in (or to the target) for batting or bowling alone. */
+  const playFromMenu = () => {
+    clearMatch();
+    setSaved(null);
+    if (mode === "match") {
+      setToss(null);
+      setStage("toss");
+      return;
+    }
+    if (singleInnings) {
+      startInnings(0, true, Number.POSITIVE_INFINITY);
+      return;
+    }
+    // The other side's innings, played out without the pictures: a real score with real figures.
+    const rng = rngRef.current;
+    if (!rng) return;
+    const userBatsNow = mode === "bat";
+    const first = userBatsNow ? opponent : team;
+    const second = userBatsNow ? team : opponent;
+    const sim = simulateInnings(format, difficulty, squadPrints(first.code, 11), squadPrints(second.code, 11), rng, userBatsNow ? "ai" : "user");
+    setFirstInnings(sim.summary);
+    cardsRef.current = [sim.card];
+    setCards(cardsRef.current);
+    setUserBats(userBatsNow);
+    userBatsRef.current = userBatsNow;
+    setStage("target");
+  };
+  const startTarget = () => {
+    if (!firstInnings) return;
+    startInnings(1, mode === "bat", firstInnings.runs + 1);
+  };
+  const pickMode = (m: ArenaMode, chaseNow = withTarget) => {
+    saveMode(m, chaseNow);
+    setMode(m);
+    setWithTarget(chaseNow);
+  };
+
+  /** Picks a saved match up where it stopped: the score, both scorecards, whose innings, the toss. */
+  const resumeSaved = () => {
+    const m = saved;
+    if (!m) return;
+    setSaved(null);
+    setMode(m.mode);
+    setWithTarget(m.chase);
+    setFormat(clampOvers(m.format));
+    setDifficulty(m.difficulty);
+    setTeamCode(m.teamCode);
+    setMatchSeed(m.matchSeed);
+    setToss(m.toss);
+    setFirstInnings(m.firstInnings);
+    cardsRef.current = m.cards.map((c) => c ?? undefined);
+    setCards(cardsRef.current);
+    setInnings(m.innings);
+    inningsRef.current = m.innings;
+    setUserBats(m.userBats);
+    userBatsRef.current = m.userBats;
+    stateRef.current = m.state;
+    setState(m.state);
+    recordedRef.current = false;
+    resumingRef.current = clampOvers(m.format) !== format || m.difficulty !== difficulty;
+    setCallOut(`Welcome back. ${m.userBats ? "You're batting" : "You're bowling"}: ${m.state.runs}/${m.state.wickets} after ${formatOvers(m.state.ballsBowled)} overs.`);
+    // An innings that had just ended goes back to its break.
+    const ended = isOver(m.state);
+    live.current = { ...live.current, phase: ended ? "done" : "idle", result: null, shot: null, shotAt: null, flight: null, stumpsAt: null, delivery: null, traj: null };
+    setPhase(ended ? "done" : "idle");
+    setStage("play");
+  };
+
   useEffect(() => {
+    if (resumingRef.current) {
+      resumingRef.current = false;
+      return;
+    }
     newMatch(difficulty, false);
     // A new format is a new match too; the latest format is read inside.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -548,7 +655,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const togglePauseRef = useRef<() => void>(() => undefined);
   // Functions the bowling and the frame loop call that are defined further down, or change with the match.
   const playShotRef = useRef<((shot: Shot, at: number, input: InputKind) => void) | null>(null);
-  const recordOnCardRef = useRef<(r: ShotResult | null, kind: "legal" | "wide" | "no-ball", after: MatchState) => void>(() => undefined);
+  const recordOnCardRef = useRef<(r: ShotResult | null, kind: "legal" | "wide" | "no-ball", after: MatchState, runsBefore?: number) => void>(() => undefined);
+  /** A milestone on screen: the banner, the crowd, the batter's raised bat. */
+  const celebrateRef = useRef<(m: Milestone) => void>(() => undefined);
   /** The scorecard as it was before the last ball, for a review that overturns it. */
   const cardBeforeBall = useRef<{ slot: number; card: Scorecard } | null>(null);
 
@@ -645,7 +754,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
   /** One ball on the innings' scorecard: the batter's and bowler's figures, and a new bowler at the end of an over. */
   const recordOnCard = useCallback(
-    (r: ShotResult | null, kind: "legal" | "wide" | "no-ball", after: MatchState) => {
+    (r: ShotResult | null, kind: "legal" | "wide" | "no-ball", after: MatchState, runsBefore?: number) => {
       const i = after.superOver ? 2 : inningsRef.current;
       const before = cardsRef.current[i];
       if (!before) return;
@@ -680,6 +789,24 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       cardsRef.current = [...cardsRef.current];
       cardsRef.current[i] = next;
       setCards(cardsRef.current);
+      // 50, 100, 150, 200: the batter's first, then the side's.
+      const faced = before.batters[before.striker];
+      const now = faced ? next.batters[before.striker] : undefined;
+      const mark = (a: number, b: number) => [50, 100, 150, 200].find((m) => a < m && b >= m);
+      const batterMark = faced && now ? mark(faced.runs, now.runs) : undefined;
+      const sideMark = runsBefore === undefined ? undefined : mark(runsBefore, after.runs);
+      const ours = userBatsRef.current;
+      const side = (ours ? team : opponent).code;
+      if (batterMark && now) {
+        celebrateRef.current({
+          big: batterMark === 50 ? "FIFTY!" : batterMark === 100 ? "HUNDRED!" : batterMark === 150 ? "150!" : "DOUBLE HUNDRED!",
+          line: `${now.name} ${now.runs}* (${now.balls} balls, ${now.fours} fours, ${now.sixes} sixes)`,
+          kind: "batter",
+          ours,
+        });
+      } else if (sideMark) {
+        celebrateRef.current({ big: `${sideMark} UP`, line: `${side} ${after.runs}/${after.wickets} in ${formatOvers(after.ballsBowled)} overs`, kind: "team", ours });
+      }
     },
     [format, team, opponent]
   );
@@ -700,7 +827,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       L.stumpsAt = performance.now();
       sfx("stumps");
     }
-    recordOnCardRef.current(r, L.noBall ? "no-ball" : "legal", next);
+    recordOnCardRef.current(r, L.noBall ? "no-ball" : "legal", next, current.runs);
+    // The winning runs off your bat: he raises it.
+    if (userBatsRef.current && Number.isFinite(next.target) && next.runs >= next.target) celebrateAt.current = performance.now();
+    // Your batter out: the secret second life can put the ball back as a dot.
+    lastOut.current = r.outcome === "out" && userBatsRef.current && !current.superOver ? current : null;
     if (L.noBall) {
       const runs = typeof r.outcome === "number" ? r.outcome : 0;
       setCallOut(
@@ -834,6 +965,14 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const L = live.current;
       // The menu, the toss and the innings break have their own buttons.
       if (matchStageRef.current !== "play") return;
+      if (e.key.length === 1 && /[a-z]/i.test(e.key)) {
+        secretKeys.current = (secretKeys.current + e.key.toLowerCase()).slice(-4);
+        if (secretKeys.current === "life") {
+          secretKeys.current = "";
+          secondLifeRef.current();
+          return;
+        }
+      }
       if (e.code === "KeyP" || e.code === "Escape") {
         e.preventDefault();
         togglePauseRef.current();
@@ -929,11 +1068,56 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     const R = replayRef.current;
     const boundary = !!L.result && (L.result.outcome === 4 || L.result.outcome === 6);
     const replayMs = view3dRef.current && boundary && R.state === "recording" && R.frames.length > 8 ? replayLength(R) : 0;
-    autoNext.current = window.setTimeout(() => bowl(), NEXT_BALL_MS + replayMs);
+    autoNext.current = window.setTimeout(() => bowl(), NEXT_BALL_MS + replayMs + (milestone ? 2600 : 0));
     return () => {
       if (autoNext.current) window.clearTimeout(autoNext.current);
     };
-  }, [phase, shout, bowl, userBats, stage, paused, pauseWanted]);
+  }, [phase, shout, bowl, userBats, stage, paused, pauseWanted, milestone]);
+
+  // The milestone banner, the crowd and the raised bat (when it's the batter's).
+  celebrateRef.current = (m: Milestone) => {
+    if (milestoneTimer.current) window.clearTimeout(milestoneTimer.current);
+    setMilestone(m);
+    if (m.kind === "batter") celebrateAt.current = performance.now();
+    sfx("crowd-roar");
+    if (m.kind === "batter") window.setTimeout(() => sfx("boundary-music"), 250);
+    milestoneTimer.current = window.setTimeout(() => setMilestone(null), m.kind === "batter" ? 3600 : 2600);
+  };
+  useEffect(() => () => {
+    if (milestoneTimer.current) window.clearTimeout(milestoneTimer.current);
+  }, []);
+
+  /*
+    The secret (asked 19 December 2026: "if the player was out, to get him
+    back keep one secret option to continue again"): tap the score three
+    times, or type "life", while your batter's wicket is still on screen.
+    The ball is put back as a dot, and he bats on. Not shown anywhere in the
+    game; the result doesn't mention it either.
+  */
+  const secondLife = () => {
+    const base = lastOut.current;
+    const current = stateRef.current;
+    const L = live.current;
+    if (!base || !current || !userBatsRef.current || (L.phase !== "result" && L.phase !== "done")) return;
+    const lastBall = current.history[current.history.length - 1];
+    if (!lastBall || lastBall.outcome !== "out" || current.ballsBowled !== base.ballsBowled + 1) return;
+    lastOut.current = null;
+    rewindToNotOut(base, "Second life! He's back in. Make it count.");
+    setSplash({ timing: "The secret worked", big: "SECOND LIFE", tone: "four" });
+    setSummaryReady(false);
+    sfx("crowd-cheer");
+  };
+  const secondLifeRef = useRef(secondLife);
+  secondLifeRef.current = secondLife;
+  const onScoreTap = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    const now = performance.now();
+    secretTaps.current = [...secretTaps.current.filter((t) => now - t < 1200), now];
+    if (secretTaps.current.length >= 3) {
+      secretTaps.current = [];
+      secondLife();
+    }
+  };
   // The menu's music: under the menu and the toss, gone when the first ball is bowled.
   useEffect(() => {
     if (stage === "play") return;
@@ -1130,7 +1314,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             const next = applyWide(stateRef.current!);
             stateRef.current = next;
             setState(next);
-            recordOnCardRef.current(null, "wide", next);
+            recordOnCardRef.current(null, "wide", next, next.runs - 1);
             setSplash({ timing: "Too wide", big: "WIDE", tone: "wide" });
             setCallOut("Wide. A free run, and the ball is bowled again.");
             goPhase(isOver(next) ? "done" : "result");
@@ -1267,6 +1451,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           backlift,
           stroke,
           leave,
+          batterCelebrate: celebrateLevel(celebrateAt.current, now),
         };
         if (view) view.renderBroadcast(frame);
         else drawBroadcast(ctx, cam, frame);
@@ -1350,19 +1535,21 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       setSummaryReady(false);
       return;
     }
-    const id = window.setTimeout(() => setSummaryReady(true), 2400);
+    const id = window.setTimeout(() => setSummaryReady(true), lastOut.current ? 3600 : 2400);
     return () => window.clearTimeout(id);
   }, [phase]);
 
   // Record the innings once.
   useEffect(() => {
     if (phase !== "done" || !state || recordedRef.current) return;
-    // The first innings ending is half-time, not the end of the match.
-    if (innings === 0 && !state.superOver) return;
+    // The first innings ending is half-time, not the end of the match (unless it's the only one).
+    if (innings === 0 && !state.superOver && !singleInnings) return;
     recordedRef.current = true;
     const won = state.superOver
       ? resultOf(state) === "won"
-      : firstInnings
+      : singleInnings
+        ? state.runs >= parScore(format, difficulty)
+        : firstInnings
         ? arenaResult(firstInnings, inningsSummary(userBats ? "user" : "ai", state), state.maxWickets, state.totalBalls).winner === "user"
         : resultOf(state) === "won";
     window.setTimeout(() => sfx(won ? "win" : "lose"), 600);
@@ -1377,7 +1564,34 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         flags: won && difficulty === "hard" ? ["cricket:beat-hard"] : [],
       })
     );
-  }, [phase, state, difficulty, recordRound, innings, firstInnings, userBats]);
+  }, [phase, state, difficulty, recordRound, innings, firstInnings, userBats, singleInnings, format]);
+
+  // A half-played match is kept after every ball, so it can be resumed; a finished one is forgotten.
+  useEffect(() => {
+    if (stage !== "play" || !state || state.superOver) return;
+    const finished = phase === "done" && (innings === 1 || singleInnings);
+    if (finished) {
+      clearMatch();
+      return;
+    }
+    if (state.ballsBowled === 0 && innings === 0) return;
+    saveMatch({
+      mode,
+      chase: withTarget,
+      format,
+      difficulty,
+      teamCode: team.code,
+      matchSeed,
+      innings,
+      userBats,
+      state,
+      cards: cardsRef.current.map((c) => c ?? null),
+      firstInnings: innings === 1 ? firstInnings : null,
+      toss,
+    });
+    // Saved on each ball (state) and at the end of an innings (phase).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, phase, stage]);
 
   const toggleGraphics = () => {
     const next: Graphics = graphics === "3d" ? "2d" : "3d";
@@ -1395,7 +1609,31 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   if (!state) return null;
   const chase = chaseState(state);
   const streak = boundaryStreak(state.history);
-  const matchOver = phase === "done" && summaryReady && !shout && !playing && (innings === 1 || !!state.superOver);
+  const matchOver = phase === "done" && summaryReady && !shout && !playing && (innings === 1 || !!state.superOver || singleInnings);
+  if (matchOver && singleInnings && !state.superOver) {
+    // Batting with no target: your innings is the match. Par for the overs and level is the mark to beat.
+    const par = parScore(format, difficulty);
+    const beat = state.runs >= par;
+    const inn = inningsSummary("user", state);
+    return (
+      <div className="game">
+        {beat && <WinCelebration team={team.name} margin={`past par: ${state.runs} against ${par}`} />}
+        <RoundSummary
+          gameTitle="Cricket Arena: batting"
+          headline={`${team.code} ${state.runs}/${state.wickets} in ${formatOvers(state.ballsBowled)} overs`}
+          detail={`${beat ? "Beat" : "Short of"} par for ${format} overs on ${DIFFICULTY_LABEL[difficulty]} (${par}).${state.extras ? ` Extras: ${state.extras}.` : ""}`}
+          score={state.runs}
+          scoreLabel="Runs"
+          won={beat}
+          applied={applied}
+          lines={[]}
+          onPlayAgain={() => newMatch(difficulty)}
+          onBackToHub={onBackToHub}
+        />
+        <ScorecardTable innings={[{ team: team.name, code: team.code, card: cards[0], summary: inn }]} />
+      </div>
+    );
+  }
   if (matchOver) {
     const second = inningsSummary(userBats ? "user" : "ai", state);
     const result = !state.superOver && firstInnings ? arenaResult(firstInnings, second, state.maxWickets, state.totalBalls) : null;
@@ -1422,8 +1660,16 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     };
     const bow = (lines: string[]) => (lines.length ? lines.join(", ") : "none");
     const userScore = result ? (firstInnings!.batting === "user" ? firstInnings!.runs : second.runs) : state.runs;
+    const sideTeam = (side: "user" | "ai") => (side === "user" ? team : opponent);
+    const inningsCards = firstInnings
+      ? [
+          { team: sideTeam(firstInnings.batting).name, code: sideTeam(firstInnings.batting).code, card: cards[0], summary: firstInnings },
+          { team: sideTeam(second.batting).name, code: sideTeam(second.batting).code, card: cards[1], summary: state.superOver ? inningsSummary(userBats ? "user" : "ai", state) : second },
+        ]
+      : [];
     return (
       <div className="game">
+        {won && <WinCelebration team={team.name} margin={state.superOver ? "the Super Over" : result!.margin} />}
         <RoundSummary
           gameTitle={state.superOver ? "Cricket Arena: Super Over" : "Cricket Arena"}
           headline={
@@ -1478,10 +1724,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           onPlayAgain={() => newMatch(difficulty)}
           onBackToHub={onBackToHub}
         />
+        {!state.superOver && inningsCards.length > 0 && <ScorecardTable innings={inningsCards} initial={1} />}
       </div>
     );
   }
-  const inningsBreak = phase === "done" && summaryReady && !shout && !playing && innings === 0 && !state.superOver;
+  const inningsBreak = phase === "done" && summaryReady && !shout && !playing && innings === 0 && !state.superOver && !singleInnings;
   const setting = !Number.isFinite(state.target);
 
   const overStart = Math.floor(Math.max(0, state.ballsBowled - (state.ballsBowled % BALLS_PER_OVER === 0 && state.ballsBowled > 0 && phase === "result" ? 1 : 0)) / BALLS_PER_OVER) * BALLS_PER_OVER;
@@ -1507,7 +1754,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             <span className="cp-tv__team" style={{ background: battingTeam.shirt, color: readableOn(battingTeam.shirt) }}>
               {battingTeam.code}
             </span>
-            <strong>
+            <strong className="cp-tv__score" onPointerDown={onScoreTap}>
               {state.runs}/{state.wickets}
             </strong>
             <span className="cp-tv__ov">{formatOvers(state.ballsBowled)}</span>
@@ -1541,6 +1788,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         </div>
 
         {stage === "play" && <ScoreStrip card={card} />}
+        {stage === "play" && milestone && <MilestoneBanner milestone={milestone} />}
 
         {state.freeHit && phase !== "done" && (
           <div className="cp-freehit" role="status">
@@ -1600,7 +1848,20 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             aria-label={paused ? "Resume the match" : pauseWanted ? "Pausing after this ball. Press to cancel" : "Pause the match"}
             title={pauseWanted ? "Pausing after this ball" : "Pause (P)"}
           >
-            {paused ? "▶" : "❚❚"}
+            {paused ? (
+              <>
+                <span aria-hidden="true">▶</span>
+                <span className="cp-pause__word">Resume</span>
+              </>
+            ) : (
+              <>
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <rect x="3" y="2" width="3.6" height="12" rx="1" fill="currentColor" />
+                  <rect x="9.4" y="2" width="3.6" height="12" rx="1" fill="currentColor" />
+                </svg>
+                <span className="cp-pause__word">Pause</span>
+              </>
+            )}
           </button>
         )}
         {pauseWanted && <div className="cp-pausing" role="status">Pausing after this ball…</div>}
@@ -1665,11 +1926,38 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
               saveNight(n);
               setNight(n);
             }}
-            onPlay={() => {
-              setToss(null);
-              setStage("toss");
-            }}
+            mode={mode}
+            onMode={(m) => pickMode(m)}
+            chase={withTarget}
+            onChase={(c) => pickMode(mode, c)}
+            par={parScore(format, difficulty)}
+            resume={
+              saved
+                ? {
+                    line: `${saved.userBats ? teamByCode(saved.teamCode).code : "Them"} ${saved.state.runs}/${saved.state.wickets} (${formatOvers(saved.state.ballsBowled)} ov) · ${saved.format} overs`,
+                    onResume: resumeSaved,
+                    onDiscard: () => {
+                      clearMatch();
+                      setSaved(null);
+                    },
+                  }
+                : null
+            }
+            onPlay={playFromMenu}
             onGuide={() => setGuide(true)}
+          />
+        )}
+        {stage === "target" && firstInnings && (
+          <InningsBreak
+            title={mode === "bat" ? "Your target" : "Defend this"}
+            line={`${(firstInnings.batting === "user" ? team : opponent).name} made ${firstInnings.runs}/${firstInnings.wickets} in ${formatOvers(firstInnings.balls)} overs.`}
+            detail={
+              mode === "bat"
+                ? `You need ${firstInnings.runs + 1} to win off ${format * BALLS_PER_OVER} balls.`
+                : `${opponent.name} need ${firstInnings.runs + 1} off ${format * BALLS_PER_OVER} balls. Bowl them out or keep them short.`
+            }
+            action={mode === "bat" ? "Start the chase" : `Bowl at ${opponent.code}`}
+            onStart={startTarget}
           />
         )}
         {paused && stage === "play" && !guide && (
