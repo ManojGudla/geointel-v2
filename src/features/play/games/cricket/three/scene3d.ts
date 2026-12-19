@@ -298,14 +298,22 @@ class Looks {
   constructor(private readonly anisotropy: number) {}
 
   /** True when the teams changed (the crowd's colours follow them). */
-  update(kits: { batting: Kit; fielding: Kit }): boolean {
-    const key = `${kits.batting.shirt}|${kits.fielding.shirt}|${kits.batting.trim}|${kits.fielding.trim}|${kits.batting.jersey?.code ?? ""}|${kits.fielding.jersey?.code ?? ""}`;
+  update(kits: NonNullable<SceneFrame["kits"]>): boolean {
+    const names = kits.names;
+    const who = names ? `|${names.striker.name}${names.striker.number}|${names.nonStriker.name}${names.nonStriker.number}|${names.bowler.name}${names.bowler.number}` : "";
+    const key = `${kits.batting.shirt}|${kits.fielding.shirt}|${kits.batting.trim}|${kits.fielding.trim}|${kits.batting.jersey?.code ?? ""}|${kits.fielding.jersey?.code ?? ""}${who}`;
     if (key === this.key) return false;
     this.key = key;
     for (const t of this.textures) t.dispose();
     this.textures = [];
-    const batPrints = squadPrints(kits.batting.jersey?.code ?? "BAT", 2);
+    const batPrints = names ? [names.striker, names.nonStriker] : squadPrints(kits.batting.jersey?.code ?? "BAT", 2);
     const fieldPrints = squadPrints(kits.fielding.jersey?.code ?? "FLD", 11);
+    // Whoever is bowling this over wears his own shirt (the keeper keeps his).
+    if (names) {
+      const at = fieldPrints.findIndex((p) => p.name === names.bowler.name && p.number === names.bowler.number);
+      if (at > 0 && at !== 1) [fieldPrints[0], fieldPrints[at]] = [fieldPrints[at]!, fieldPrints[0]!];
+      else if (at < 0) fieldPrints[0] = names.bowler;
+    }
     const dress = (look: Look, kit: Kit, print: BackPrint, i: number): Look => {
       const style = kit.jersey;
       if (style) {
@@ -317,8 +325,8 @@ class Looks {
       }
       look.face = (i * 3 + (style?.code.length ?? 0)) % FACE_KINDS;
       look.hairStyle = HAIR[(i * 5 + 1) % HAIR.length]!;
-      // His own body (humans3d.ts): the same player is the same person every time this team plays.
-      look.seed = i * 7919 + (style?.code ?? kit.shirt).split("").reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 100003;
+      // His own body (humans3d.ts): the same player (team, name, number) is the same person every time.
+      look.seed = `${style?.code ?? kit.shirt}|${print.name}|${print.number}`.split("").reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1000003, 7 + i);
       return look;
     };
     this.striker = dress(lookFromKit(kits.batting), kits.batting, batPrints[0]!, 1);
@@ -333,6 +341,11 @@ class Looks {
     this.umpire.face = 1;
     this.umpire.seed = 424242;
     return true;
+  }
+
+  /** Everyone dressed now. */
+  all(): Look[] {
+    return [this.striker, this.nonStriker, this.bowler, this.keeper, this.slip, this.umpire, ...this.field];
   }
 
   dispose(): void {
@@ -662,7 +675,12 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       const now = performance.now();
       const dt = tick();
       const t = f.t;
-      if (looks.update(f.kits ?? { batting: BATTING, fielding: FIELDING })) stadium.setCrowdColours(crowdColours(looks.key));
+      if (looks.update(f.kits ?? { batting: BATTING, fielding: FIELDING })) {
+        stadium.setCrowdColours(crowdColours(looks.key));
+        // Players who have left the field (a new batter, a change of bowler) take their bodies with them.
+        const current = new Set(looks.all());
+        humans?.forget((look) => current.has(look));
+      }
       fireworks.update(dt);
       lastFlight = null;
 
@@ -792,7 +810,11 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       const dt = tick();
       const t = ff.t;
       const fl = ff.flight;
-      if (looks.update(ff.kits ?? { batting: BATTING, fielding: FIELDING })) stadium.setCrowdColours(crowdColours(looks.key));
+      if (looks.update(ff.kits ?? { batting: BATTING, fielding: FIELDING })) {
+        stadium.setCrowdColours(crowdColours(looks.key));
+        const current = new Set(looks.all());
+        humans?.forget((look) => current.has(look));
+      }
 
       if (fl !== lastFlight) {
         // A new flight: work out its path once.

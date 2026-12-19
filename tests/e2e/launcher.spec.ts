@@ -24,6 +24,7 @@ test("All features shows every feature as a tile, and a tile does what it says",
 
   // The cricket game, straight in.
   await page.getByRole("button", { name: /All features/ }).click();
-  await page.getByRole("dialog", { name: "Everything you can do" }).getByRole("button", { name: /^Cricket: Super Chase/ }).click();
-  await expect(page.getByRole("button", { name: "▶ Start batting" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Everything you can do" }).getByRole("button", { name: /^Cricket Arena/ }).click();
+  // Cricket Arena opens on its menu.
+  await expect(page.getByRole("button", { name: "▶ Play match" })).toBeVisible();
 });
