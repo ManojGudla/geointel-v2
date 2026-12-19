@@ -1,11 +1,11 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useMotionPreference } from "@/hooks/useMotionPreference";
 import { useMapStore } from "@/stores/mapStore";
 import { rippleWaterAtNow } from "../waterMask";
 import { rippleTileZoom } from "../WaterRipples";
 import { disturbWater } from "../waterBus";
-import { startMapLife } from "./engine";
+import { startMapLife, type LifeStatus } from "./engine";
 import { useMapLifeStore } from "./lifeStore";
 import "./MapLife.css";
 
@@ -21,6 +21,8 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
   const on = useMapLifeStore((s) => s.enabled);
   const motion = useMotionPreference();
   const night = useMapStore((s) => s.basemap === "dark");
+  // What it takes to see a ship from here: zoom in, find some water, or nothing.
+  const [status, setStatus] = useState<LifeStatus>("ok");
 
   useEffect(() => {
     const map = mapRef.current;
@@ -34,14 +36,26 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
       cancelFrame: (id) => window.cancelAnimationFrame(id),
       now: () => performance.now(),
       random: Math.random,
+      onStatus: setStatus,
     });
-    return () => life.stop();
+    return () => {
+      life.stop();
+      setStatus("ok");
+    };
   }, [on, ready, motion, mapRef]);
 
   if (!on) return null;
   return (
-    <div ref={layerRef} className={`map-life${night ? " map-life--night" : ""}`} aria-hidden="true">
-      <canvas ref={canvasRef} className="map-life__trails" />
-    </div>
+    <>
+      <div ref={layerRef} className={`map-life${night ? " map-life--night" : ""}`} aria-hidden="true">
+        <canvas ref={canvasRef} className="map-life__trails" />
+      </div>
+      {/* 18 December 2026: "ships not coming". Ships only sail on water, so say where to look. */}
+      {status !== "ok" && (
+        <p className="map-life__hint" role="status">
+          <span aria-hidden="true">🚢</span> {status === "zoom-in" ? "Zoom in on a lake or the sea to see ships" : "Ships sail on water: move the map to a lake or the sea"}
+        </p>
+      )}
+    </>
   );
 }

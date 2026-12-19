@@ -16,7 +16,11 @@ const W = 800;
 const H = 500;
 
 function fakeMap(zoom = 13) {
+  const handlers = new Map<string, Array<() => void>>();
   const map = {
+    on: (type: string, fn: () => void) => handlers.set(type, [...(handlers.get(type) ?? []), fn]),
+    off: (type: string, fn: () => void) => handlers.set(type, (handlers.get(type) ?? []).filter((f) => f !== fn)),
+    fire: (type: string) => (handlers.get(type) ?? []).forEach((f) => f()),
     getZoom: () => zoom,
     getContainer: () => ({ clientWidth: W, clientHeight: H }),
     project: ([lng, lat]: [number, number]) => ({ x: (lng - 78) * 1000, y: (17.5 - lat) * 1000 }),
@@ -39,18 +43,20 @@ function dice(seed = 7) {
 const COAST_X = 300;
 const isWater = (lat: number, lng: number) => (lng - 78) * 1000 > COAST_X && lat > 17 && lat < 17.5;
 
-function run(opts: { zoom?: number; water?: LifeDeps["water"] } = {}) {
+function run(opts: { zoom?: number; water?: LifeDeps["water"]; onStatus?: LifeDeps["onStatus"] } = {}) {
   let clock = 0;
   const disturb = vi.fn();
   const layer = document.createElement("div");
   const canvas = document.createElement("canvas");
-  const life = startMapLife(fakeMap(opts.zoom), layer, canvas, {
+  const map = fakeMap(opts.zoom);
+  const life = startMapLife(map, layer, canvas, {
     water: opts.water ?? isWater,
     disturbWater: disturb,
     requestFrame: () => 1,
     cancelFrame: () => {},
     now: () => clock,
     random: dice(),
+    onStatus: opts.onStatus,
   });
   const advance = (ms: number) => {
     for (let t = 0; t < ms; t += 16) {
@@ -58,7 +64,7 @@ function run(opts: { zoom?: number; water?: LifeDeps["water"] } = {}) {
       life.step();
     }
   };
-  return { life, layer, disturb, advance };
+  return { life, layer, disturb, advance, fire: (type: string) => (map as unknown as { fire(t: string): void }).fire(type) };
 }
 
 beforeEach(() => {
@@ -103,6 +109,64 @@ describe("ships (MOCK map)", () => {
     far.advance(10_000);
     expect(far.life.ships().length).toBe(0);
     far.life.stop();
+  });
+
+  // 18 December 2026: "ships not coming". A city lake is a few per cent of the view (Hussain Sagar
+  // with Hyderabad round it); ships used to need a twentieth of the view to be water before one came.
+  it("puts a boat on a lake that is only a sliver of the view", () => {
+    // A round lake 45 px across the middle-right: under 2% of the view.
+    const lake = (lat: number, lng: number) => Math.hypot((lng - 78) * 1000 - 600, (17.5 - lat) * 1000 - 250) < 45;
+    const { life, advance } = run({ water: lake });
+    let first = -1;
+    for (let k = 0; k < 100 && first < 0; k++) {
+      advance(160);
+      if (life.ships().length) first = k;
+    }
+    expect(first, "a boat within 16 seconds").toBeGreaterThanOrEqual(0);
+    for (const ship of life.ships()) {
+      expect(lake(ship.lat, ship.lng)).toBe(true);
+      // Small craft only: no container ship in a city lake.
+      expect(ship.model.kind === "speed" || ship.model.kind === "sail" || ship.model.kind === "ferry").toBe(true);
+    }
+    life.stop();
+  });
+
+  it("says where to look when no ship can sail: zoom in, or find some water", () => {
+    const seen: string[] = [];
+    const dry = run({ water: () => false, onStatus: (s) => seen.push(s) });
+    dry.advance(5_000);
+    expect(seen.at(-1)).toBe("find-water");
+    dry.life.stop();
+    const far: string[] = [];
+    const zoomedOut = run({ zoom: SHIP_MIN_ZOOM - 1, onStatus: (s) => far.push(s) });
+    zoomedOut.advance(1_000);
+    expect(far.at(-1)).toBe("zoom-in");
+    zoomedOut.life.stop();
+    const wet: string[] = [];
+    const sea = run({ onStatus: (s) => wet.push(s) });
+    sea.advance(5_000);
+    expect(wet).not.toContain("find-water");
+    expect(wet.at(-1)).toBe("ok");
+    sea.life.stop();
+  });
+
+  // 19 December 2026: "while zooming out it is hanging". Every zoom level on the way out meant new
+  // water lookups, and every lookup a tile download.
+  it("holds the ships still and asks nothing about water while the map is moving", () => {
+    const water = vi.fn(isWater);
+    const { life, advance, fire } = run({ water });
+    advance(6_000);
+    expect(life.ships().length).toBeGreaterThan(0);
+    const before = life.ships().map((s) => [s.lng, s.lat]);
+    fire("movestart");
+    water.mockClear();
+    advance(2_000);
+    expect(water).not.toHaveBeenCalled();
+    expect(life.ships().map((s) => [s.lng, s.lat])).toEqual(before);
+    fire("moveend");
+    advance(2_000);
+    expect(water).toHaveBeenCalled();
+    life.stop();
   });
 
   it("draws a ship at its real length when zoomed in, and never smaller than a readable ship", () => {

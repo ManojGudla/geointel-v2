@@ -8,6 +8,34 @@
   pointer-events: none;
 }
 
+/* Where to look for ships: shown only while there is no water in view or the map is too far out. */
+.map-life__hint {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  z-index: 3;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(10, 14, 40, 0.84);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+@media (max-width: 640px) {
+  .map-life__hint {
+    max-width: calc(100vw - 32px);
+    white-space: normal;
+  }
+}
+
 .map-life__trails {
   position: absolute;
   inset: 0;

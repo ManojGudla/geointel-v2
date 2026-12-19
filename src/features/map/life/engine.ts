@@ -30,7 +30,12 @@ export interface LifeDeps {
   cancelFrame: (id: number) => void;
   now: () => number;
   random: () => number;
+  /** Told when what is needed to see ships changes: zoom in, or find some water, or all set. */
+  onStatus?: (status: LifeStatus) => void;
 }
+
+/** "zoom-in": too far out for ships; "find-water": no water in view; "ok": ships can sail here. */
+export type LifeStatus = "ok" | "zoom-in" | "find-water";
 
 interface Point {
   x: number;
@@ -92,6 +97,11 @@ const FOAM_SPACING_PX = 5;
 const FOAM_LIFE_MS = 3500;
 const TRAIL_LIFE_MS = 2600;
 const SPAWN_EVERY_MS = 450;
+/** Points sampled per check for how much of the view is water. Lookups are cached pixels: cheap. */
+const SHARE_SAMPLES = 24;
+/** Places tried per launch. The later tries accept a tighter spot, for a small boat on a small lake. */
+const LAUNCH_TRIES = 40;
+const ROOMY_TRIES = 24;
 const LOOK_EVERY_MS = 140;
 
 /** Metres a screen pixel covers at this zoom and latitude (MapLibre's 512 px tiles). */
@@ -117,7 +127,27 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
   let nextSpawnAt = 0;
   let nextPlaneAt = deps.now() + 2500;
   let waterShare = 0;
+  let lastWetAt = -Infinity;
+  /** Map tiles take a moment to arrive: no "find some water" hint before then. */
+  const startedAt = deps.now();
+  let status: LifeStatus | null = null;
   let stopped = false;
+  /**
+   * While the map is being moved or zoomed, ships hold still (they stay on
+   * their water as the map moves under them) and nothing asks about water:
+   * every zoom level on the way would mean a new set of tile downloads.
+   */
+  let moving = false;
+  const onMoveStart = () => {
+    moving = true;
+  };
+  const onMoveEnd = () => {
+    moving = false;
+    // Give the new view's tiles a moment before launching anything.
+    nextSpawnAt = Math.max(nextSpawnAt, deps.now() + 600);
+  };
+  map.on?.("movestart", onMoveStart);
+  map.on?.("moveend", onMoveEnd);
 
   const size = () => {
     const c = map.getContainer();
@@ -149,19 +179,22 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     const zoom = map.getZoom();
     if (zoom < SHIP_MIN_ZOOM) return false;
     const { w, h } = size();
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < LAUNCH_TRIES; attempt++) {
       const p = { x: 40 + deps.random() * (w - 80), y: 40 + deps.random() * (h - 80) };
       if (!wetAt(p)) continue;
       const at = map.unproject([p.x, p.y]);
       // Bigger ships only where there is room for them: container ships only where most of the view is
       // water (the sea, a great reservoir), never in a city lake, which gets ferries, sailboats and speedboats.
-      const kinds: ShipKind[] = (["cargo", "ferry", "speed", "sail"] as ShipKind[]).filter(
+      // After the roomy tries, a small boat may take a tighter spot: a lake that is only a sliver of the
+      // view (Hussain Sagar with the whole city round it) still gets a boat.
+      const tight = attempt >= ROOMY_TRIES;
+      const kinds: ShipKind[] = (tight ? (["speed", "sail"] as ShipKind[]) : (["cargo", "ferry", "speed", "sail"] as ShipKind[])).filter(
         (k) => k !== "cargo" || (waterShare > 0.5 && deps.random() < 0.6)
       );
       for (const kind of kinds) {
         const model = SHIPS[kind];
         const len = shipLengthPx(model, zoom, at.lat);
-        const room = (len * model.room) / 2 + 12;
+        const room = tight ? len / 2 + 6 : (len * model.room) / 2 + 12;
         const dirs = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4);
         if (!dirs.every((a) => wetAt({ x: p.x + Math.cos(a) * room, y: p.y + Math.sin(a) * room }))) continue;
         const open = dirs.filter((a) => wetAt({ x: p.x + Math.cos(a) * room * 2.2, y: p.y + Math.sin(a) * room * 2.2 }));
@@ -408,19 +441,27 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     const zoom = map.getZoom();
     const { w, h } = size();
 
-    if (now >= nextSpawnAt) {
+    if (!moving && now >= nextSpawnAt) {
       nextSpawnAt = now + SPAWN_EVERY_MS;
-      // How much of the view is water, from a few samples, smoothed.
+      // How much of the view is water, from samples, smoothed. Any water seen lately is enough for one
+      // boat: a lake that is a few per cent of the view used to get none (18 December 2026: "ships not coming").
       let wet = 0;
-      for (let k = 0; k < 10; k++) if (wetAt({ x: deps.random() * w, y: deps.random() * h })) wet++;
-      waterShare = waterShare * 0.7 + (wet / 10) * 0.3;
-      const want = zoom >= SHIP_MIN_ZOOM && waterShare > 0.05 ? Math.min(MAX_SHIPS, Math.max(1, Math.round(waterShare * 8))) : 0;
+      for (let k = 0; k < SHARE_SAMPLES; k++) if (wetAt({ x: deps.random() * w, y: deps.random() * h })) wet++;
+      waterShare = waterShare * 0.7 + (wet / SHARE_SAMPLES) * 0.3;
+      if (wet > 0) lastWetAt = now;
+      const someWater = now - lastWetAt < 4000;
+      const want = zoom >= SHIP_MIN_ZOOM && someWater ? Math.min(MAX_SHIPS, Math.max(1, Math.round(waterShare * 8))) : 0;
       if (ships.length < want) launchShip();
+      const next: LifeStatus = zoom < SHIP_MIN_ZOOM ? "zoom-in" : someWater || ships.length > 0 || now - startedAt < 2500 ? "ok" : "find-water";
+      if (next !== status) {
+        status = next;
+        deps.onStatus?.(next);
+      }
     }
     if (zoom < SHIP_MIN_ZOOM - 1) for (const ship of [...ships]) removeShip(ship);
 
     for (const ship of [...ships]) {
-      sailShip(ship, dt, now, zoom);
+      if (!moving) sailShip(ship, dt, now, zoom);
       const p = project(ship.lng, ship.lat);
       const out = p.x < -150 || p.y < -150 || p.x > w + 150 || p.y > h + 150;
       ship.offscreenSince = out ? (ship.offscreenSince ?? now) : null;
@@ -456,6 +497,8 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     stop() {
       stopped = true;
       deps.cancelFrame(frame);
+      map.off?.("movestart", onMoveStart);
+      map.off?.("moveend", onMoveEnd);
       for (const ship of [...ships]) removeShip(ship);
       for (const plane of planes) {
         plane.el.remove();
