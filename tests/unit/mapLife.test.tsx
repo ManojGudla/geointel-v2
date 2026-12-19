@@ -198,6 +198,21 @@ describe("ships (MOCK map)", () => {
     life.stop();
   });
 
+  // 19 December 2026: ships and planes are on by default, so every visitor's view would ask about the
+  // water, and every question is a download of a map picture. Zoomed out too far for ships, none is asked.
+  it("asks nothing about the water while zoomed out too far for any ship", () => {
+    const water = vi.fn(isWater);
+    const far = run({ zoom: SHIP_MIN_ZOOM - 1, water });
+    far.advance(10_000);
+    expect(water).not.toHaveBeenCalled();
+    // Zoom in: it looks for water again, and ships come.
+    far.setZoom(SHIP_MIN_ZOOM + 1);
+    far.advance(8_000);
+    expect(water).toHaveBeenCalled();
+    expect(far.life.ships().length).toBeGreaterThan(0);
+    far.life.stop();
+  });
+
   it("says where to look when no ship can sail: zoom in, or find some water", () => {
     const seen: string[] = [];
     const dry = run({ water: () => false, onStatus: (s) => seen.push(s) });

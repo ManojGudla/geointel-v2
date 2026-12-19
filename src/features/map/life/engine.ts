@@ -608,10 +608,14 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
       nextSpawnAt = now + SPAWN_EVERY_MS;
       // How much of the view is water, from samples, smoothed. Any water seen lately is enough for one
       // boat: a lake that is a few per cent of the view used to get none (18 December 2026: "ships not coming").
-      let wet = 0;
-      for (let k = 0; k < SHARE_SAMPLES; k++) if (wetAt({ x: deps.random() * w, y: deps.random() * h })) wet++;
-      waterShare = waterShare * 0.7 + (wet / SHARE_SAMPLES) * 0.3;
-      if (wet > 0) lastWetAt = now;
+      // Zoomed out too far for any ship, it asks nothing about the water: every question is a
+      // download of a map picture, and with ships on by default that would be every visitor's view.
+      if (zoom >= SHIP_MIN_ZOOM) {
+        let wet = 0;
+        for (let k = 0; k < SHARE_SAMPLES; k++) if (wetAt({ x: deps.random() * w, y: deps.random() * h })) wet++;
+        waterShare = waterShare * 0.7 + (wet / SHARE_SAMPLES) * 0.3;
+        if (wet > 0) lastWetAt = now;
+      }
       const someWater = now - lastWetAt < 4000;
       const want = zoom >= SHIP_MIN_ZOOM && someWater ? Math.min(MAX_SHIPS, Math.max(1, Math.round(waterShare * 8))) : 0;
       if (ships.length < want) launchShip();
