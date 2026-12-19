@@ -7,7 +7,7 @@ import { ensureMapProtocols } from "./mapProtocols";
 import { WaterRipples } from "./WaterRipples";
 import { useMapLifeStore } from "./life/lifeStore";
 
-/** Ships & planes (for fun): loaded only once someone switches them on. */
+/** Ships & planes (for fun): on by default, loaded once the map is up (not with its first pictures). */
 const MapLife = lazy(() => import("./life/MapLife"));
 import { areaView, circlePolygon, wrapLongitude } from "./geo";
 import { useMapStore } from "@/stores/mapStore";
@@ -1555,9 +1555,9 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     <div className="map-view">
       <div ref={containerRef} className="map-view__canvas" role="application" aria-label="Interactive map" />
       <WaterRipples mapRef={mapRef} ready={loadPhase === "ready"} />
-      {lifeOn && (
+      {lifeOn && loadPhase === "ready" && (
         <Suspense fallback={null}>
-          <MapLife mapRef={mapRef} ready={loadPhase === "ready"} />
+          <MapLife mapRef={mapRef} ready />
         </Suspense>
       )}
       <MapLoadState phase={loadPhase} onRetry={() => setRetryToken((t) => t + 1)} />

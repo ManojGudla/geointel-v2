@@ -26,7 +26,7 @@ export function MapLifeToggle() {
       </label>
       <p className="live-layers__source">
         Decoration only: these are not real ships or flights. Ships stay on water and steer clear of land; on a computer the water
-        ripples behind them.
+        ripples behind them. On unless you switch it off, and switched off it stays off on this device.
       </p>
     </div>
   );

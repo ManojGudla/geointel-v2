@@ -1,5 +1,26 @@
 # Changelog
 
+## v3.7.35
+
+Asked 19 December 2026: "by default ships and flight need to come if they
+want they can stop".
+
+### Changed
+- **Ships & planes are on by default.** Open the map and planes fly over,
+  and ships sail wherever there is water from zoom level 12 in (the map
+  opens at 12 over Hyderabad, so Hussain Sagar can have boats straight
+  away). Switch them off in Layers, under "Just for fun", and they stay off
+  on that device next time too; switch them on again the same way. A phone
+  or computer set to reduce motion still shows none.
+- The hint "zoom in on a lake or the sea" now shows only to someone who
+  switched ships on themselves, not to everyone who opens the map.
+
+### Fixed
+- **Ships no longer look for water while zoomed out too far for any ship.**
+  Each look is a download of a map picture from OpenStreetMap; zoomed out,
+  none are made now. At the opening view, having ships on costs about eight
+  extra map pictures (measured in a test browser).
+
 ## v3.7.34
 
 Asked 19 December 2026, with a picture of an IPL cricket game: "And cricket
