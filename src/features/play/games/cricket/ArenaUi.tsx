@@ -32,6 +32,13 @@ export function ArenaMenu(props: {
   onFormat: (f: Format) => void;
   onDifficulty: (d: Difficulty) => void;
   onTeam: (code: string) => void;
+  night: boolean;
+  onNight: (night: boolean) => void;
+  /** The picture: the 3D view's quality, or the simple 2D view. */
+  picture: "auto" | "high" | "low" | "2d";
+  /** False when the device has no 3D: only 2D is offered. */
+  pictureOk: boolean;
+  onPicture: (p: "auto" | "high" | "low" | "2d") => void;
   onPlay: () => void;
   onGuide: () => void;
 }) {
@@ -64,6 +71,35 @@ export function ArenaMenu(props: {
           ))}
         </div>
       </div>
+      <div className="cp-arena__row" role="group" aria-label="Stadium">
+        <span className="cp-arena__label">Ground</span>
+        <div className="play-segmented play-segmented--small">
+          {([false, true] as const).map((n) => (
+            <button key={String(n)} type="button" className={props.night === n ? "active" : ""} aria-pressed={props.night === n} onClick={() => props.onNight(n)}>
+              {n ? "🌙 Night, under lights" : "☀️ Day"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {props.pictureOk && (
+        <div className="cp-arena__row" role="group" aria-label="Picture quality">
+          <span className="cp-arena__label">Picture</span>
+          <div className="play-segmented play-segmented--small">
+            {(
+              [
+                ["auto", "Auto"],
+                ["high", "High"],
+                ["low", "Low"],
+                ["2d", "2D"],
+              ] as const
+            ).map(([q, label]) => (
+              <button key={q} type="button" className={props.picture === q ? "active" : ""} aria-pressed={props.picture === q} onClick={() => props.onPicture(q)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <label className="cp-pick__team">
         <span>Your team</span>
         <select value={team.code} onChange={(e) => props.onTeam(e.target.value)} aria-label="Your team">
@@ -268,6 +304,31 @@ export function InningsBreak(props: { line: string; detail: string; action: stri
       <button type="button" className="cp-start" onClick={props.onStart}>
         ▶ {props.action}
       </button>
+    </div>
+  );
+}
+
+/** Paused, between balls: back to the match, the guide, a fresh start, or the other games. */
+export function PausePanel(props: { line: string; onResume: () => void; onGuide: () => void; onRestart: () => void; onQuit: () => void }) {
+  return (
+    <div className="cp-prompt cp-prompt--start cp-arena" role="dialog" aria-label="Paused" onPointerDown={(e) => e.stopPropagation()}>
+      <p className="cp-arena__title">Paused</p>
+      <p className="cp-prompt__vs">{props.line}</p>
+      <button type="button" className="cp-start" onClick={props.onResume}>
+        ▶ Resume
+      </button>
+      <div className="cp-arena__choices cp-arena__choices--small">
+        <button type="button" className="cp-arena__link" onClick={props.onGuide}>
+          How to play
+        </button>
+        <button type="button" className="cp-arena__link" onClick={props.onRestart}>
+          Restart the match
+        </button>
+        <button type="button" className="cp-arena__link" onClick={props.onQuit}>
+          Back to all games
+        </button>
+      </div>
+      <p className="cp-prompt__note">Keys: P or Esc pauses and resumes.</p>
     </div>
   );
 }

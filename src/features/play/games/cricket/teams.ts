@@ -181,3 +181,42 @@ export function saveFormat(overs: number): void {
     /* the choice just isn't remembered */
   }
 }
+
+const LIGHTS_KEY = "manowj.cricket.lights.v1";
+
+/** Cricket Arena's stadium: a day match, or a night one under the floodlights. Day the first time. */
+export function savedNight(): boolean {
+  try {
+    return localStorage.getItem(LIGHTS_KEY) === "night";
+  } catch {
+    return false;
+  }
+}
+
+export function saveNight(night: boolean): void {
+  try {
+    localStorage.setItem(LIGHTS_KEY, night ? "night" : "day");
+  } catch {
+    /* the choice just isn't remembered */
+  }
+}
+
+const QUALITY_KEY = "manowj.cricket.quality.v1";
+
+/** Cricket Arena's 3D picture quality: Auto (the default), High or Low. */
+export function savedQuality(): "auto" | "high" | "low" {
+  try {
+    const q = localStorage.getItem(QUALITY_KEY);
+    return q === "high" || q === "low" ? q : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+export function saveQuality(q: "auto" | "high" | "low"): void {
+  try {
+    localStorage.setItem(QUALITY_KEY, q);
+  } catch {
+    /* the choice just isn't remembered */
+  }
+}

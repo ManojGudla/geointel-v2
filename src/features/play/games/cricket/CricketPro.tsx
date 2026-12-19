@@ -46,8 +46,10 @@ import {
   type Toss,
   type TossChoice,
 } from "./arena";
-import { ArenaMenu, BowlingControls, ControlsGuide, InningsBreak, ScoreStrip, TossPanel, meterAccuracy, type BowlPlan } from "./ArenaUi";
+import { ArenaMenu, BowlingControls, ControlsGuide, InningsBreak, PausePanel, ScoreStrip, TossPanel, meterAccuracy, type BowlPlan } from "./ArenaUi";
 import { squadPrints } from "./squad";
+import { runningAndKeeping, specialBig } from "./running";
+import { loadProgress, subscribeLoadProgress } from "./loadProgress";
 import { PAD_Z, computeTrajectory, reviewLbw, settleReview, umpireDecision, wicketsVerdict, type Decision, type ReviewOutcome, type ReviewResult, type Trajectory } from "./drs";
 import { DrsReview } from "./DrsReview";
 import { aimForShot, applyNoBall, applyWide, isNoBall, isWide, protectFromDismissal, resolveShot, shotFromKey, shotFromSwipe, type Shot, type ShotDir, type ShotKind, type ShotResult } from "./shots";
@@ -56,9 +58,9 @@ import type { Rng } from "../../lib/random";
 import { RoundSummary } from "../../components/RoundSummary";
 import { usePlayStore } from "../../progress/playStore";
 import type { AppliedRound } from "../../progress/applyRound";
-import { sfx, startCrowdAmbience } from "../../sfx";
+import { sfx, startCrowdAmbience, startMenuMusic } from "../../sfx";
 import { canSpeak, commentaryOn, primeSpeech, setCommentaryOn, speak, stopSpeaking } from "./voice";
-import { DEFAULT_TEAM, battingKit, fieldingKit, opponentFor, saveDifficulty, saveFormat, saveGraphics, saveTeam, savedDifficulty, savedFormat, savedGraphics, savedTeam, teamByCode, type Graphics } from "./teams";
+import { DEFAULT_TEAM, battingKit, fieldingKit, opponentFor, saveDifficulty, saveFormat, saveGraphics, saveNight, saveQuality, saveTeam, savedDifficulty, savedFormat, savedGraphics, savedNight, savedQuality, savedTeam, teamByCode, type Graphics } from "./teams";
 import type { Cricket3D } from "./three/scene3d";
 import { REPLAY_LEAD_MS, REPLAY_SPEED, replayFrameAt, replayLength, replaySpan, type Replay } from "./replay";
 import "./CricketPro.css";
@@ -288,6 +290,22 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const [lastAccuracy, setLastAccuracy] = useState<number | null>(null);
   const [guide, setGuide] = useState(false);
   const aiTimer = useRef<number | null>(null);
+  /** A night match under the floodlights (the 3D view). */
+  const [night, setNight] = useState<boolean>(() => savedNight());
+  /** The 3D picture: Auto (steps down on a slow device), High or Low; 2D is the graphics switch. */
+  const [quality, setQuality] = useState<"auto" | "high" | "low">(() => savedQuality());
+  /** How far the 3D players have loaded, for the bar. */
+  const [loadShare, setLoadShare] = useState<number | null>(() => loadProgress());
+  useEffect(() => subscribeLoadProgress(setLoadShare), []);
+  /*
+    Pause: as in a real match, only when the ball is dead. Asked for during a
+    delivery, it waits for the ball to finish; then nothing is bowled until
+    Resume. Leaving the tab asks for it too.
+  */
+  const [paused, setPaused] = useState(false);
+  const [pauseWanted, setPauseWanted] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused || pauseWanted;
   const matchStageRef = useRef(stage);
   matchStageRef.current = stage;
   const [state, setState] = useState<MatchState | null>(null);
@@ -449,6 +467,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     meterRef.current = null;
     setMeterAt(null);
     setLastAccuracy(null);
+    setPaused(false);
+    setPauseWanted(false);
     if (aiTimer.current) window.clearTimeout(aiTimer.current);
     live.current = { ...live.current, phase: "idle", result: null, shot: null, shotAt: null, flight: null, stumpsAt: null, delivery: null, traj: null };
     setPhase("idle");
@@ -525,6 +545,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  const togglePauseRef = useRef<() => void>(() => undefined);
   // Functions the bowling and the frame loop call that are defined further down, or change with the match.
   const playShotRef = useRef<((shot: Shot, at: number, input: InputKind) => void) | null>(null);
   const recordOnCardRef = useRef<(r: ShotResult | null, kind: "legal" | "wide" | "no-ball", after: MatchState) => void>(() => undefined);
@@ -534,7 +555,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const bowl = useCallback(() => {
     const rng = rngRef.current;
     const current = stateRef.current;
-    if (!rng || !current || isOver(current)) return;
+    if (!rng || !current || isOver(current) || pausedRef.current) return;
     const L = live.current;
     if (L.phase === "runup" || L.phase === "delivery" || L.phase === "after" || L.phase === "flight") return;
     if (autoNext.current) window.clearTimeout(autoNext.current);
@@ -571,6 +592,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const outright = wicketsVerdict(traj) === "hitting" && traj.impact.y < 0.25;
       noShot = outright ? { ...noShot, howOut: "bowled" } : { ...noShot, howOut: "lbw", detail: "No shot, struck on the pad. LBW" };
     }
+    // A leave that beats the keeper too: byes.
+    noShot = runningAndKeeping(noShot, delivery, traj.pitch.x, rng);
     if (noBall) noShot = protectFromDismissal(noShot, "no-ball");
     else if (freeHit) noShot = protectFromDismissal(noShot, "free-hit");
     const now = performance.now();
@@ -627,7 +650,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const before = cardsRef.current[i];
       if (!before) return;
       cardBeforeBall.current = { slot: i, card: before };
-      const runs = r && typeof r.outcome === "number" ? r.outcome : 0;
+      const runs = r ? (typeof r.outcome === "number" ? r.outcome : (r.runsBeforeOut ?? 0)) : 0;
       const wicket = !!r && r.outcome === "out";
       const bowlerName = before.bowlers[before.bowler]?.name ?? "the bowler";
       const fielding = squadPrints((userBatsRef.current ? opponent : team).code, 11);
@@ -635,16 +658,23 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       // A catch in the deep goes to one of the other nine fielders, the same one for the same ball.
       const catchers = fielding.filter((f, k) => k !== 1 && f.name !== bowlerName);
       const catcher = catchers[(after.ballsBowled * 7 + after.runs) % Math.max(1, catchers.length)]?.name ?? "a fielder";
+      const how = r?.howOut;
       const howOut = !wicket
         ? undefined
-        : r!.howOut === "lbw"
+        : how === "lbw"
           ? `lbw b ${bowlerName}`
-          : r!.howOut === "caught-behind"
+          : how === "caught-behind"
             ? `c †${keeper} b ${bowlerName}`
-            : r!.howOut === "caught"
+            : how === "caught"
               ? `c ${catcher} b ${bowlerName}`
-              : `b ${bowlerName}`;
-      let next = recordBall(before, { runs, kind, wicket, howOut }, after.ballsBowled);
+              : how === "run-out"
+                ? `run out (${catcher})`
+                : how === "stumped"
+                  ? `st †${keeper} b ${bowlerName}`
+                  : how === "hit-wicket"
+                    ? `hit wicket b ${bowlerName}`
+                    : `b ${bowlerName}`;
+      let next = recordBall(before, { runs, kind, wicket, howOut, extra: r?.extra, runOut: how === "run-out", nonStrikerOut: how === "run-out" && !!r?.nonStrikerOut }, after.ballsBowled);
       const overEnded = kind === "legal" && after.ballsBowled % BALLS_PER_OVER === 0 && !isOver(after);
       if (overEnded) next = { ...next, bowler: chooseBowler(next, format) };
       cardsRef.current = [...cardsRef.current];
@@ -665,6 +695,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     const next = L.noBall ? applyNoBall(current, r) : applyBall(current, L.delivery, aimForShot(L.shot), r);
     stateRef.current = next;
     setState(next);
+    // Hit wicket: the batter broke them himself, playing the shot.
+    if (r.howOut === "hit-wicket" && L.stumpsAt === null) {
+      L.stumpsAt = performance.now();
+      sfx("stumps");
+    }
     recordOnCardRef.current(r, L.noBall ? "no-ball" : "legal", next);
     if (L.noBall) {
       const runs = typeof r.outcome === "number" ? r.outcome : 0;
@@ -675,7 +710,12 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       );
     } else if (L.freeHit && r.outcome !== "out" && typeof r.outcome === "number" && r.outcome >= 4) {
       setCallOut(r.outcome === 6 ? "Free hit, and it goes all the way. SIX!" : "Free hit, cashed in. Four!");
-    } else setCallOut(commentary(current, next, r, rng, userBatsRef.current ? "you" : "they"));
+    } else {
+      const line = commentary(current, next, r, rng, userBatsRef.current ? "you" : "they");
+      // Byes, a run-out, a stumping: say what happened first (byes are not the batter's four).
+      if (specialBig(r)) setCallOut(r.extra ? `${r.detail}.${next.runs >= next.target ? " And that wins it!" : ""}` : `${r.detail}! ${line.replace(/^Wicket! /, "")}`);
+      else setCallOut(line);
+    }
 
     // LBW shouts can be reviewed (when you bat); a clean bowled cannot.
     if (r.outcome === "out" && r.howOut === "lbw" && L.traj && userBatsRef.current) {
@@ -686,7 +726,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
     const tone: Splash["tone"] = r.outcome === "out" ? "out" : r.outcome === 6 ? "six" : r.outcome === 4 ? "four" : r.outcome === 0 ? "dot" : "runs";
     const big =
-      r.outcome === "out"
+      specialBig(r) ??
+      (r.outcome === "out"
         ? r.howOut === "lbw"
           ? "LBW!"
           : r.howOut === "caught" || r.howOut === "caught-behind"
@@ -698,7 +739,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             ? "FOUR!"
             : r.outcome === 0
               ? "DOT BALL"
-              : `${r.outcome} RUN${r.outcome === 1 ? "" : "S"}`;
+              : `${r.outcome} RUN${r.outcome === 1 ? "" : "S"}`);
     const timing =
       r.shot === null
         ? "No shot"
@@ -755,6 +796,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const outright = wicketsVerdict(L.traj) === "hitting" && L.traj.impact.y < 0.25;
       r = outright ? { ...r, howOut: "bowled", detail: "Beaten. Bowled" } : { ...r, howOut: "lbw", detail: "Struck on the pad. LBW" };
     }
+    // The rest of the ball: byes, leg-byes, a stumping, a run-out going for the extra run.
+    r = runningAndKeeping(r, L.delivery, L.traj.pitch.x, rngRef.current);
     if (L.noBall) r = protectFromDismissal(r, "no-ball");
     else if (L.freeHit) r = protectFromDismissal(r, "free-hit");
     L.result = r;
@@ -767,6 +810,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   /** Bowling: the first press starts the accuracy needle, the second lets the ball go. */
   const bowlTap = useCallback(() => {
     const L = live.current;
+    if (pausedRef.current) return;
     if (L.phase !== "idle" && L.phase !== "result") return;
     const current = stateRef.current;
     if (!current || isOver(current)) return;
@@ -790,6 +834,12 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const L = live.current;
       // The menu, the toss and the innings break have their own buttons.
       if (matchStageRef.current !== "play") return;
+      if (e.code === "KeyP" || e.code === "Escape") {
+        e.preventDefault();
+        togglePauseRef.current();
+        return;
+      }
+      if (pausedRef.current) return;
       if (!userBatsRef.current) {
         const target = e.target instanceof Element ? e.target : null;
         if (target?.closest("select, input, textarea")) return;
@@ -839,7 +889,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   // moment the finger landed.
   const onPointerDown = (e: React.PointerEvent) => {
     const L = live.current;
-    if (stage !== "play") return;
+    if (stage !== "play" || paused) return;
     if (L.phase === "idle" || L.phase === "result") {
       if (userBatsRef.current) bowl();
       else bowlTap();
@@ -874,7 +924,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   // Auto-bowl the next ball after a short pause, unless a review is pending
   // (a longer pause after a four or a six in 3D, for its replay).
   useEffect(() => {
-    if (phase !== "result" || shout || !userBats || stage !== "play") return;
+    if (phase !== "result" || shout || !userBats || stage !== "play" || paused || pauseWanted) return;
     const L = live.current;
     const R = replayRef.current;
     const boundary = !!L.result && (L.result.outcome === 4 || L.result.outcome === 6);
@@ -883,7 +933,66 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     return () => {
       if (autoNext.current) window.clearTimeout(autoNext.current);
     };
-  }, [phase, shout, bowl, userBats, stage]);
+  }, [phase, shout, bowl, userBats, stage, paused, pauseWanted]);
+  // The menu's music: under the menu and the toss, gone when the first ball is bowled.
+  useEffect(() => {
+    if (stage === "play") return;
+    const stop = startMenuMusic();
+    return stop;
+  }, [stage]);
+  // A pause asked for during a delivery happens when the ball is dead.
+  useEffect(() => {
+    if (pauseWanted && (phase === "result" || phase === "idle")) {
+      setPauseWanted(false);
+      setPaused(true);
+    }
+  }, [pauseWanted, phase]);
+  const togglePause = () => {
+    if (paused) {
+      setPaused(false);
+      return;
+    }
+    if (pauseWanted) {
+      setPauseWanted(false);
+      return;
+    }
+    if (autoNext.current) window.clearTimeout(autoNext.current);
+    meterRef.current = null;
+    setMeterAt(null);
+    const p = live.current.phase;
+    if (p === "idle" || p === "result") setPaused(true);
+    else if (p !== "done") setPauseWanted(true);
+  };
+  togglePauseRef.current = togglePause;
+  // Leaving the tab pauses the match (between balls), so nobody is bowled at while away.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.hidden && matchStageRef.current === "play" && !pausedRef.current && live.current.phase !== "done") togglePauseRef.current();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
+  // The floodlights and the picture quality: on the 3D view as soon as there is one, and whenever they change.
+  useEffect(() => {
+    if (view3d === "on") view3dRef.current?.setNight(night);
+  }, [night, view3d]);
+  useEffect(() => {
+    if (view3d === "on") view3dRef.current?.setQuality(quality);
+  }, [quality, view3d]);
+  const picture: "auto" | "high" | "low" | "2d" = graphics === "2d" ? "2d" : quality;
+  const pickPicture = (q: "auto" | "high" | "low" | "2d") => {
+    if (q === "2d") {
+      setGraphics("2d");
+      saveGraphics("2d");
+      return;
+    }
+    if (graphics !== "3d") {
+      setGraphics("3d");
+      saveGraphics("3d");
+    }
+    setQuality(q);
+    saveQuality(q);
+  };
   useEffect(
     () => () => {
       if (aiTimer.current) window.clearTimeout(aiTimer.current);
@@ -1028,7 +1137,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           } else {
             const res = r ?? L.noShot!;
             L.result = res;
-            if (res.howOut === "bowled") {
+            // Bowled, or stumped: the bails come off.
+            if (res.howOut === "bowled" || res.howOut === "stumped") {
               L.stumpsAt = now;
               sfx("stumps");
             } else if (res.outcome === "out") {
@@ -1422,8 +1532,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             {Array.from({ length: BALLS_PER_OVER }, (_, i) => {
               const b = thisOver[i];
               return (
-                <span key={i} className={`cp-ball${b ? ` cp-ball--${b.outcome === "out" ? "w" : b.outcome}` : ""}`}>
-                  {b ? (b.outcome === "out" ? "W" : b.outcome) : ""}
+                <span key={i} className={`cp-ball${b ? ` cp-ball--${b.outcome === "out" ? "w" : b.extra ? "x" : b.outcome}` : ""}`}>
+                  {b ? (b.outcome === "out" ? "W" : `${b.outcome}${b.extra === "bye" ? "b" : b.extra === "leg-bye" ? "lb" : ""}`) : ""}
                 </span>
               );
             })}
@@ -1463,6 +1573,37 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             {graphics === "3d" ? (view3d === "loading" ? "3D…" : "3D") : "2D"}
           </button>
         )}
+
+        {graphics === "3d" && (view3d === "loading" || (view3d === "on" && loadShare !== null && loadShare < 1)) && (
+          <div
+            className={`cp-loading${view3d === "loading" ? " is-indeterminate" : ""}`}
+            role="progressbar"
+            aria-label={view3d === "loading" ? "Loading the 3D stadium" : "Loading the players"}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={view3d === "loading" ? undefined : Math.round((loadShare ?? 0) * 100)}
+          >
+            <span className="cp-loading__text">{view3d === "loading" ? "Loading the 3D stadium…" : `Loading the players… ${Math.round((loadShare ?? 0) * 100)}%`}</span>
+            <span className="cp-loading__bar">
+              <span style={view3d === "loading" ? undefined : { width: `${Math.round((loadShare ?? 0) * 100)}%` }} />
+            </span>
+          </div>
+        )}
+
+        {stage === "play" && !inningsBreak && phase !== "done" && (
+          <button
+            type="button"
+            className={`cp-pause${pauseWanted ? " is-waiting" : ""}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={togglePause}
+            aria-pressed={paused || pauseWanted}
+            aria-label={paused ? "Resume the match" : pauseWanted ? "Pausing after this ball. Press to cancel" : "Pause the match"}
+            title={pauseWanted ? "Pausing after this ball" : "Pause (P)"}
+          >
+            {paused ? "▶" : "❚❚"}
+          </button>
+        )}
+        {pauseWanted && <div className="cp-pausing" role="status">Pausing after this ball…</div>}
 
         <button
           type="button"
@@ -1516,11 +1657,28 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             onFormat={pickFormat}
             onDifficulty={pickDifficulty}
             onTeam={pickTeam}
+            picture={picture}
+            pictureOk={view3d !== "unsupported"}
+            onPicture={pickPicture}
+            night={night}
+            onNight={(n) => {
+              saveNight(n);
+              setNight(n);
+            }}
             onPlay={() => {
               setToss(null);
               setStage("toss");
             }}
             onGuide={() => setGuide(true)}
+          />
+        )}
+        {paused && stage === "play" && !guide && (
+          <PausePanel
+            line={`${battingTeam.code} ${state.runs}/${state.wickets} in ${formatOvers(state.ballsBowled)} overs${Number.isFinite(state.target) ? `, need ${Math.max(0, state.target - state.runs)} off ${state.totalBalls - state.ballsBowled}` : ""}.`}
+            onResume={() => setPaused(false)}
+            onGuide={() => setGuide(true)}
+            onRestart={() => newMatch(difficulty, false)}
+            onQuit={onBackToHub}
           />
         )}
         {guide && <ControlsGuide onClose={() => setGuide(false)} />}
@@ -1537,7 +1695,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           />
         )}
 
-        {stage === "play" && phase === "idle" && state.ballsBowled === 0 && userBats && (
+        {stage === "play" && phase === "idle" && state.ballsBowled === 0 && userBats && !paused && (
           <div className="cp-prompt cp-prompt--start" onPointerDown={(e) => e.stopPropagation()}>
             <p className="cp-prompt__title">
               {setting
@@ -1564,7 +1722,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           </div>
         )}
 
-        {stage === "play" && phase === "idle" && state.ballsBowled > 0 && userBats && (
+        {stage === "play" && phase === "idle" && state.ballsBowled > 0 && userBats && !paused && (
           <div className="cp-prompt">
             <p className="cp-prompt__title">Ready</p>
             <button type="button" className="cp-start cp-start--next" onPointerDown={(e) => e.stopPropagation()} onClick={() => bowl()}>
@@ -1574,7 +1732,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           </div>
         )}
 
-        {stage === "play" && !userBats && !inningsBreak && !isOver(state) && (meterAt !== null || phase === "idle") && (
+        {stage === "play" && !userBats && !inningsBreak && !paused && !isOver(state) && (meterAt !== null || phase === "idle") && (
           <div className="cp-prompt cp-prompt--bowl">
             <p className="cp-prompt__title">{meterAt === null ? "Your ball" : "Release on the green"}</p>
             <p className="cp-prompt__tip">{meterAt === null ? "Pick the line and length below, then BOWL (or tap the pitch)." : "Tap again as the needle crosses the middle."}</p>
@@ -1634,7 +1792,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       </div>
 
       {stage === "play" && !userBats ? (
-        <BowlingControls plan={plan} onPlan={setPlan} meterAt={meterAt} onBowl={bowlTap} busy={phase !== "idle" && phase !== "result"} lastAccuracy={lastAccuracy} />
+        <BowlingControls plan={plan} onPlan={setPlan} meterAt={meterAt} onBowl={bowlTap} busy={paused || pauseWanted || (phase !== "idle" && phase !== "result")} lastAccuracy={lastAccuracy} />
       ) : (
       <div className="cp-controls">
         <div className="cp-pad" role="radiogroup" aria-label="Direction">

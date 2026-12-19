@@ -34,6 +34,8 @@ async function throughTheToss(page: Page, choice: "🏏 Bat first" | "🎯 Bowl 
 
 test.describe("cricket: Cricket Arena", () => {
   test("opens on its menu, fits a screen, and plays in your team's colours", async ({ page }) => {
+    // The 3D stadium on a software-drawn phone screen is slow to start: room for the first ball and a pause.
+    test.setTimeout(120_000);
     await openArena(page);
 
     const viewport = page.viewportSize()!;
@@ -85,6 +87,18 @@ test.describe("cricket: Cricket Arena", () => {
     }
     // The ball is on its way: the bowler's type and speed show.
     await expect(page.locator(".cp-bowler")).toBeVisible({ timeout: 4000 });
+
+    // Pause during the ball: it waits for the ball to be dead, then nothing is bowled until Resume.
+    const paused = page.getByRole("dialog", { name: "Paused" });
+    await page.getByRole("button", { name: "Pause the match" }).click();
+    // Still in the air: it says it will pause; already dead (a slow screen): it pauses at once.
+    await expect(page.getByRole("status").filter({ hasText: "Pausing after this ball" }).or(paused)).toBeVisible();
+    await expect(paused).toBeVisible({ timeout: 10_000 });
+    const overs = await page.locator(".cp-tv__ov").textContent();
+    await page.waitForTimeout(3000);
+    await expect(page.locator(".cp-tv__ov")).toHaveText(overs!);
+    await paused.getByRole("button", { name: "▶ Resume" }).click();
+    await expect(paused).toBeHidden();
   });
 
   test("a whole one-over match: the toss, an innings each way, the scorecards and the result", async ({ page }, testInfo) => {
