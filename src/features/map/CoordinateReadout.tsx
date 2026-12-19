@@ -4,8 +4,9 @@ import { formatCoordinateLabel, formatDms } from "@/features/search/coordinateSe
 import "./CoordinateReadout.css";
 
 /**
- * Map centre coordinates, in both formats a GIS user expects, with the zoom
- * level beside them.
+ * Map centre coordinates, in both formats a GIS user expects. The zoom level
+ * that sat beside them is now live at the top of the map's buttons
+ * (ZoomLevelControl.ts, 19 December 2026), where it changes as you zoom.
  *
  * Two reasons this is here rather than in a panel. It's the readout every
  * serious mapping tool keeps permanently on screen, so its absence is
@@ -15,7 +16,6 @@ import "./CoordinateReadout.css";
  */
 export function CoordinateReadout() {
   const [lon, lat] = useMapStore((s) => s.center);
-  const zoom = useMapStore((s) => s.zoom);
   const [copied, setCopied] = useState(false);
 
   const decimal = formatCoordinateLabel({ lat, lon });
@@ -38,11 +38,10 @@ export function CoordinateReadout() {
       className="coordinate-readout"
       onClick={copy}
       title="Copy the centre coordinates to your clipboard"
-      aria-label={`Map centre ${decimal}, zoom ${zoom.toFixed(1)}. Click to copy.`}
+      aria-label={`Map centre ${decimal}. Click to copy.`}
     >
       <span className="coordinate-readout__decimal">{copied ? "Copied ✓" : decimal}</span>
       <span className="coordinate-readout__dms">{formatDms({ lat, lon })}</span>
-      <span className="coordinate-readout__zoom">z{zoom.toFixed(1)}</span>
     </button>
   );
 }
