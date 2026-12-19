@@ -16,6 +16,7 @@ import {
   type PerspectiveCamera,
   type Texture,
 } from "three";
+import { readWithProgress, setLoadProgress } from "../loadProgress";
 import type { Skeleton } from "./body3d";
 import { UP, basisQuat } from "./math3d";
 import { People, type Look } from "./people3d";
@@ -178,11 +179,17 @@ let loading: Promise<HumanModel | null> | null = null;
 /** Fetches and reads the players' bodies once; null when they can't be had (the game then keeps its simpler figures). */
 export function loadHumanModel(url = HUMANS_URL): Promise<HumanModel | null> {
   if (!loading) {
+    setLoadProgress(0);
     loading = fetch(url)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(parseHumanModel)
+      .then((r) => (r.ok ? readWithProgress(r, (share) => setLoadProgress(share * 0.95)) : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((buf) => {
+        const model = parseHumanModel(buf);
+        setLoadProgress(1);
+        return model;
+      })
       .catch(() => {
         loading = null; // a later match can try again
+        setLoadProgress(null);
         return null;
       });
   }

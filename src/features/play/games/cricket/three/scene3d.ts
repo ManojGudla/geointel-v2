@@ -116,11 +116,21 @@ export function replayFov(aspect: number): number {
   return (Math.max((34 * Math.PI) / 180, fromH) * 180) / Math.PI;
 }
 
+export type QualityMode = "auto" | "high" | "low";
+
 export interface Cricket3D {
   /** One broadcast frame; a replay passes the same recorded frames with the replay camera. */
   renderBroadcast(f: SceneFrame, view?: BroadcastView): void;
   renderFlight(f: FlightFrame): void;
   resize(W: number, H: number, dpr: number): void;
+  /** A night match under the floodlights, or back to a bright afternoon. */
+  setNight(on: boolean): void;
+  /**
+   * Graphics: "auto" starts high and steps down if the device can't keep up;
+   * "high" stays high (sharpest picture, soft shadows); "low" is the lightest
+   * (no shadows, a coarser picture, simpler bodies) for a slow phone.
+   */
+  setQuality(mode: QualityMode): void;
   /** True once the GPU has dropped the context: draw the 2D view instead. */
   readonly lost: boolean;
   dispose(): void;
@@ -410,6 +420,20 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 240;
   scene.add(sun, sun.target);
+  /*
+    By night the key light is the floodlight tower behind the bowler's arm
+    on the left, high and steep, and the other three towers fill in: soft
+    shadows on every side, as under real lights.
+  */
+  let keyDir = SUN_DIR;
+  const FLOOD_DIR = new Vector3(0.62, 1.55, -0.7).normalize();
+  const fills = [new Vector3(-0.7, 1.4, -0.6), new Vector3(0.66, 1.3, 0.7), new Vector3(-0.6, 1.3, 0.72)].map((dir) => {
+    const light = new DirectionalLight("#e9efff", 0);
+    light.position.copy(FIELD_CENTRE).addScaledVector(dir.normalize(), 100);
+    light.target.position.copy(FIELD_CENTRE);
+    scene.add(light, light.target);
+    return light;
+  });
   const aimSun = (focus: Vector3, half: number) => {
     const sc = sun.shadow.camera;
     if (sc.right !== half) {
@@ -420,7 +444,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       sc.updateProjectionMatrix();
     }
     sun.target.position.copy(focus);
-    sun.position.copy(focus).addScaledVector(SUN_DIR, 100);
+    sun.position.copy(focus).addScaledVector(keyDir, 100);
     sun.target.updateMatrixWorld();
   };
 
@@ -509,6 +533,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   let dpr = 1;
   let pixelRatio = 1;
   let quality = 2;
+  let qualityMode: QualityMode = "auto";
   let lastNow = -1;
   const frameLog: number[] = [];
   /** Frames to let pass (shaders compiling, textures uploading) before judging the frame rate. */
@@ -577,7 +602,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     if (frameLog.length < 90) return;
     const avg = frameLog.reduce((a, b) => a + b, 0) / frameLog.length;
     frameLog.length = 0;
-    if (avg > 0.025 && quality > 0) {
+    if (avg > 0.025 && quality > 0 && qualityMode === "auto") {
       quality--;
       applyQuality();
       // A struggling device gets the lighter bodies for everyone.
@@ -660,6 +685,28 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   const api: Cricket3D = {
     get lost() {
       return lost;
+    },
+
+    setQuality(mode) {
+      qualityMode = mode;
+      quality = mode === "low" ? 0 : 2;
+      frameLog.length = 0;
+      warmUp = 60;
+      applyQuality();
+      humans?.setLowGraphics(quality < 2);
+    },
+
+    setNight(on) {
+      keyDir = on ? FLOOD_DIR : SUN_DIR;
+      // Under lights: a cooler, deeper picture than the afternoon, blue in the shade, the field still bright.
+      hemi.color.set(on ? "#4a5c9a" : "#dcecff");
+      hemi.groundColor.set(on ? "#14240f" : "#5b7a3a");
+      hemi.intensity = on ? 0.45 : 1.25;
+      sun.color.set(on ? "#eef3ff" : "#fff3df");
+      sun.intensity = on ? 2.0 : 2.7;
+      for (const f of fills) f.intensity = on ? 0.55 : 0;
+      renderer.toneMappingExposure = on ? 0.92 : 1.0;
+      stadium.setNight(on);
     },
 
     resize(w, h, ratio) {
