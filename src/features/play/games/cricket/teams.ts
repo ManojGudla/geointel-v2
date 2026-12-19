@@ -220,3 +220,36 @@ export function saveQuality(q: "auto" | "high" | "low"): void {
     /* the choice just isn't remembered */
   }
 }
+
+const MODE_KEY = "manowj.cricket.mode.v1";
+
+/** Cricket Arena's way to play: batting (with or without a target), bowling, or both after the toss. */
+export function savedMode(): { mode: "bat" | "bowl" | "match"; chase: boolean } {
+  try {
+    const raw = localStorage.getItem(MODE_KEY) ?? "";
+    const [mode, chase] = raw.split(":");
+    return { mode: mode === "bat" || mode === "bowl" ? mode : "match", chase: chase !== "set" };
+  } catch {
+    return { mode: "match", chase: true };
+  }
+}
+
+export function saveMode(mode: "bat" | "bowl" | "match", chase: boolean): void {
+  try {
+    localStorage.setItem(MODE_KEY, `${mode}:${chase ? "chase" : "set"}`);
+  } catch {
+    /* the choice just isn't remembered */
+  }
+}
+
+/** The overs chosen last time, 2 to 20 (an old "1" comes back as 2). */
+export function savedOvers(): number | null {
+  try {
+    const raw = localStorage.getItem(FORMAT_KEY);
+    if (raw === null) return null;
+    const overs = Math.round(Number(raw));
+    return Number.isFinite(overs) ? Math.min(20, Math.max(2, overs)) : null;
+  } catch {
+    return null;
+  }
+}
