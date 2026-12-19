@@ -220,9 +220,10 @@ export function bodyShapeFor(seed: number): BodyShape {
     african: race[0]! / sum,
     asian: race[1]! / sum,
     caucasian: race[2]! / sum,
-    muscular: 0.25 + 0.45 * r(6),
-    heavy: build > 0.8 ? (build - 0.8) * 2.2 : 0,
-    slim: build < 0.25 ? (0.25 - build) * 2 : 0,
+    // Cricketers: fit and athletic. A heavier build is rare and slight; some are lean.
+    muscular: 0.35 + 0.4 * r(6),
+    heavy: build > 0.9 ? (build - 0.9) * 1.2 : 0,
+    slim: build < 0.4 ? 0.08 + (0.4 - build) * 0.9 : 0.05,
     tall: height > 0.5 ? (height - 0.5) * 1.2 : 0,
     short: height < 0.5 ? (0.5 - height) * 0.8 : 0,
   };
@@ -569,8 +570,9 @@ export function paintBody(geo: BufferGeometry, lod: HumanLod, look: Look, seed: 
   const crop = look.hairStyle === "crop";
   const iris = IRISES[Math.floor(hash01(seed, 9) * IRISES.length)]!;
   const shirt = hasJersey ? WHITE : look.shirt;
-  const lips = _lip.copy(look.skin).lerp(LIP, 0.38).multiplyScalar(0.92);
-  const brow = _brow.copy(look.hair).lerp(look.skin, 0.25);
+  // Close to the skin: the painted features read as a calm face; strong brows and dark lips made every player frown.
+  const lips = _lip.copy(look.skin).lerp(LIP, 0.22).multiplyScalar(0.96);
+  const brow = _brow.copy(look.hair).lerp(look.skin, 0.55);
   const stubble = _stub.copy(look.skin).lerp(look.hair, 0.32);
   const beard = _beard.copy(look.skin).lerp(look.hair, 0.85);
   const scalp = _scalp.copy(hair).lerp(look.skin, crop ? 0.14 : 0);
@@ -665,11 +667,13 @@ export function kitMaterial(jersey: Texture | null): MeshStandardMaterial {
         float ax = dFdx(uAcross);
         float ay = dFdy(uAcross);
         if (abs(ax) + abs(ay) < abs(gx.x) + abs(gy.x)) { gx.x = ax; gy.x = ay; }
-        vec3 print = textureGrad(jerseyMap, vec2(u, vJersey.z), gx, gy).rgb;
+        // Kept below the collar band at the very top of the print: a real body's shoulders and neck all sit
+        // near the top, so the band spread over them as a ragged white fringe round every neck.
+        vec3 print = textureGrad(jerseyMap, vec2(u, clamp(vJersey.z, 0.0, 0.965)), gx, gy).rgb;
         diffuseColor.rgb *= mix(vec3(1.0), print, vShirtMask);
       }`);
   };
-  material.customProgramCacheKey = () => "cricket-arena-kit-v2";
+  material.customProgramCacheKey = () => "cricket-arena-kit-v3";
   return material;
 }
 

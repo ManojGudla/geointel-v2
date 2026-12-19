@@ -311,7 +311,7 @@ class Looks {
   update(kits: NonNullable<SceneFrame["kits"]>): boolean {
     const names = kits.names;
     const who = names ? `|${names.striker.name}${names.striker.number}|${names.nonStriker.name}${names.nonStriker.number}|${names.bowler.name}${names.bowler.number}` : "";
-    const key = `${kits.batting.shirt}|${kits.fielding.shirt}|${kits.batting.trim}|${kits.fielding.trim}|${kits.batting.jersey?.code ?? ""}|${kits.fielding.jersey?.code ?? ""}${who}`;
+    const key = `${kits.batting.shirt}|${kits.fielding.shirt}|${kits.batting.trim}|${kits.fielding.trim}|${kits.batting.jersey?.code ?? ""}|${kits.fielding.jersey?.code ?? ""}${who}|${this.night ? "n" : "d"}`;
     if (key === this.key) return false;
     this.key = key;
     for (const t of this.textures) t.dispose();
@@ -347,11 +347,20 @@ class Looks {
     this.keeper = dress(lookFromKit({ ...kits.fielding, skin: "#c99366" }, { gloves: true, pads: true }), kits.fielding, fieldPrints[1]!, 4);
     this.slip = dress(lookFromKit({ ...kits.fielding, skin: SKINS[8]! }), kits.fielding, fieldPrints[2]!, 5);
     this.field = SKINS.slice(0, 8).map((skin, i) => dress(lookFromKit({ ...kits.fielding, skin }), kits.fielding, fieldPrints[3 + i]!, 6 + i));
+    // Sunglasses: the bowler, the slip and most of the fielders, as in a day game; nobody at night.
+    if (!this.night) {
+      this.bowler.shades = true;
+      this.slip.shades = true;
+      this.field.forEach((f, i) => (f.shades = i % 3 !== 2));
+    }
     this.umpire = lookFromKit(UMPIRE);
     this.umpire.face = 1;
     this.umpire.seed = 424242;
     return true;
   }
+
+  /** Night: no sunglasses. Set by the view; the next dress-up follows it. */
+  night = false;
 
   /** Everyone dressed now. */
   all(): Look[] {
@@ -697,6 +706,8 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     },
 
     setNight(on) {
+      // Sunglasses off under the lights: the looks dress again on the next frame.
+      looks.night = on;
       keyDir = on ? FLOOD_DIR : SUN_DIR;
       // Under lights: a cooler, deeper picture than the afternoon, blue in the shade, the field still bright.
       hemi.color.set(on ? "#4a5c9a" : "#dcecff");
@@ -782,7 +793,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         strokeActive = false;
         strokeShown = 0;
       }
-      batterPose({ backlift: f.backlift ?? 0, stroke, leave: f.leave ?? 0, look: ballT ?? BOWLER_HEAD }, striker.buf, striker.sk, strikerBat);
+      batterPose({ backlift: f.backlift ?? 0, stroke, leave: f.leave ?? 0, look: ballT ?? BOWLER_HEAD, celebrate: f.batterCelebrate ?? 0, t }, striker.buf, striker.sk, strikerBat);
       nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat);
       bowlerPose({ r: bowlerR, walkBack, celebrate, t }, bowler.buf, bowler.sk, ballInHand);
       const bend = rIn > 0.5 && rIn < 1.6 ? smooth(span(rIn, 0.55, 0.92)) * (1 - smooth(span(rIn, 1.15, 1.6))) : 0;

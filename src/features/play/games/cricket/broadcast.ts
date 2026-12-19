@@ -412,6 +412,8 @@ export interface BallDraw {
 }
 
 export interface SceneFrame {
+  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs). 3D only. */
+  batterCelebrate?: number;
   t: number;
   /** 0..1 through the bowler's run-up; above 1 is the follow-through. */
   runup: number;

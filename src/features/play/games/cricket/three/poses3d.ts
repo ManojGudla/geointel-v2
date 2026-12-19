@@ -43,6 +43,14 @@ export interface BatterInput {
   /** 0..1 into lifting the bat out of the way of a ball left alone. */
   leave: number;
   look: Vector3 | null;
+  /**
+   * 0..1 into a celebration (a fifty, a hundred, the winning runs): the bat
+   * raised high in the top hand, blade to the sky, the other arm up. Kept
+   * up while it is 1.
+   */
+  celebrate?: number;
+  /** Seconds, for the wave of the raised bat. */
+  t?: number;
 }
 
 export interface BatPose {
@@ -275,6 +283,24 @@ export function batterPose(input: BatterInput, buf: SpecBuf, sk: Skeleton, bat: 
   // Hands on the handle: the left (top) hand above the right.
   buf.lHand.copy(bat.grip).addScaledVector(bat.dir, -0.05);
   buf.rHand.copy(bat.grip).addScaledVector(bat.dir, 0.075);
+
+  // A celebration: the bat raised in the top hand, blade to the sky and waved a little, the other arm up too.
+  const c = smooth(Math.max(0, Math.min(1, input.celebrate ?? 0)));
+  if (c > 0) {
+    const wave = Math.sin((input.t ?? 0) * 3.2) * 0.12;
+    _h.copy(sk.lShoulder).addScaledVector(UP, 0.62 * (spec.scale ?? 1)).addScaledVector(S, -0.05).addScaledVector(F, 0.08);
+    bat.grip.lerp(_h, c);
+    _v1.copy(UP).addScaledVector(S, wave - 0.1).addScaledVector(F, 0.15).normalize();
+    // Grip to toe points up: the blade above the hand.
+    nlerp(bat.dir, _v1, c, bat.dir);
+    bat.face.lerp(F, c).addScaledVector(bat.dir, -bat.face.dot(bat.dir));
+    if (bat.face.lengthSq() < 1e-8) bat.face.copy(F);
+    bat.face.normalize();
+    buf.lHand.copy(bat.grip).addScaledVector(bat.dir, -0.04);
+    _v2.copy(sk.rShoulder).addScaledVector(UP, (0.55 - wave * 0.4) * (spec.scale ?? 1)).addScaledVector(S, 0.18);
+    buf.rHand.lerp(_v2, c);
+    spec.nod = -0.3 * c;
+  }
   spec.lHand = buf.lHand;
   spec.rHand = buf.rHand;
   stayInReach(spec, sk, buf);
