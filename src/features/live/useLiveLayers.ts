@@ -1,8 +1,22 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { fetchAirQuality, fetchEarthquakes, fetchRadarFrame, fetchTrafficStatus, TRAFFIC_REFRESH_MS, trafficRefreshCount } from "@/services/live";
+import { useEffect, useMemo, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import {
+  byIncidentImportance,
+  fetchAirQuality,
+  fetchEarthquakes,
+  fetchIncidentCell,
+  fetchRadarFrame,
+  fetchTrafficStatus,
+  incidentCellsFor,
+  incidentRefreshCount,
+  INCIDENT_REFRESH_MS,
+  TRAFFIC_REFRESH_MS,
+  trafficRefreshCount,
+  type MapIncident,
+} from "@/services/live";
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
 import { useLocationStore } from "@/stores/locationStore";
+import { useMapStore } from "@/stores/mapStore";
 
 /**
  * Each live layer only fetches while it is switched on (`enabled`), so an
@@ -70,6 +84,73 @@ export function useTrafficRefresh(): number | null {
     return () => window.clearTimeout(timer);
   }, [on]);
   return on ? count : null;
+}
+
+/** What the map knows about live incidents in view (see useTrafficIncidents). */
+export interface TrafficIncidents {
+  /**
+   * off: Live traffic is off, or the site can't draw it. zoom: zoomed out past
+   * the icons. wide: the view is too wide to ask about at once. loading,
+   * ready, error: as they say.
+   */
+  status: "off" | "zoom" | "wide" | "loading" | "ready" | "error";
+  /** Every incident in view's cells, each once, the most important first. */
+  incidents: MapIncident[];
+  /** Some of the view's cells answered and some did not. */
+  partial: boolean;
+  /** A cell was too busy to answer with every queue in it. */
+  truncated: boolean;
+  /** Why it failed, in the site's words, when it did. */
+  error?: string;
+  /** When TomTom was asked, for the oldest cell answering. */
+  checkedAt?: string;
+}
+
+/**
+ * The live incidents in view, while Live traffic is on and the site has a
+ * TomTom key: one request for each zoom-10 cell the view covers, kept and
+ * asked for again every five minutes. Both the map's icons and the Layers
+ * panel's count read this, and share the same requests.
+ */
+export function useTrafficIncidents(): TrafficIncidents {
+  const on = useLiveLayerStore((s) => s.enabled.traffic);
+  const status = useTrafficStatus();
+  const available = on && status.data?.available === true;
+  const bbox = useMapStore((s) => s.viewportBbox);
+  const zoom = useMapStore((s) => s.zoom);
+  const plan = useMemo(() => incidentCellsFor(bbox, zoom), [bbox, zoom]);
+  const cells = available && "cells" in plan ? plan.cells : [];
+  const results = useQueries({
+    queries: cells.map((cell) => ({
+      queryKey: ["live-traffic-incidents", cell.x, cell.y],
+      // The five-minute window is read when asking, so every visitor in the
+      // same window asks for the same address and the edge answers them.
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchIncidentCell(cell, incidentRefreshCount(Date.now()), signal),
+      staleTime: INCIDENT_REFRESH_MS,
+      refetchInterval: INCIDENT_REFRESH_MS,
+      retry: 1,
+    })),
+  });
+  // A new array of results comes every render; what it says only changes when a cell's answer does.
+  const signature = results.map((r) => `${r.status}:${r.dataUpdatedAt}:${r.errorUpdatedAt}`).join("|");
+  return useMemo<TrafficIncidents>(() => {
+    if (!available) return { status: "off", incidents: [], partial: false, truncated: false };
+    if ("reason" in plan) return { status: plan.reason === "too-many" ? "wide" : plan.reason === "zoom" ? "zoom" : "loading", incidents: [], partial: false, truncated: false };
+    const answered = results.filter((r) => r.data);
+    const failed = results.filter((r) => r.isError && !r.data);
+    const byId = new Map<string, MapIncident>();
+    for (const r of answered) for (const incident of r.data!.incidents) byId.set(incident.id, incident);
+    const incidents = [...byId.values()].sort(byIncidentImportance);
+    const truncated = answered.some((r) => r.data!.total > r.data!.incidents.length);
+    const checkedAt = answered.map((r) => r.data!.checkedAt).sort()[0];
+    if (answered.length === 0 && failed.length > 0) {
+      const reason = failed[0]!.error;
+      return { status: "error", incidents: [], partial: false, truncated: false, error: reason instanceof Error ? reason.message : "Live incidents didn't load." };
+    }
+    if (answered.length < results.length && failed.length === 0) return { status: "loading", incidents, partial: answered.length > 0, truncated, checkedAt };
+    return { status: "ready", incidents, partial: failed.length > 0, truncated, checkedAt };
+    // `results` is read through `signature`, which changes whenever any of them does.
+  }, [available, plan, signature]);
 }
 
 /**

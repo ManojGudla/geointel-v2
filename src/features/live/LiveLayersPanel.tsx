@@ -1,8 +1,19 @@
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
 import { useLocationStore } from "@/stores/locationStore";
 import { useMapStore } from "@/stores/mapStore";
-import { TRAFFIC_FLOW_MIN_ZOOM, TRAFFIC_INCIDENT_MIN_ZOOM } from "@/services/live";
-import { aqiBand, useAirQuality, useEarthquakes, useRadarFrame, useTrafficStatus } from "./useLiveLayers";
+import {
+  INCIDENT_ICON_MIN_ZOOM,
+  INCIDENT_REFRESH_MS,
+  QUEUE_ICON_MIN_ZOOM,
+  TRAFFIC_FLOW_MIN_ZOOM,
+  TRAFFIC_INCIDENT_MIN_ZOOM,
+  incidentSummary,
+  type MapIncident,
+} from "@/services/live";
+import { aqiBand, useAirQuality, useEarthquakes, useRadarFrame, useTrafficIncidents, useTrafficStatus, type TrafficIncidents } from "./useLiveLayers";
+import { INCIDENT_ICON, INCIDENT_LEGEND_KINDS } from "./incidentIcons";
+import { formatWhen } from "./incidentCard";
+import { useIncidentFocusStore } from "./incidentFocusStore";
 import "./LiveLayersPanel.css";
 
 /** TomTom's relative0 colours (api/_routes/traffic.ts): speed against the road's free-flow speed. */
@@ -13,6 +24,83 @@ const TRAFFIC_LEGEND = [
   { color: "#E70704", label: "Crawling or stopped" },
   { color: "#C1272D", label: "Closed", dashed: true },
 ];
+
+/** How many incidents the panel lists by name: the rest are icons on the map. */
+const LISTED_INCIDENTS = 5;
+
+/** The panel's one line about live incidents in view, from what useTrafficIncidents says. */
+export function incidentsLine(state: TrafficIncidents, zoom: number): string {
+  if (state.status === "zoom") return `Zoom in to a city (zoom ${INCIDENT_ICON_MIN_ZOOM}) to see each closure, accident and road works as an icon you can tap.`;
+  if (state.status === "wide") return "This view is too wide to ask about every incident at once: zoom in a little.";
+  if (state.status === "error") return `Couldn't get the incidents in view: ${state.error ?? "TomTom didn't answer"} The road colours still show.`;
+  if (state.status === "loading" && state.incidents.length === 0) return "Finding the incidents in view…";
+  if (state.incidents.length === 0) return "No closures, accidents, road works or queues reported in view right now.";
+  const queuesWaiting = zoom < QUEUE_ICON_MIN_ZOOM && state.incidents.some((i) => i.kind === "jam");
+  return [
+    `In view now: ${incidentSummary(state.incidents)}.`,
+    "Tap an icon for details.",
+    queuesWaiting ? `Queues get icons from zoom ${QUEUE_ICON_MIN_ZOOM}.` : "",
+    state.partial ? "Part of the view didn't answer, so there may be more." : "",
+    state.truncated ? "The busiest part of the view had more queues than are shown." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The incidents worth naming in the panel: the most important first, queues only when there is nothing else. */
+export function incidentsToList(incidents: MapIncident[]): MapIncident[] {
+  const notQueues = incidents.filter((i) => i.kind !== "jam");
+  return (notQueues.length > 0 ? notQueues : incidents).slice(0, LISTED_INCIDENTS);
+}
+
+/** Live incidents in view, under the Live traffic switch: what and how many, the top few by name, and what the icons mean. */
+function IncidentsInView({ zoom }: { zoom: number }) {
+  const state = useTrafficIncidents();
+  const focusIncident = useIncidentFocusStore((s) => s.focusIncident);
+  if (state.status === "off") return null;
+  const listed = incidentsToList(state.incidents);
+  const checked = state.checkedAt ? formatWhen(state.checkedAt) : null;
+  return (
+    <div className="live-layers__incidents">
+      <strong className="live-layers__incidents-head">Live incidents in view</strong>
+      <p className="live-layers__incidents-line" role="status" aria-live="polite">
+        {incidentsLine(state, zoom)}
+      </p>
+      {listed.length > 0 && (
+        <ul className="live-layers__incident-list" aria-label="The most important incidents in view">
+          {listed.map((incident) => (
+            <li key={incident.id}>
+              <button type="button" onClick={() => focusIncident(incident)}>
+                <span className="live-layers__incident-sign" style={{ borderColor: INCIDENT_ICON[incident.kind].ring }} aria-hidden="true">
+                  {INCIDENT_ICON[incident.kind].sign}
+                </span>
+                <span className="live-layers__incident-text">
+                  <strong>{incident.title}</strong>
+                  {incident.detail && <span>{incident.detail}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ul className="live-layers__incident-legend" aria-label="What the incident icons mean">
+        {INCIDENT_LEGEND_KINDS.map((kind) => (
+          <li key={kind}>
+            <span className="live-layers__incident-sign" style={{ borderColor: INCIDENT_ICON[kind].ring }} aria-hidden="true">
+              {INCIDENT_ICON[kind].sign}
+            </span>
+            {kind === "hazard" ? "Hazard" : INCIDENT_ICON[kind].label}
+          </li>
+        ))}
+      </ul>
+      {checked && (
+        <p className="live-layers__source">
+          Checked {checked}; asked again every {INCIDENT_REFRESH_MS / 60000} minutes.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function timeAgo(timestamp: number | null): string {
   if (!timestamp) return "";
@@ -172,9 +260,11 @@ export function LiveLayersPanel() {
             </ul>
             <p className="live-layers__source">
               Road colours show speed against what the road normally allows. From a city view in (zoom {TRAFFIC_INCIDENT_MIN_ZOOM}),
-              lines and icons mark jams, accidents, closures and road works. Source: TomTom Traffic, updated every minute; the map asks
-              for it again every 2 minutes.
+              red and striped lines mark jams, closures and road works; from zoom {INCIDENT_ICON_MIN_ZOOM}, each closure, accident,
+              flooded road, lane closure and road works gets an icon you can tap, and queues do from zoom {QUEUE_ICON_MIN_ZOOM}. Source:
+              TomTom Traffic, updated every minute; the map asks for the road colours again every 2 minutes.
             </p>
+            <IncidentsInView zoom={zoom} />
           </>
         )}
       </div>
