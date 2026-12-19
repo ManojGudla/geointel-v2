@@ -19,6 +19,40 @@ export function shipHint(status: LifeStatus, asked: boolean): string | null {
   return status === "zoom-in" ? `Ships show from zoom level ${SHIP_MIN_ZOOM}: zoom in on a lake or the sea` : "Ships sail on water: move the map to a lake or the sea";
 }
 
+/** How long the hint about finding ships stays, how long it takes to fade, and how soon the same one may come back. */
+export const HINT_SHOW_MS = 5000;
+export const HINT_FADE_MS = 400;
+export const HINT_AGAIN_MS = 45_000;
+
+/**
+ * A hint that shows for a few seconds and then gets out of the way
+ * (19 December 2026: "Pop up got stucked": it stayed on the map for as long
+ * as you were zoomed out). The same hint comes back only after a while; a
+ * different one, at once. With no hint to give, it goes at once.
+ */
+export function useTransientHint(text: string | null): { text: string | null; leaving: boolean } {
+  const [state, setState] = useState<{ text: string | null; leaving: boolean }>({ text: null, leaving: false });
+  const lastShown = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!text) {
+      setState({ text: null, leaving: false });
+      return;
+    }
+    const now = Date.now();
+    const last = lastShown.current.get(text);
+    if (last !== undefined && now - last < HINT_AGAIN_MS) return;
+    lastShown.current.set(text, now);
+    setState({ text, leaving: false });
+    const fade = window.setTimeout(() => setState({ text, leaving: true }), HINT_SHOW_MS);
+    const gone = window.setTimeout(() => setState({ text: null, leaving: false }), HINT_SHOW_MS + HINT_FADE_MS);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(gone);
+    };
+  }, [text]);
+  return state;
+}
+
 /**
  * Ships & planes (for fun) over the map: see engine.ts. On by default
  * (lifeStore.ts), loaded once the map is up, and running only while it is on
@@ -55,17 +89,17 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
     };
   }, [on, ready, motion, mapRef]);
 
+  const hint = useTransientHint(on ? shipHint(status, asked) : null);
   if (!on) return null;
-  const hint = shipHint(status, asked);
   return (
     <>
       <div ref={layerRef} className={`map-life${night ? " map-life--night" : ""}`} aria-hidden="true">
         <canvas ref={canvasRef} className="map-life__trails" />
       </div>
       {/* 18 December 2026: "ships not coming". Ships only sail on water, so say where to look. */}
-      {hint && (
-        <p className="map-life__hint" role="status">
-          <span aria-hidden="true">🚢</span> {hint}
+      {hint.text && (
+        <p className={`map-life__hint${hint.leaving ? " map-life__hint--leaving" : ""}`} role="status">
+          <span aria-hidden="true">🚢</span> {hint.text}
         </p>
       )}
     </>
