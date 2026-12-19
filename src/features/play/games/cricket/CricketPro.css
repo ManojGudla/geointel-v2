@@ -691,11 +691,6 @@
     gap: clamp(2px, 0.8vw, 4px) !important;
   }
 
-  .cp-streak {
-    top: 50px;
-    right: 8px;
-  }
-
   .cp-freehit {
     top: 46px;
   }
@@ -779,11 +774,12 @@
   animation: cp-pulse 0.9s ease-in-out infinite alternate;
 }
 
-/* Boundaries in a row. */
+/* Boundaries in a row: below the field radar in the top-left corner (the radar is larger on wider screens),
+   clear of the 3D and full-screen buttons it used to sit under. */
 .cp-streak {
   position: absolute;
-  top: 12px;
-  right: 58px;
+  top: 92px;
+  left: 10px;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(10, 14, 40, 0.85);
@@ -792,6 +788,13 @@
   font-weight: 900;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* After the rule above, so it wins: on a phone the radar is smaller and the badge sits higher. */
+@media (max-width: 640px) {
+  .cp-streak {
+    top: 62px;
+  }
 }
 
 @keyframes cp-pulse {
