@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  MAX_EFFECT_SIDE,
   SLOW_FRAME_MS,
   downgrade,
+  effectCanvasSize,
   effectForWeatherCode,
   initialQuality,
   particleCount,
@@ -223,5 +227,56 @@ describe("copilot settings commands", () => {
     expect(describeSettingCommand({ setting: "weather-effects", value: false })).toBe("Weather effects are off.");
     expect(describeSettingCommand({ setting: "3d", value: true })).toContain("3D");
     expect(describeSettingCommand({ setting: "basemap", value: "terrain" })).toContain("terrain");
+  });
+});
+
+/*
+  19 December 2026, "white color layer is coming in all layers": the effect's
+  canvas had no CSS size, so it showed at its own pixel count, and each resize
+  set that count from the size it showed at times the screen's scale. On a
+  125% screen it grew 1.25 times a step until the browser painted it solid
+  white over the map. tests/e2e/weatherEffects.spec.ts checks the real canvas
+  in a browser; these check the two halves of the fix.
+*/
+describe("the effect canvas's size", () => {
+  it("is the map's size times the screen's scale", () => {
+    expect(effectCanvasSize(1534, 770, 1.25)).toEqual({ width: 1917, height: 962, scale: 1.25 });
+    expect(effectCanvasSize(390, 700, 1)).toEqual({ width: 390, height: 700, scale: 1 });
+  });
+
+  it("comes only from the map's size, so asking again never makes it bigger", () => {
+    let size = effectCanvasSize(1534, 770, 1.25);
+    for (let i = 0; i < 25; i++) size = effectCanvasSize(1534, 770, 1.25);
+    expect(size.width).toBe(1917);
+    expect(size.height).toBe(962);
+  });
+
+  it("is at most twice as sharp as the screen's CSS pixels, however sharp the screen", () => {
+    expect(effectCanvasSize(412, 800, 3.5)).toEqual({ width: 824, height: 1600, scale: 2 });
+  });
+
+  it("has a hard ceiling, even if it were ever asked for the runaway size", () => {
+    // The size the old loop reached on a 125% screen before the browser gave up.
+    const runaway = effectCanvasSize(32376, 16026, 1.25);
+    expect(runaway.width).toBeLessThanOrEqual(MAX_EFFECT_SIDE);
+    expect(runaway.height).toBeLessThanOrEqual(MAX_EFFECT_SIDE);
+    expect(effectCanvasSize(9000, 300, 2).width).toBeLessThanOrEqual(MAX_EFFECT_SIDE);
+  });
+
+  it("is nothing for a map with no size, or a nonsense scale", () => {
+    expect(effectCanvasSize(0, 600, 1.25)).toEqual({ width: 0, height: 0, scale: 1 });
+    expect(effectCanvasSize(Number.NaN, 600, 1.25)).toEqual({ width: 0, height: 0, scale: 1 });
+    expect(effectCanvasSize(800, 600, 0)).toEqual({ width: 800, height: 600, scale: 1 });
+    expect(effectCanvasSize(800, 600, Number.POSITIVE_INFINITY)).toEqual({ width: 800, height: 600, scale: 1 });
+  });
+
+  it("is pinned to the map by its stylesheet, and sits under the map's own buttons", () => {
+    const css = readFileSync(join(process.cwd(), "src/features/weather/effects/WeatherEffectsLayer.css"), "utf8");
+    const rule = css.match(/\.weather-fx\s*\{([^}]*)\}/)?.[1] ?? "";
+    const declarations = rule.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(declarations).toMatch(/(^|;)\s*width:\s*100%/);
+    expect(declarations).toMatch(/(^|;)\s*height:\s*100%/);
+    // MapLibre's zoom, compass and full-screen buttons are at z-index 2.
+    expect(declarations).toMatch(/(^|;)\s*z-index:\s*1\s*;/);
   });
 });

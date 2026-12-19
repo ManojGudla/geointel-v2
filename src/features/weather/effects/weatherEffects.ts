@@ -79,6 +79,29 @@ export function initialQuality(nav: { hardwareConcurrency?: number; deviceMemory
   return "high";
 }
 
+/** The sharpest the effect is drawn: on a 3x phone, native resolution costs more than a soft cloud is worth. */
+export const MAX_EFFECT_SCALE = 2;
+/** The most pixels a side of the effect's canvas may have, whatever it is asked: a backstop, never reached by a real map. */
+export const MAX_EFFECT_SIDE = 4096;
+
+/**
+ * The effect canvas's own pixel size, for the size the map shows it at (its
+ * CSS box) and the screen's scale.
+ *
+ * Only from the CSS box, which WeatherEffectsLayer.css pins to the map. Until
+ * 19 December 2026 the canvas had no CSS size, so the size it showed at was
+ * its own pixel count: each resize multiplied it by the screen's scale and
+ * resized it again, and on a 125% screen it grew until the browser painted it
+ * solid white over the whole map. The cap here means that even if the CSS
+ * size were lost again, the canvas could not grow past one bounded size.
+ */
+export function effectCanvasSize(cssWidth: number, cssHeight: number, devicePixelRatio: number): { width: number; height: number; scale: number } {
+  if (!(cssWidth > 0) || !(cssHeight > 0) || !Number.isFinite(cssWidth) || !Number.isFinite(cssHeight)) return { width: 0, height: 0, scale: 1 };
+  const wanted = Math.min(MAX_EFFECT_SCALE, devicePixelRatio > 0 && Number.isFinite(devicePixelRatio) ? devicePixelRatio : 1);
+  const scale = Math.min(wanted, MAX_EFFECT_SIDE / cssWidth, MAX_EFFECT_SIDE / cssHeight);
+  return { width: Math.max(1, Math.floor(cssWidth * scale)), height: Math.max(1, Math.floor(cssHeight * scale)), scale };
+}
+
 export function downgrade(quality: Quality): Quality {
   if (quality === "high") return "medium";
   if (quality === "medium") return "low";
