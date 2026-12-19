@@ -125,6 +125,8 @@ export function QuickActions() {
   const step = nextStep({
     hasLocation: !!location,
     evidenceCount: evidence.data ? totalEvidenceCount(evidence.data.counts) : null,
+    buildingCount: evidence.data ? evidence.data.counts.buildings : null,
+    heightCount: evidence.data ? evidence.data.features.filter((f) => f.tags?.building && (f.tags.height || f.tags["building:levels"])).length : null,
     radiusMeters,
     is3D,
     zoom,
