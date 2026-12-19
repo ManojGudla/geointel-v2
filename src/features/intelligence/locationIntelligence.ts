@@ -28,6 +28,32 @@ import { saturatingScore } from "@/features/analysis/spatialMath";
 
 export type DimensionState = "scored" | "insufficient" | "needs-choice";
 
+/**
+ * Built up, but its shops, services and stops barely mapped (19 December
+ * 2026: Begum Bazar in Hyderabad, one of the city's busiest markets, read
+ * "0 shops and 0 offices", "0 public transport features" and "22/100
+ * Limited, High confidence", because OpenStreetMap had 188 buildings there
+ * and not one shop, office or bus stop). OpenStreetMap often has a city's
+ * building outlines, many traced in bulk, long before anyone maps what is
+ * in them. A zero there is a gap in the map, not a fact about the place, so
+ * it is not scored as one: the same rule the environment card already keeps
+ * for parks and water.
+ */
+export const BUILT_UP_BUILDINGS = 40;
+
+export function builtUp(counts: GISEvidence["counts"]): boolean {
+  return counts.buildings >= BUILT_UP_BUILDINGS;
+}
+
+/** Built up, with almost none of its shops, offices, services and stops mapped: under 3% of its buildings' worth, and fewer than three. */
+export function placesUnmapped(counts: GISEvidence["counts"]): boolean {
+  const places = counts.shops + counts.offices + counts.amenities + counts.transport;
+  return builtUp(counts) && places < Math.max(3, counts.buildings * 0.03);
+}
+
+/** An overall score needs dimensions carrying at least half the weight: three minor ones can't stand for the place. */
+const MIN_WEIGHT_FOR_OVERALL = 50;
+
 export interface IntelligenceDimension {
   id: string;
   label: string;
@@ -86,34 +112,70 @@ export function computeLocationIntelligence({ evidence, europeanAqi }: Intellige
   const water = countFeaturesInLayer(features, "water");
   const green = parks + water;
 
+  // A built-up place whose shops, services or stops aren't mapped: those cards say so instead of scoring a zero.
+  const gap = placesUnmapped(counts);
+  const unmapped = (n: number) => gap || (builtUp(counts) && n === 0);
+  const gapBasis = (what: string, n: number) =>
+    `${what}: ${n} mapped ${within}, among ${counts.buildings} mapped buildings. In a built-up area that usually means they haven't been mapped in OpenStreetMap yet, not that none are there, so this isn't scored.`;
+
   const dimensions: IntelligenceDimension[] = [
-    {
-      id: "accessibility",
-      label: "Accessibility",
-      state: "scored",
-      score: saturatingScore(counts.transport, 25),
-      weight: 20,
-      basis: `${counts.transport} public transport features (stops, stations, platforms) mapped ${within}. Road-network connectivity is not included. Road geometry isn't fetched at this scale.`,
-      hint: "How well served this area is by mapped public transport.",
-    },
-    {
-      id: "business",
-      label: "Business activity",
-      state: "scored",
-      score: saturatingScore(counts.shops + counts.offices, 110),
-      weight: 20,
-      basis: `${counts.shops} shops and ${counts.offices} offices mapped ${within}.`,
-      hint: "How much commercial activity is mapped around this point.",
-    },
-    {
-      id: "amenities",
-      label: "Amenities",
-      state: "scored",
-      score: saturatingScore(counts.amenities, 90),
-      weight: 18,
-      basis: `${counts.amenities} amenities (food, health, education, civic and similar) mapped ${within}.`,
-      hint: "Everyday services and facilities within reach.",
-    },
+    unmapped(counts.transport)
+      ? {
+          id: "accessibility",
+          label: "Accessibility",
+          state: "insufficient",
+          score: null,
+          weight: 20,
+          basis: gapBasis("Public transport stops and stations", counts.transport),
+          hint: "How well served this area is by mapped public transport.",
+        }
+      : {
+          id: "accessibility",
+          label: "Accessibility",
+          state: "scored",
+          score: saturatingScore(counts.transport, 25),
+          weight: 20,
+          basis: `${counts.transport} public transport features (stops, stations, platforms) mapped ${within}. Road-network connectivity is not included. Road geometry isn't fetched at this scale.`,
+          hint: "How well served this area is by mapped public transport.",
+        },
+    unmapped(counts.shops + counts.offices)
+      ? {
+          id: "business",
+          label: "Business activity",
+          state: "insufficient",
+          score: null,
+          weight: 20,
+          basis: gapBasis("Shops and offices", counts.shops + counts.offices),
+          hint: "How much commercial activity is mapped around this point.",
+        }
+      : {
+          id: "business",
+          label: "Business activity",
+          state: "scored",
+          score: saturatingScore(counts.shops + counts.offices, 110),
+          weight: 20,
+          basis: `${counts.shops} shops and ${counts.offices} offices mapped ${within}.`,
+          hint: "How much commercial activity is mapped around this point.",
+        },
+    unmapped(counts.amenities)
+      ? {
+          id: "amenities",
+          label: "Amenities",
+          state: "insufficient",
+          score: null,
+          weight: 18,
+          basis: gapBasis("Amenities (food, health, education, civic and similar)", counts.amenities),
+          hint: "Everyday services and facilities within reach.",
+        }
+      : {
+          id: "amenities",
+          label: "Amenities",
+          state: "scored",
+          score: saturatingScore(counts.amenities, 90),
+          weight: 18,
+          basis: `${counts.amenities} amenities (food, health, education, civic and similar) mapped ${within}.`,
+          hint: "Everyday services and facilities within reach.",
+        },
     {
       id: "builtform",
       label: "Built form",
@@ -163,7 +225,7 @@ export function computeLocationIntelligence({ evidence, europeanAqi }: Intellige
   const scored = dimensions.filter((d) => d.state === "scored" && d.score !== null);
   const totalWeight = scored.reduce((sum, d) => sum + d.weight, 0);
   const overall =
-    scored.length >= MIN_DIMENSIONS_FOR_OVERALL && totalWeight > 0
+    scored.length >= MIN_DIMENSIONS_FOR_OVERALL && totalWeight >= MIN_WEIGHT_FOR_OVERALL
       ? Math.round(scored.reduce((sum, d) => sum + (d.score as number) * d.weight, 0) / totalWeight)
       : null;
 
@@ -173,7 +235,10 @@ export function computeLocationIntelligence({ evidence, europeanAqi }: Intellige
   const totalMapped = counts.buildings + counts.shops + counts.offices + counts.amenities + counts.transport;
   let confidence: LocationIntelligence["confidence"] = "Low";
   let confidenceReason = "";
-  if (totalMapped >= 150 && scored.length >= 5) {
+  if (gap) {
+    confidence = "Low";
+    confidenceReason = `${counts.buildings.toLocaleString()} buildings are mapped here, but almost none of the shops, services or stops, so the scores that depend on them are left out until OpenStreetMap has them.`;
+  } else if (totalMapped >= 150 && scored.length >= 5) {
     confidence = "High";
     confidenceReason = `${totalMapped.toLocaleString()} mapped features and ${scored.length} of ${dimensions.length - 1} dimensions scored.`;
   } else if (totalMapped >= 30 && scored.length >= 4) {

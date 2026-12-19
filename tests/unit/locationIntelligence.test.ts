@@ -111,6 +111,61 @@ describe("computeLocationIntelligence", () => {
     expect(String(rich.confidence)).not.toMatch(/%/);
   });
 
+  /*
+    19 December 2026, Begum Bazar in Hyderabad, one of the city's busiest markets: OpenStreetMap
+    had 188 buildings within 250 m and not one shop, office or bus stop, only a hospital and a fuel
+    station. The card read "22/100 Limited" with "High confidence". The counts below are the live
+    site's own answer for 17.381233, 78.470522 that day.
+  */
+  const BEGUM_BAZAR = { buildings: 188, residential: 2, institutional: 1, amenities: 2 };
+
+  it("doesn't score a built-up place's unmapped shops, services and stops as zeros", () => {
+    const result = computeLocationIntelligence({ evidence: { ...evidence(BEGUM_BAZAR), radiusMeters: 250 }, europeanAqi: 62 });
+    for (const id of ["accessibility", "business", "amenities"]) {
+      const d = result.dimensions.find((x) => x.id === id)!;
+      expect(d.state, id).toBe("insufficient");
+      expect(d.score, id).toBeNull();
+      expect(d.basis, id).toMatch(/among 188 mapped buildings/);
+      expect(d.basis, id).toMatch(/haven't been mapped in OpenStreetMap yet, not that none are there/);
+    }
+    // What is mapped is still scored: the buildings, and the air.
+    expect(result.dimensions.find((d) => d.id === "builtform")!.state).toBe("scored");
+    expect(result.dimensions.find((d) => d.id === "risk")!.state).toBe("scored");
+    // No headline number from a minority of the picture, and no "High confidence".
+    expect(result.overall).toBeNull();
+    expect(result.band).toBeNull();
+    expect(result.confidence).toBe("Low");
+    expect(result.confidenceReason).toMatch(/188 buildings are mapped here, but almost none of the shops, services or stops/);
+  });
+
+  it("still scores a well-mapped busy place in full", () => {
+    const result = computeLocationIntelligence({ evidence: evidence(BUSY, [PARK, LAKE]), europeanAqi: 30 });
+    for (const id of ["accessibility", "business", "amenities", "builtform"]) expect(result.dimensions.find((d) => d.id === id)!.state, id).toBe("scored");
+    expect(result.confidence).toBe("High");
+  });
+
+  it("leaves out only the kind that is missing: shops mapped, but no stops", () => {
+    const result = computeLocationIntelligence({ evidence: evidence({ buildings: 220, shops: 45, offices: 6, amenities: 30, transport: 0 }), europeanAqi: 40 });
+    expect(result.dimensions.find((d) => d.id === "accessibility")!.state).toBe("insufficient");
+    expect(result.dimensions.find((d) => d.id === "business")!.state).toBe("scored");
+    expect(result.dimensions.find((d) => d.id === "amenities")!.state).toBe("scored");
+    expect(result.overall).not.toBeNull();
+  });
+
+  it("scores a village's few buildings and no shops as they are: not built up, so a zero there is believable", () => {
+    const result = computeLocationIntelligence({ evidence: evidence({ buildings: 12 }) });
+    expect(result.dimensions.find((d) => d.id === "business")!.state).toBe("scored");
+    expect(result.dimensions.find((d) => d.id === "business")!.score).toBe(0);
+    expect(result.confidence).toBe("Low");
+  });
+
+  it("gives no overall score from dimensions carrying under half the weight, however many there are", () => {
+    // Built up with nothing in it mapped, but a park, a lake and an air reading: three scored dimensions, 42 of 100 weight.
+    const result = computeLocationIntelligence({ evidence: evidence({ buildings: 150 }, [PARK, LAKE]), europeanAqi: 30 });
+    expect(result.scoredCount).toBe(3);
+    expect(result.overall).toBeNull();
+  });
+
   it("names the air-quality source only when air quality was actually used", () => {
     expect(computeLocationIntelligence({ evidence: evidence(BUSY) }).sources).toEqual(["OpenStreetMap / Overpass"]);
     expect(computeLocationIntelligence({ evidence: evidence(BUSY), europeanAqi: 30 }).sources).toContain("Open-Meteo Air Quality (CAMS)");

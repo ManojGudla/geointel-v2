@@ -180,7 +180,8 @@ describe("priority order across all scenarios", () => {
     });
     // Should suggest 3D for buildings discovery, not basemap-based 3D
     expect(step?.action).toBe("show3D");
-    expect(step?.text).toContain("Many of them are buildings");
+    // The buildings suggestion (its wording changed 19 December 2026: no "real heights" unless they are mapped).
+    expect(step?.text).toContain("many of them buildings");
   });
 
   it("prioritizes place-discovery over measurement suggestions", () => {
@@ -203,5 +204,19 @@ describe("priority order across all scenarios", () => {
     });
     // Should suggest 3D for buildings discovery, not navigation
     expect(step?.action).toBe("show3D");
+  });
+
+  // 19 December 2026: it said "Many of them are buildings with real heights" in Begum Bazar, where
+  // OpenStreetMap had 188 buildings and not one height.
+  it("claims real heights only where heights are mapped, and says 3D estimates the rest", () => {
+    const none = nextStep({ ...base, evidenceCount: 193, buildingCount: 188, heightCount: 0, zoom: 17 });
+    expect(none?.action).toBe("show3D");
+    expect(none?.text).toBe("188 buildings mapped within 250 m. Their heights aren't mapped here, so 3D estimates them.");
+    expect(none?.text).not.toMatch(/real heights/);
+    const some = nextStep({ ...base, evidenceCount: 640, buildingCount: 500, heightCount: 42, zoom: 17 });
+    expect(some?.text).toBe("500 buildings mapped within 250 m, 42 of them with real heights.");
+    // Without the building counts it claims nothing about heights at all.
+    const unknown = nextStep({ ...base, evidenceCount: 400 });
+    expect(unknown?.text).not.toMatch(/real heights/);
   });
 });

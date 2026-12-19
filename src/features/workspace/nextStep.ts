@@ -37,6 +37,9 @@ export interface NextStepInput {
   hasLocation: boolean;
   /** Total mapped features Overpass returned, or null while it is still loading. */
   evidenceCount: number | null;
+  /** Buildings in the evidence, and how many of them have a height or a number of floors mapped (19 December 2026). */
+  buildingCount?: number | null;
+  heightCount?: number | null;
   radiusMeters: number;
   is3D: boolean;
   zoom: number;
@@ -97,12 +100,19 @@ export function nextStep(input: NextStepInput): NextStep | null {
 
   // A dense place, flat, and close enough in that footprints would load.
   // This is the app's most striking feature and the one nobody finds.
+  // "Real heights" only where heights are mapped: it said so for every dense place, also where not one
+  // building had a height (19 December 2026, Begum Bazar: 188 buildings, no heights). 3D estimates the rest.
   if (!is3D && evidenceCount >= 150 && zoom >= MIN_ZOOM_FOR_3D_BUILDINGS - 2) {
-    return {
-      text: `${count} things mapped within ${area}. Many of them are buildings with real heights.`,
-      label: "Show them in 3D",
-      action: "show3D",
-    };
+    const buildings = input.buildingCount ?? null;
+    const heights = input.heightCount ?? null;
+    let text = `${count} things mapped within ${area}, many of them buildings.`;
+    if (buildings !== null && heights !== null && buildings > 0) {
+      text =
+        heights > 0
+          ? `${buildings.toLocaleString()} buildings mapped within ${area}, ${heights.toLocaleString()} of them with real heights.`
+          : `${buildings.toLocaleString()} buildings mapped within ${area}. Their heights aren't mapped here, so 3D estimates them.`;
+    }
+    return { text, label: "Show them in 3D", action: "show3D" };
   }
 
   // Already looking at 3D, so they have seen what is here. The next question
