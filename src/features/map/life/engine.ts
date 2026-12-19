@@ -52,8 +52,6 @@ export interface Ship {
   heading: number;
   target: number;
   el: HTMLElement;
-  /** Pixels sailed since the last push of the water. */
-  sinceWake: number;
   sinceFoam: number;
   foam: Array<{ lng: number; lat: number; t: number }>;
   nextLook: number;
@@ -62,6 +60,10 @@ export interface Ship {
   offscreenSince: number | null;
   /** Set while the hull is blocked: it turns in place harder. */
   blocked: boolean;
+  /** When the bow first found no water ahead it could move into (null while sailing freely). */
+  stuckSince: number | null;
+  /** When it began to fade away: stuck, or no longer fitting its water after a zoom. */
+  leavingAt: number | null;
 }
 
 export interface Plane {
@@ -93,8 +95,60 @@ export const MAX_SHIPS = 6;
 export const SHIP_MIN_ZOOM = 8;
 /** One push of the water for every this many pixels a ship sails: rings close enough to read as one wake. */
 export const WAKE_SPACING_PX = 14;
-const FOAM_SPACING_PX = 5;
-const FOAM_LIFE_MS = 3500;
+/** Pixels of sailing between points of the wake's track. */
+const FOAM_SPACING_PX = 4;
+const FOAM_LIFE_MS = 4200;
+/** A ship that cannot move for this long fades away (a new one comes where there is water). */
+const STUCK_MS = 1500;
+const LEAVE_MS = 700;
+const ARRIVE_MS = 500;
+/** After the map stops, how long ships are checked against the new view's water. */
+const FIT_CHECK_MS = 3000;
+
+/** How solid a ship is drawn: fading in as it arrives, out as it leaves. */
+function shipOpacity(ship: Ship, now: number): number {
+  const arrive = Math.min(1, Math.max(0, (now - ship.bornAt) / ARRIVE_MS));
+  const leave = ship.leavingAt === null ? 1 : Math.max(0, 1 - (now - ship.leavingAt) / LEAVE_MS);
+  return arrive * leave;
+}
+
+/** Kelvin's angle: a ship's wake spreads about 19.5 degrees either side of its track, at any speed. */
+export const KELVIN = Math.tan((19.47 * Math.PI) / 180);
+
+export interface WakePoint {
+  x: number;
+  y: number;
+  /** Distance back along the track from the stern, pixels. */
+  d: number;
+  /** Unit normal to the track. */
+  nx: number;
+  ny: number;
+}
+
+/** The track behind a ship, stern first: each point with its distance back along the track and the track's normal. */
+export function wakeTrack(points: readonly Point[]): WakePoint[] {
+  const out: WakePoint[] = [];
+  let d = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
+    if (i > 0) d += Math.hypot(p.x - points[i - 1]!.x, p.y - points[i - 1]!.y);
+    const a = points[Math.max(0, i - 1)]!;
+    const b = points[Math.min(points.length - 1, i + 1)]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l = Math.hypot(dx, dy) || 1;
+    out.push({ x: p.x, y: p.y, d, nx: -dy / l, ny: dx / l });
+  }
+  return out;
+}
+
+/** One arm of the V: beside the track, spreading at Kelvin's angle from the hull's sides. */
+export function wakeArm(track: readonly WakePoint[], side: -1 | 1, beam: number): Point[] {
+  return track.map((k) => {
+    const off = side * (beam / 2 + k.d * KELVIN);
+    return { x: k.x + k.nx * off, y: k.y + k.ny * off };
+  });
+}
 const TRAIL_LIFE_MS = 2600;
 const SPAWN_EVERY_MS = 450;
 /** Points sampled per check for how much of the view is water. Lookups are cached pixels: cheap. */
@@ -138,13 +192,19 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
    * every zoom level on the way would mean a new set of tile downloads.
    */
   let moving = false;
+  /** Until when ships are checked against the water of a new view (after a zoom out a lake can be too small). */
+  let fitUntil = 0;
+  let nextFit = 0;
   const onMoveStart = () => {
     moving = true;
   };
   const onMoveEnd = () => {
     moving = false;
+    const t = deps.now();
     // Give the new view's tiles a moment before launching anything.
-    nextSpawnAt = Math.max(nextSpawnAt, deps.now() + 600);
+    nextSpawnAt = Math.max(nextSpawnAt, t + 600);
+    fitUntil = t + FIT_CHECK_MS;
+    nextFit = t + 150;
   };
   map.on?.("movestart", onMoveStart);
   map.on?.("moveend", onMoveEnd);
@@ -212,7 +272,6 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
           heading,
           target: heading,
           el,
-          sinceWake: 0,
           sinceFoam: 0,
           foam: [],
           nextLook: 0,
@@ -220,6 +279,8 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
           lifeMs: 240_000 + deps.random() * 180_000,
           offscreenSince: null,
           blocked: false,
+          stuckSince: null,
+          leavingAt: null,
         };
         el.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -278,12 +339,39 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     planes.push(plane);
   }
 
+  /**
+   * Whether a ship still fits the water it is on. Zoomed out, a lake shrinks
+   * to a few pixels while a ship is never drawn smaller than a readable size:
+   * it would sit on land (19 December 2026, a container ship on dry land after
+   * zooming out). Only land known for certain counts; a tile still loading is
+   * given the benefit of the doubt.
+   */
+  function fits(ship: Ship, zoom: number): boolean {
+    const p = project(ship.lng, ship.lat);
+    const len = shipLengthPx(ship.model, zoom, ship.lat);
+    const beam = (len * ship.model.h) / ship.model.w;
+    const c = Math.cos(ship.heading);
+    const sn = Math.sin(ship.heading);
+    const probes: Point[] = [
+      { x: p.x + c * len * 0.5, y: p.y + sn * len * 0.5 },
+      { x: p.x - c * len * 0.5, y: p.y - sn * len * 0.5 },
+      { x: p.x - sn * beam * 0.7, y: p.y + c * beam * 0.7 },
+      { x: p.x + sn * beam * 0.7, y: p.y - c * beam * 0.7 },
+    ];
+    for (const q of probes) {
+      const at = map.unproject([q.x, q.y]);
+      if (deps.water(at.lat, at.lng) === false) return false;
+    }
+    return true;
+  }
+
   function removeShip(ship: Ship) {
     ship.el.remove();
     ships.splice(ships.indexOf(ship), 1);
   }
 
   function sailShip(ship: Ship, dt: number, now: number, zoom: number) {
+    if (ship.leavingAt !== null) return;
     const p = project(ship.lng, ship.lat);
     const len = shipLengthPx(ship.model, zoom, ship.lat);
     const ahead = len * 0.55 + 20 + ship.model.speed * 0.8;
@@ -315,17 +403,21 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     const speed = ship.model.speed * (Math.abs(diff) > 0.9 ? 0.4 : 1);
     const next = { x: p.x + Math.cos(ship.heading) * speed * dt, y: p.y + Math.sin(ship.heading) * speed * dt };
     const bow = { x: next.x + Math.cos(ship.heading) * len * 0.5, y: next.y + Math.sin(ship.heading) * len * 0.5 };
-    if (!wetAt(bow)) return;
+    if (!wetAt(bow)) {
+      // Boxed in: rather than turn on the spot for ever, fade away and let one come where there is water.
+      ship.stuckSince ??= now;
+      if (now - ship.stuckSince > STUCK_MS) ship.leavingAt = now;
+      return;
+    }
+    ship.stuckSince = null;
     const at = map.unproject([next.x, next.y]);
     ship.lng = at.lng;
     ship.lat = at.lat;
     const moved = speed * dt;
     const stern = { x: next.x - Math.cos(ship.heading) * len * 0.45, y: next.y - Math.sin(ship.heading) * len * 0.45 };
-    ship.sinceWake += moved;
-    while (ship.sinceWake >= WAKE_SPACING_PX) {
-      ship.sinceWake -= WAKE_SPACING_PX;
-      deps.disturbWater(stern.x, stern.y, ship.model.wake * Math.max(0.6, Math.min(1.4, len / 40)));
-    }
+    // The wake is drawn (draw below), not dropped into the water as rings: rings behind a hull
+    // looked like nothing a ship leaves (19 December 2026: "while ships are moving waves are also
+    // not accurate and realistic").
     ship.sinceFoam += moved;
     if (ship.sinceFoam >= FOAM_SPACING_PX) {
       ship.sinceFoam = 0;
@@ -357,35 +449,100 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     if (ctx) {
       ctx.clearRect(0, 0, w, h);
       ctx.lineCap = "round";
-      // Foam: a churned line straight behind each ship, spreading and fading, with the white edges of its V.
+      // The wake, as a ship really leaves one: churned white water straight behind the stern, the
+      // two arms of the V spreading at Kelvin's angle with feathered crests, faint waves across the V,
+      // and the bow wave. Each part is one stroke with the fade as a gradient along it: cheap.
       for (const ship of ships) {
         ship.foam = ship.foam.filter((f) => now - f.t < FOAM_LIFE_MS);
+        const shown = shipOpacity(ship, now);
         const len = shipLengthPx(ship.model, zoom, ship.lat);
-        const scale = Math.max(0.5, Math.min(1.6, len / 40));
-        let prev: Point | null = null;
-        for (const f of ship.foam) {
-          const q = project(f.lng, f.lat);
-          const age = (now - f.t) / FOAM_LIFE_MS;
-          if (prev) {
-            ctx.strokeStyle = `rgba(255,255,255,${(0.55 * (1 - age)).toFixed(3)})`;
-            ctx.lineWidth = (1.5 + age * 5) * scale;
+        const beam = (len * ship.model.h) / ship.model.w;
+        const p = project(ship.lng, ship.lat);
+        const c = Math.cos(ship.heading);
+        const sn = Math.sin(ship.heading);
+        if (shown <= 0.02) continue;
+        if (ship.foam.length >= 2) {
+          const pts: Point[] = [{ x: p.x - c * len * 0.45, y: p.y - sn * len * 0.45 }];
+          for (let i = ship.foam.length - 1; i >= 0; i--) pts.push(project(ship.foam[i]!.lng, ship.foam[i]!.lat));
+          const track = wakeTrack(pts);
+          const maxD = len * 6 + 70;
+          let n = track.length;
+          while (n > 2 && track[n - 1]!.d > maxD) n--;
+          const tail = track[n - 1]!;
+          const head = track[0]!;
+          const fade = (a: number, x0: number, y0: number, x1: number, y1: number, rgb: string) => {
+            const g = ctx.createLinearGradient(x0, y0, x1, y1);
+            g.addColorStop(0, `rgba(${rgb},${(a * shown).toFixed(3)})`);
+            g.addColorStop(0.55, `rgba(${rgb},${(a * 0.4 * shown).toFixed(3)})`);
+            g.addColorStop(1, `rgba(${rgb},0)`);
+            return g;
+          };
+          // Churned water straight behind.
+          let churnEnd = 1;
+          while (churnEnd < n - 1 && track[churnEnd]!.d < maxD * 0.45) churnEnd++;
+          ctx.beginPath();
+          ctx.moveTo(head.x, head.y);
+          for (let i = 1; i <= churnEnd; i++) ctx.lineTo(track[i]!.x, track[i]!.y);
+          ctx.strokeStyle = fade(0.5, head.x, head.y, track[churnEnd]!.x, track[churnEnd]!.y, "255,255,255");
+          ctx.lineWidth = Math.max(2, beam * 0.9);
+          ctx.stroke();
+          // The V: a soft shadow under a white crest on each arm, and feathers slanting back to the track.
+          for (const side of [-1, 1] as const) {
+            const arm = wakeArm(track.slice(0, n), side, beam);
+            const a0 = arm[0]!;
+            const a1 = arm[arm.length - 1]!;
             ctx.beginPath();
-            ctx.moveTo(prev.x, prev.y);
-            ctx.lineTo(q.x, q.y);
+            ctx.moveTo(a0.x + head.nx * side, a0.y + head.ny * side);
+            for (let i = 1; i < arm.length; i++) ctx.lineTo(arm[i]!.x + track[i]!.nx * side, arm[i]!.y + track[i]!.ny * side);
+            ctx.strokeStyle = fade(0.22, a0.x, a0.y, a1.x, a1.y, "16,48,80");
+            ctx.lineWidth = 2.6;
             ctx.stroke();
-            const dx = q.x - prev.x;
-            const dy = q.y - prev.y;
-            const d = Math.hypot(dx, dy) || 1;
-            const spread = (3 + age * 16) * scale;
-            ctx.fillStyle = `rgba(255,255,255,${(0.35 * (1 - age)).toFixed(3)})`;
-            for (const side of [-1, 1]) {
-              ctx.beginPath();
-              ctx.arc(q.x + (-dy / d) * spread * side, q.y + (dx / d) * spread * side, 0.9 * scale, 0, Math.PI * 2);
-              ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(a0.x, a0.y);
+            for (let i = 1; i < arm.length; i++) ctx.lineTo(arm[i]!.x, arm[i]!.y);
+            for (let i = 3; i < arm.length; i += 3) {
+              const k = track[i]!;
+              const prev = track[i - 1]!;
+              const bx = k.x - prev.x;
+              const by = k.y - prev.y;
+              const bl = Math.hypot(bx, by) || 1;
+              const crest = 3 + Math.min(5, k.d * 0.04);
+              ctx.moveTo(arm[i]!.x, arm[i]!.y);
+              ctx.lineTo(arm[i]!.x - k.nx * side * crest + (bx / bl) * crest * 0.8, arm[i]!.y - k.ny * side * crest + (by / bl) * crest * 0.8);
             }
+            ctx.strokeStyle = fade(0.62, a0.x, a0.y, a1.x, a1.y, "255,255,255");
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
           }
-          prev = q;
+          // Faint waves across the V, bowed back.
+          ctx.beginPath();
+          for (let i = 5; i < n; i += 5) {
+            const k = track[i]!;
+            if (k.d < len * 0.6 || k.d > maxD * 0.7) continue;
+            const off = beam / 2 + k.d * KELVIN;
+            const prev = track[i - 1]!;
+            const bx = k.x - prev.x;
+            const by = k.y - prev.y;
+            const bl = Math.hypot(bx, by) || 1;
+            ctx.moveTo(k.x + k.nx * off, k.y + k.ny * off);
+            ctx.quadraticCurveTo(k.x + (bx / bl) * off * 0.35, k.y + (by / bl) * off * 0.35, k.x - k.nx * off, k.y - k.ny * off);
+          }
+          ctx.strokeStyle = fade(0.2, head.x, head.y, tail.x, tail.y, "255,255,255");
+          ctx.lineWidth = 1;
+          ctx.stroke();
         }
+        // Bow wave: two short white strokes from the stem, swept back.
+        const bowX = p.x + c * len * 0.5;
+        const bowY = p.y + sn * len * 0.5;
+        ctx.beginPath();
+        for (const side of [-1, 1]) {
+          const a = ship.heading + Math.PI + side * 0.42;
+          ctx.moveTo(bowX, bowY);
+          ctx.lineTo(bowX + Math.cos(a) * len * 0.3, bowY + Math.sin(a) * len * 0.3);
+        }
+        ctx.strokeStyle = `rgba(255,255,255,${(0.55 * shown).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
       }
       // Contrails: two lines from the engines, widening and fading.
       for (const plane of planes) {
@@ -406,6 +563,7 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     for (const ship of ships) {
       const p = project(ship.lng, ship.lat);
       const len = shipLengthPx(ship.model, zoom, ship.lat);
+      ship.el.style.opacity = shipOpacity(ship, now).toFixed(3);
       ship.el.style.width = `${len}px`;
       ship.el.style.height = `${(len * ship.model.h) / ship.model.w}px`;
       ship.el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${ship.heading}rad) translate(-50%, -50%)`;
@@ -460,12 +618,18 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
     }
     if (zoom < SHIP_MIN_ZOOM - 1) for (const ship of [...ships]) removeShip(ship);
 
+    // After a zoom or a pan: does each ship still fit its water? (Checked for a few seconds, as tiles arrive.)
+    const checkFit = !moving && now < fitUntil && now >= nextFit;
+    if (checkFit) nextFit = now + 300;
     for (const ship of [...ships]) {
       if (!moving) sailShip(ship, dt, now, zoom);
+      if (checkFit && ship.leavingAt === null && !fits(ship, zoom)) ship.leavingAt = now;
       const p = project(ship.lng, ship.lat);
       const out = p.x < -150 || p.y < -150 || p.x > w + 150 || p.y > h + 150;
       ship.offscreenSince = out ? (ship.offscreenSince ?? now) : null;
       if ((ship.offscreenSince !== null && now - ship.offscreenSince > 4000) || now - ship.bornAt > ship.lifeMs) removeShip(ship);
+      else if (ship.leavingAt !== null && now - ship.leavingAt >= LEAVE_MS) removeShip(ship);
+      else if (ship.leavingAt === null && now - ship.bornAt > ship.lifeMs - LEAVE_MS) ship.leavingAt = now;
     }
 
     const wantPlanes = w * h > 500_000 ? 2 : 1;
