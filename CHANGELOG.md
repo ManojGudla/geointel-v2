@@ -1,5 +1,45 @@
 # Changelog
 
+## v3.7.39
+
+Asked 19 December 2026: turn the cricket game into Cricket Arena, a whole
+match you bat and bowl in, with real-looking players.
+
+### Added
+- **Cricket Arena: a whole match.** maNOWj PLAY's cricket game opens on a
+  menu: the number of overs (1, 2, 5, 10 or 20 a side, 2 the first time),
+  the level, and your team. Then the toss: call heads or tails; the winner
+  bats or bowls first. You bat one innings and bowl the other, and the
+  second innings chases the first's score plus one. The result says who won
+  and by how much ("by 12 runs", "by 2 wickets (5 balls left)"); a tie goes
+  to a Super Over. Wickets follow the overs: 2 in a one-over match, 3 in
+  two, 5 in five, all 10 in ten or twenty.
+- **You bowl.** Pick the bowler (pace, medium or spin), the line (off,
+  stumps or leg, as the camera shows them) and the length (yorker to
+  bouncer), press BOWL, and press again as the needle crosses the green: the
+  closer to the middle, the more the ball does what you asked. A loose one
+  drifts in line or length, and can be a wide or a no-ball. On a keyboard:
+  arrows for line and length, 1 2 3 for the bowler, Space twice.
+- **The computer bats.** Its batters pick their shot for the ball (a drive
+  for a full one, a pull for a short one, the defence for a good yorker),
+  time it as well as the level allows, and go harder when the chase needs
+  it or the overs run out.
+- **Scorecards.** Under the score: the two batters (the one on strike in
+  gold) with their runs and balls, and the bowler's figures (overs, maidens,
+  runs, wickets). The bowler changes at the end of each over, and nobody
+  bowls more than his share. The result lists each side's top batters and
+  bowlers. Catches go to a named fielder or the keeper, and the run rate
+  (first innings) or the required rate (chasing) is beside the score.
+- **Real players.** The batters, bowler, keeper, fielders and umpire are
+  human figures (MakeHuman's CC0 body, rigged to the game's poses), each a
+  little different in build and height, in the team's shirt, trousers, pads,
+  gloves and helmet, with names and numbers on their backs.
+
+### Changed
+- **"Cricket: Super Chase" is now "Cricket Arena"**, in the games list, the
+  menu, the home page and the stadium's boards.
+- **Bowlers are the tail**, as in a real side: numbers 11 to 7.
+
 ## v3.7.38
 
 Reported 19 December 2026 with screenshots of a hazy map: "white color layer
