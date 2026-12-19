@@ -89,7 +89,7 @@ const DOWNGRADE: Record<Contact, Contact> = {
   miss: "miss",
 };
 
-export type HowOut = "bowled" | "lbw" | "caught" | "caught-behind";
+export type HowOut = "bowled" | "lbw" | "caught" | "caught-behind" | "run-out" | "stumped" | "hit-wicket";
 
 export interface ShotResult extends BallResult {
   shot: Shot | null;
@@ -271,6 +271,8 @@ export function isNoBall(delivery: Delivery, rng: Rng): boolean {
  */
 export function protectFromDismissal(r: ShotResult, why: "no-ball" | "free-hit"): ShotResult {
   if (r.outcome !== "out") return r;
+  // A batter can still be run out off a no-ball or a free hit (Law 21.18).
+  if (r.howOut === "run-out") return r;
   const crossed = r.howOut === "caught";
   const label = why === "no-ball" ? "No-ball" : "Free hit";
   const detail =
@@ -287,11 +289,14 @@ export function protectFromDismissal(r: ShotResult, why: "no-ball" | "free-hit")
  * the ball does not count, and the next ball is a free hit.
  */
 export function applyNoBall(state: MatchState, result: ShotResult): MatchState {
-  const batRuns = typeof result.outcome === "number" ? result.outcome : 0;
+  const batRuns = typeof result.outcome === "number" ? result.outcome : (result.runsBeforeOut ?? 0);
+  // Byes off a no-ball are extras as well; a run-out off one still stands.
+  const byes = result.extra ? batRuns : 0;
   return {
     ...state,
     runs: state.runs + 1 + batRuns,
-    extras: (state.extras ?? 0) + 1,
+    extras: (state.extras ?? 0) + 1 + byes,
+    wickets: state.wickets + (result.outcome === "out" ? 1 : 0),
     freeHit: true,
   };
 }

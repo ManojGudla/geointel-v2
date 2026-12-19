@@ -142,6 +142,12 @@ export interface BallResult {
   offsetMs: number;
   /** Plain-English reason, e.g. "Too early - bowled". */
   detail: string;
+  /** The runs in `outcome` are byes or leg-byes: the side's, not the batter's or the bowler's. */
+  extra?: "bye" | "leg-bye";
+  /** A run-out: the runs completed before the wicket, which still count. */
+  runsBeforeOut?: number;
+  /** A run-out at the other end: the non-striker is out, not the striker. */
+  nonStrikerOut?: boolean;
 }
 
 /**
@@ -288,6 +294,8 @@ export interface BallRecord {
   outcome: Outcome;
   contact: Contact;
   offsetMs: number;
+  /** Byes or leg-byes, shown "1b" or "1lb" in the over. */
+  extra?: "bye" | "leg-bye";
 }
 
 export interface MatchState {
@@ -339,8 +347,10 @@ export function applyBall(state: MatchState, delivery: Delivery, aim: Aim, resul
     ...state,
     // A legal ball uses up a free hit that was due.
     ...(state.freeHit ? { freeHit: false } : {}),
-    runs: state.runs + (result.outcome === "out" ? 0 : result.outcome),
+    // A run-out keeps the runs completed before it.
+    runs: state.runs + (result.outcome === "out" ? (result.runsBeforeOut ?? 0) : result.outcome),
     wickets: state.wickets + (result.outcome === "out" ? 1 : 0),
+    ...(result.extra && typeof result.outcome === "number" ? { extras: (state.extras ?? 0) + result.outcome } : {}),
     ballsBowled: state.ballsBowled + 1,
     history: [
       ...state.history,
@@ -351,6 +361,7 @@ export function applyBall(state: MatchState, delivery: Delivery, aim: Aim, resul
         outcome: result.outcome,
         contact: result.contact,
         offsetMs: Math.round(result.offsetMs),
+        ...(result.extra ? { extra: result.extra } : {}),
       },
     ],
   };
@@ -569,7 +580,8 @@ export function boundaryStreak(history: BallRecord[]): number {
   let n = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const o = history[i]!.outcome;
-    if (o === 4 || o === 6) n++;
+    // Four byes are the keeper's miss, not a boundary off the bat.
+    if ((o === 4 || o === 6) && !history[i]!.extra) n++;
     else break;
   }
   return n;
