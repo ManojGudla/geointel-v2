@@ -268,7 +268,7 @@ export function boardTexture(mode: BoardMode, anisotropy: number): Texture {
   const H = 48;
   const [c, ctx] = canvas(W, H);
   const looks: Record<BoardMode, { bg: [string, string]; fg: string; words: string[] }> = {
-    normal: { bg: ["#0d6e66", "#1d1a6e"], fg: "#ffffff", words: ["maNOWj PLAY", "CRICKET", "maNOWj", "SUPER CHASE"] },
+    normal: { bg: ["#0d6e66", "#1d1a6e"], fg: "#ffffff", words: ["maNOWj PLAY", "CRICKET ARENA", "maNOWj", "CRICKET ARENA"] },
     four: { bg: ["#0b4fd6", "#0a2f8a"], fg: "#ffe14d", words: ["FOUR!", "FOUR!", "BOUNDARY", "FOUR!"] },
     six: { bg: ["#d6248a", "#ff7a00"], fg: "#ffffff", words: ["SIX!", "MAXIMUM", "SIX!", "SIX!"] },
     wicket: { bg: ["#b3122e", "#5c0a18"], fg: "#ffffff", words: ["WICKET!", "OUT!", "WICKET!", "OUT!"] },

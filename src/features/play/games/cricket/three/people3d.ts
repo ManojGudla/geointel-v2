@@ -52,6 +52,10 @@ export interface Look {
   /** Which face: 0 clean-shaven, 1 stubble, 2 a beard, 3 a moustache. */
   face: number;
   hairStyle: "short" | "crop" | "long" | "bald";
+  /** Who this is, for a body of his own (humans3d.ts): the same seed, the same person, every match. */
+  seed?: number;
+  /** How tightly each hand (left, right) closes, 0 loosely curled to 1 a full grip; gloves grip a bat when left out. */
+  grip?: readonly [number, number];
 }
 
 const PAD = new Color("#f3f4f7");
@@ -179,7 +183,11 @@ export class People {
   private readonly torsos: TorsoSlot[] = [];
   private nTorso = 0;
 
-  constructor(maxPeople: number, anisotropy = 4) {
+  /** Only the kit over a body: pads, gloves and headgear, for the real bodies of humans3d.ts. */
+  private readonly bodyless: boolean;
+
+  constructor(maxPeople: number, anisotropy = 4, options: { bodyless?: boolean } = {}) {
+    this.bodyless = options.bodyless ?? false;
     this.material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0 });
     const textured = (tex: Texture | null, extra: Partial<MeshStandardMaterial> = {}) => {
       if (tex) this.textures.push(tex);
@@ -304,6 +312,10 @@ export class People {
 
   /** Adds one person, posed. */
   add(sk: Skeleton, look: Look): void {
+    if (this.bodyless) {
+      this.kitOver(sk, look);
+      return;
+    }
     const s = sk.scale;
     // Torso: waist to shoulders, wider across than front to back.
     basisQuat(sk.spineUp, sk.shoulderRight, _q);
@@ -403,6 +415,55 @@ export class People {
     } else if (look.head === "hat") {
       _p.copy(sk.head).addScaledVector(_u, 0.06 * s);
       _m.compose(_p, _q, _s.setScalar(0.118 * s));
+      this.put(this.hats, _m, look.cap);
+    }
+  }
+
+  /**
+   * Just what goes over a real body: pads on the shins, gloves on the hands,
+   * and the cap, helmet (with its grille) or umpire's hat, sized for a real head.
+   */
+  private kitOver(sk: Skeleton, look: Look): void {
+    const s = sk.scale;
+    for (const side of [-1, 1] as const) {
+      const knee = side < 0 ? sk.lKnee : sk.rKnee;
+      const ankle = side < 0 ? sk.lAnkle : sk.rAnkle;
+      if (look.pads) {
+        // In front of the shin, round its sides: a real calf would poke out of a guard centred on the bone.
+        _p.copy(knee).addScaledVector(UP, 0.07 * s).addScaledVector(sk.fwd, 0.022 * s);
+        _e.copy(ankle).addScaledVector(sk.fwd, 0.03 * s);
+        this.limbIn(this.pads, _p, _e, 0.08 * s, PAD);
+        // The knee roll: a flatter cushion over the front of the knee, not a ball.
+        _e.copy(knee).addScaledVector(sk.fwd, 0.045 * s).addScaledVector(UP, 0.03 * s);
+        basisQuat(UP, sk.right, _q);
+        this.blob(_e, _q, 0.07 * s, 0.06 * s, 0.045 * s, PAD);
+      }
+      if (look.gloves) {
+        // A padded glove over the whole hand: longer than it is wide, along the forearm.
+        const elbow = side < 0 ? sk.lElbow : sk.rElbow;
+        const hand = side < 0 ? sk.lHand : sk.rHand;
+        _d.subVectors(hand, elbow).normalize();
+        basisQuat(_d, sk.shoulderRight, _q);
+        _p.copy(hand).addScaledVector(_d, 0.015 * s);
+        this.blob(_p, _q, 0.05 * s, 0.085 * s, 0.045 * s, PAD);
+      }
+    }
+    if (look.head === "none") return;
+    _u.copy(sk.spineUp).addScaledVector(sk.headFwd, -sk.spineUp.dot(sk.headFwd)).normalize();
+    _r.crossVectors(sk.headFwd, _u).normalize();
+    basisQuat(_u, _r, _q);
+    if (look.head === "cap") {
+      _p.copy(sk.head).addScaledVector(_u, 0.045 * s).addScaledVector(sk.headFwd, -0.008 * s);
+      _m.compose(_p, _q, _s.set(0.098 * s, 0.1 * s, 0.112 * s));
+      this.put(this.caps, _m, look.cap);
+    } else if (look.head === "helmet") {
+      _p.copy(sk.head).addScaledVector(_u, 0.022 * s).addScaledVector(sk.headFwd, -0.006 * s);
+      _m.compose(_p, _q, _s.set(0.112 * s, 0.122 * s, 0.13 * s));
+      this.put(this.helmets, _m, look.cap);
+      this.put(this.grilles, _m, GRILLE);
+    } else if (look.head === "hat") {
+      _p.copy(sk.head).addScaledVector(_u, 0.062 * s);
+      _m.compose(_p, _q, _s.setScalar(0.11 * s));
       this.put(this.hats, _m, look.cap);
     }
   }

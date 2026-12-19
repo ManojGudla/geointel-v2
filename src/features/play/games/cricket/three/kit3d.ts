@@ -27,10 +27,8 @@ export interface ShirtColours {
   trim: string;
 }
 
-export interface BackPrint {
-  name: string;
-  number: number;
-}
+export type { BackPrint } from "../squad";
+import type { BackPrint } from "../squad";
 
 type Ctx = Pick<
   CanvasRenderingContext2D,
@@ -500,56 +498,4 @@ export function padTexture(): Texture | null {
   return canvasTexture(64, 64, paintPad, 1, true);
 }
 
-/** Surnames for the players on the backs of their shirts: common names, none of them a star's. */
-const SURNAMES = [
-  "RAO",
-  "NAIDU",
-  "VARMA",
-  "MENON",
-  "DESAI",
-  "PATIL",
-  "BHAT",
-  "KULKARNI",
-  "CHOWDARY",
-  "PRASAD",
-  "GOWDA",
-  "PILLAI",
-  "SETHI",
-  "MALIK",
-  "KHANNA",
-  "SARKAR",
-  "HEGDE",
-  "SHETTY",
-  "REDDY",
-  "JOSHI",
-  "NAIR",
-  "BOSE",
-  "GHOSH",
-  "ARORA",
-  "MEHTA",
-  "SAXENA",
-  "PANDEY",
-  "DUTTA",
-];
-
-/** A squad's backs: n players with different surnames and numbers, the same every time for a team. */
-export function squadPrints(code: string, n: number): BackPrint[] {
-  let seed = 0;
-  for (const ch of code) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const names = [...SURNAMES];
-  const out: BackPrint[] = [];
-  const used = new Set<number>();
-  for (let i = 0; i < n; i++) {
-    const k = Math.floor(rnd() * names.length);
-    const name = names.splice(k, 1)[0] ?? `PLAYER ${i + 1}`;
-    let number = 1 + Math.floor(rnd() * 99);
-    while (used.has(number)) number = (number % 99) + 1;
-    used.add(number);
-    out.push({ name, number });
-  }
-  return out;
-}
+export { squadPrints } from "../squad";

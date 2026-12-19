@@ -92,6 +92,11 @@
   white-space: nowrap;
 }
 
+/* Before the toss there is no batting side to show. */
+.cp-tv[hidden] {
+  display: none;
+}
+
 .cp-tv > div {
   display: flex;
   align-items: center;
@@ -136,6 +141,12 @@
 .cp-tv__chase b {
   color: #f5c518;
   font-size: 15px;
+}
+
+.cp-tv__rrr {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.85;
 }
 
 .cp-tv__over {
@@ -699,8 +710,22 @@
     font-size: 17px;
   }
 
+  /* The required rate under the runs needed, so the six balls of the over still fit beside it. */
   .cp-tv__chase {
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start !important;
+    gap: 0 !important;
     font-size: 11px;
+    line-height: 1.15;
+  }
+
+  .cp-tv__rrr {
+    font-size: 9px;
+  }
+
+  .cp-tv__inn {
+    display: none;
   }
 
   .cp-ball {
@@ -991,5 +1016,417 @@
   .cp-howto,
   .cp-prompt__note {
     display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Cricket Arena (19 December 2026): the menu, the toss, the innings
+ * break and the guide inside the pitch; the batters and bowler under the
+ * score; the bowling controls under the pitch.
+ * ------------------------------------------------------------------ */
+
+.cp-arena {
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The pitch takes every touch for the game; a long menu can still scroll. */
+  touch-action: pan-y;
+  border: 1px solid rgba(245, 197, 24, 0.35);
+  background: linear-gradient(180deg, rgba(12, 20, 58, 0.95), rgba(6, 10, 30, 0.95));
+}
+
+.cp-arena__title {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(20px, 4.4vw, 30px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.cp-arena__title span {
+  color: #f5c518;
+}
+
+.cp-arena__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.cp-arena__label {
+  flex: none;
+  width: 48px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.cp-arena .play-segmented {
+  flex: 1;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cp-arena .play-segmented button {
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.cp-arena .play-segmented button.active {
+  background: #f5c518;
+  color: #1a1400;
+}
+
+.cp-arena__choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.cp-arena__choices .cp-start {
+  min-width: 132px;
+  animation: none;
+}
+
+.cp-arena__detail {
+  margin: 0;
+  color: #ffe14d;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.cp-arena__link {
+  min-height: 32px;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The coin, spinning down onto the side it landed. */
+.cp-arena__coin {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6c8, #f5c518 55%, #b07f00);
+  color: #3a2a00;
+  font-size: 24px;
+  font-weight: 900;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  animation: cp-coin 0.8s ease-out;
+}
+
+@keyframes cp-coin {
+  from {
+    transform: translateY(-36px) rotateX(0deg);
+  }
+  70% {
+    transform: translateY(-4px) rotateX(1260deg);
+  }
+  to {
+    transform: translateY(0) rotateX(1440deg);
+  }
+}
+
+.cp-guide {
+  max-width: 640px;
+}
+
+.cp-guide__cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  color: #ffffff;
+  text-align: left;
+}
+
+.cp-guide__cols > div > b {
+  color: #f5c518;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cp-guide .cp-howto {
+  margin-top: 4px;
+  gap: 4px;
+}
+
+/* Under the score: the batters (the one on strike in gold) and the bowler's figures. */
+.cp-strip {
+  position: absolute;
+  left: 50%;
+  bottom: 58px;
+  display: flex;
+  gap: 2px;
+  max-width: calc(100% - 16px);
+  transform: translateX(-50%);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cp-strip > span {
+  padding: 4px 10px;
+  background: rgba(10, 14, 40, 0.88);
+  color: #ffffff;
+}
+
+.cp-strip small {
+  opacity: 0.8;
+}
+
+.cp-strip__bat.is-on b {
+  color: #f5c518;
+}
+
+.cp-strip > .cp-strip__bowl {
+  background: rgba(42, 63, 184, 0.94);
+}
+
+/* Bowling: the bowler, the line and the length; the accuracy needle; BOWL, then RELEASE. */
+.cp-controls--bowl {
+  display: grid;
+  grid-template-columns: auto auto minmax(120px, 1fr) auto;
+  grid-template-areas:
+    "bowler line acc bowl"
+    "length length note bowl";
+  gap: 6px 12px;
+  align-items: center;
+}
+
+.cp-controls--bowl > .cp-bowlpick:nth-child(1) {
+  grid-area: bowler;
+}
+
+.cp-controls--bowl > .cp-bowlpick:nth-child(2) {
+  grid-area: line;
+}
+
+.cp-controls--bowl > .cp-bowlpick--length {
+  grid-area: length;
+}
+
+.cp-bowlpick {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+
+.cp-bowlpick button {
+  flex: 1;
+  min-height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cp-bowlpick button small {
+  margin-right: 2px;
+  font-size: 10px;
+  opacity: 0.65;
+}
+
+.cp-bowlpick button.is-on {
+  /* Darker than the batting pad's teal: small text needs 4.5:1 on it (5.5:1 here). */
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.cp-bowlpick button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.is-fs .cp-bowlpick {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.is-fs .cp-bowlpick button {
+  color: #ffffff;
+}
+
+.cp-acc {
+  grid-area: acc;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+/* Red at the ends, green in the middle: where the needle is when you let go is how straight the ball goes. */
+.cp-acc__bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #dc2626 0%, #f59e0b 24%, #22c55e 40%, #22c55e 60%, #f59e0b 76%, #dc2626 100%);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.cp-acc[aria-hidden="true"] .cp-acc__bar {
+  opacity: 0.45;
+}
+
+.cp-acc__zone {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 40%;
+  width: 20%;
+  border: 2px solid #ffffff;
+  border-radius: 6px;
+}
+
+.cp-acc__needle {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  left: 50%;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #111827, 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.cp-shot--bowl {
+  grid-area: bowl;
+  align-self: stretch;
+  min-width: 112px;
+  background: linear-gradient(180deg, #dc2626, #991b1b);
+  box-shadow: 0 3px 0 #7f1d1d;
+}
+
+.cp-shot--bowl.is-live {
+  background: linear-gradient(180deg, #15803d, #166534);
+  box-shadow: 0 3px 0 #14532d;
+  animation: cp-bowl-live 0.7s ease-in-out infinite alternate;
+}
+
+.cp-shot--bowl:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@keyframes cp-bowl-live {
+  to {
+    box-shadow: 0 3px 0 #14532d, 0 0 0 6px rgba(34, 197, 94, 0.3);
+  }
+}
+
+.cp-acc__note {
+  grid-area: note;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.is-fs .cp-acc__note {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.cp-prompt--bowl .cp-prompt__title {
+  font-size: clamp(15px, 3vw, 19px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-arena__coin,
+  .cp-shot--bowl.is-live {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .cp-guide__cols {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .cp-strip {
+    bottom: 46px;
+    font-size: 10px;
+  }
+
+  .cp-strip > span {
+    padding: 3px 6px;
+  }
+
+  /* Thumb-sized: the bowler and the line on the left, BOWL on the right, the length and the needle across. */
+  .cp-controls--bowl {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px;
+    grid-template-areas:
+      "bowler bowler bowl"
+      "line line bowl"
+      "length length length"
+      "acc acc acc";
+    gap: 5px 8px;
+  }
+
+  .cp-bowlpick button {
+    min-height: 32px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  .cp-bowlpick button small {
+    display: none;
+  }
+
+  .cp-shot--bowl {
+    min-width: 0;
+    padding: 0 8px;
+  }
+
+  .cp-acc {
+    padding: 4px 0 2px;
+  }
+
+  .cp-acc__note {
+    display: none;
+  }
+}
+
+/* The short-phone rule above hides how-to lists; the guide is nothing else. */
+@media (max-width: 640px) and (max-height: 700px) {
+  .cp-guide .cp-howto {
+    display: flex;
   }
 }

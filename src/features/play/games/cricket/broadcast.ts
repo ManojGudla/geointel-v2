@@ -1,3 +1,4 @@
+import type { BackPrint } from "./squad";
 import type { Shot } from "./shots";
 import { BATTING, FIELDING, STAND, UMPIRE, drawHuman, runPose, type Kit, type Pose } from "./human";
 
@@ -424,7 +425,12 @@ export interface SceneFrame {
   umpire: "none" | "out" | "four" | "six" | "wide";
   excite: number;
   /** The two sides' colours: yours batting, theirs in the field. The default kits without. */
-  kits?: { batting: Kit; fielding: Kit };
+  kits?: {
+    batting: Kit;
+    fielding: Kit;
+    /** Who is in (Cricket Arena's scorecard), for their names on their shirts; each squad's first players without. */
+    names?: { striker: BackPrint; nonStriker: BackPrint; bowler: BackPrint };
+  };
   /**
    * For the 3D view, which moves the batter's whole body rather than a bat
    * angle: how far the bat is lifted (0 grounded, 1 top of the backlift),

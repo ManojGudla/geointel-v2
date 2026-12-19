@@ -159,7 +159,7 @@ export function FeatureLauncher() {
     {
       title: "Play",
       tiles: [
-        { id: "cricket", icon: "cricket", title: "Cricket: Super Chase", body: "Bat for your team and chase the target.", run: () => playGame("cricket") },
+        { id: "cricket", icon: "cricket", title: "Cricket Arena", body: "Toss, bat and bowl: a whole match against the computer.", run: () => playGame("cricket") },
         { id: "games", icon: "play", title: "All games", body: "maNOWj PLAY: quick games for a break.", run: () => openGames() },
         {
           id: "life",

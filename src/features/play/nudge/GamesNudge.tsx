@@ -111,7 +111,7 @@ export function GamesNudge() {
         <p id="games-nudge-title" className="games-nudge__title" role="status">
           Fancy a quick game?
         </p>
-        <p className="games-nudge__text">Fly maNOWj, Cricket Super Chase and more. Free, right here.</p>
+        <p className="games-nudge__text">Fly maNOWj, Cricket Arena and more. Free, right here.</p>
         <div className="games-nudge__actions">
           <button type="button" className="games-nudge__play" onClick={play}>
             🎮 Play now
