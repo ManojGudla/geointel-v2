@@ -1,5 +1,18 @@
 # Changelog
 
+## v3.7.33
+
+Asked 19 December 2026: "add zoom level and after specific zoom level
+boats should not be visible".
+
+### Changed
+- **Boats only from zoom level 12 in.** Zoom out past level 12 and every
+  ship fades away, even in the middle of the zoom; zoom back in and they
+  come again. (It was level 8, where a ship drawn at a readable size is far
+  bigger than the water it is on.) The hint on the map says so: "Ships show
+  from zoom level 12: zoom in on a lake or the sea". Planes still fly at any
+  zoom.
+
 ## v3.7.32
 
 Reported 18 and 19 December 2026: "ships not coming", "while zooming out
