@@ -36,6 +36,7 @@ import { newSkeleton, type Skeleton } from "./body3d";
 import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d";
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
 import { Bat, People, lookFromKit, type Look } from "./people3d";
+import { Humans, loadHumanModel } from "./humans3d";
 import {
   FIELD_GAME,
   SLIP_GAME,
@@ -316,16 +317,21 @@ class Looks {
       }
       look.face = (i * 3 + (style?.code.length ?? 0)) % FACE_KINDS;
       look.hairStyle = HAIR[(i * 5 + 1) % HAIR.length]!;
+      // His own body (humans3d.ts): the same player is the same person every time this team plays.
+      look.seed = i * 7919 + (style?.code ?? kit.shirt).split("").reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 100003;
       return look;
     };
     this.striker = dress(lookFromKit(kits.batting), kits.batting, batPrints[0]!, 1);
     this.nonStriker = dress(lookFromKit({ ...kits.batting, skin: "#9a6a45" }), kits.batting, batPrints[1]!, 2);
     this.bowler = dress(lookFromKit({ ...kits.fielding, skin: "#8d5a3b" }, { head: "none" }), kits.fielding, fieldPrints[0]!, 3);
+    // The bowler's fingers round the ball in his right hand.
+    this.bowler.grip = [0.2, 0.7];
     this.keeper = dress(lookFromKit({ ...kits.fielding, skin: "#c99366" }, { gloves: true, pads: true }), kits.fielding, fieldPrints[1]!, 4);
     this.slip = dress(lookFromKit({ ...kits.fielding, skin: SKINS[8]! }), kits.fielding, fieldPrints[2]!, 5);
     this.field = SKINS.slice(0, 8).map((skin, i) => dress(lookFromKit({ ...kits.fielding, skin }), kits.fielding, fieldPrints[3 + i]!, 6 + i));
     this.umpire = lookFromKit(UMPIRE);
     this.umpire.face = 1;
+    this.umpire.seed = 424242;
     return true;
   }
 
@@ -410,8 +416,24 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   const stadium: Stadium = buildStadium(anisotropy, teamColours);
   scene.add(stadium.group);
 
+  // The simple figures first (and for good, if the real bodies can't be had); the real bodies once they've loaded.
   const people = new People(16, anisotropy);
   scene.add(people.group);
+  let humans: Humans | null = null;
+  let figures: People | Humans = people;
+  let disposed = false;
+  void loadHumanModel().then((model) => {
+    if (!model || disposed) return;
+    try {
+      humans = new Humans(model, 16, anisotropy);
+    } catch {
+      return;
+    }
+    humans.setLowGraphics(quality < 2);
+    scene.remove(people.group);
+    scene.add(humans.group);
+    figures = humans;
+  });
   const batStriker = new Bat("#0d9488");
   const batNonStriker = new Bat("#0d9488");
   scene.add(batStriker.group, batNonStriker.group);
@@ -545,6 +567,8 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     if (avg > 0.025 && quality > 0) {
       quality--;
       applyQuality();
+      // A struggling device gets the lighter bodies for everyone.
+      humans?.setLowGraphics(quality < 2);
       warmUp = 30;
     }
   };
@@ -610,6 +634,8 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     stadium.sky.position.copy(camera.position);
     renderer.render(scene, camera);
   };
+  /** The camera the players are seen through this frame, for each one's level of detail. Call before adding them. */
+  const viewPeople = () => humans?.setView(camera, H);
 
   // Compile every shader now rather than on first use, so the first six's fireworks do not stutter.
   try {
@@ -628,6 +654,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       H = Math.max(1, Math.round(h));
       dpr = ratio;
       applyQuality();
+      humans?.setLowGraphics(quality < 2);
     },
 
     renderBroadcast(f, view = { camera: "live" }) {
@@ -700,15 +727,16 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       slipPose(SLIP_T, keeperRise, ballT ?? BATTER_EYE, slip.buf, slip.sk);
       fielders.forEach((p, i) => fielderPose({ base: FIELD_T[i]!, walkIn, walked: walked + i * 0.7, ready, look: ballT ?? BATTER_EYE, t, seed: i }, p.buf, p.sk));
 
-      people.begin();
-      people.add(striker.sk, looks.striker);
-      people.add(nonStriker.sk, looks.nonStriker);
-      people.add(bowler.sk, looks.bowler);
-      people.add(umpire.sk, looks.umpire);
-      people.add(keeper.sk, looks.keeper);
-      people.add(slip.sk, looks.slip);
-      fielders.forEach((p, i) => people.add(p.sk, looks.field[i]!));
-      people.end();
+      viewPeople();
+      figures.begin();
+      figures.add(striker.sk, looks.striker);
+      figures.add(nonStriker.sk, looks.nonStriker);
+      figures.add(bowler.sk, looks.bowler);
+      figures.add(umpire.sk, looks.umpire);
+      figures.add(keeper.sk, looks.keeper);
+      figures.add(slip.sk, looks.slip);
+      fielders.forEach((p, i) => figures.add(p.sk, looks.field[i]!));
+      figures.end();
       batStriker.place(strikerBat);
       batNonStriker.place(nsBat);
       stadium.stumpsBatter.update(f.stumpsBrokenFor, t);
@@ -825,7 +853,8 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       tmp.subVectors(target, FIELD_CENTRE).setY(0);
       if (tmp.length() > ROPE_R - 1.2) target.copy(FIELD_CENTRE).addScaledVector(tmp.normalize(), ROPE_R - 1.2).setY(0);
 
-      people.begin();
+      viewPeople();
+      figures.begin();
       fielders.forEach((pp, i) => {
         if (i === chaser) {
           const base = FIELD_T[i]!;
@@ -843,7 +872,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         } else {
           fielderPose({ base: FIELD_T[i]!, walkIn: 1, walked: 0, ready: 0.25, look: ballPos, t, seed: i }, pp.buf, pp.sk);
         }
-        people.add(pp.sk, looks.field[i]!);
+        figures.add(pp.sk, looks.field[i]!);
       });
 
       // Batters: running between the wickets, or meeting mid-pitch after a boundary.
@@ -881,26 +910,26 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         batterWatchPose(tmp.set(0.24, 0, 0.7), -Math.PI / 2, ballPos, fl.caught ? smooth(span(p, 0.8, 1)) : 0, striker.buf, striker.sk, strikerBat);
         batterWatchPose(tmp2.copy(NS_BASE).setZ(NS_BASE.z - 1.2), Math.PI, ballPos, 0, nonStriker.buf, nonStriker.sk, nsBat);
       }
-      people.add(striker.sk, looks.striker);
-      people.add(nonStriker.sk, looks.nonStriker);
+      figures.add(striker.sk, looks.striker);
+      figures.add(nonStriker.sk, looks.nonStriker);
       batStriker.place(strikerBat);
       batNonStriker.place(nsBat);
 
       // The bowler watches from the end of his follow-through; the keeper and slip from behind the stumps.
       fielderPose({ base: bowlerRoot(1.9, new Vector3()), walkIn: 0, walked: 0, ready: 0, look: ballPos, t, seed: 11 }, bowler.buf, bowler.sk);
-      people.add(bowler.sk, looks.bowler);
+      figures.add(bowler.sk, looks.bowler);
       const sig: UmpireSignal = p > 0.92 ? (six ? "six" : four ? "four" : fl.caught ? "out" : "none") : "none";
       if (sig !== signal) {
         signal = sig;
         signalAt = now;
       }
       umpirePose(UMP_BASE, 0, signal, (now - signalAt) / 1000, t, umpire.buf, umpire.sk);
-      people.add(umpire.sk, looks.umpire);
+      figures.add(umpire.sk, looks.umpire);
       keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: 1, ball: caughtBehind ? ballPos : null, look: ballPos }, keeper.buf, keeper.sk);
-      people.add(keeper.sk, looks.keeper);
+      figures.add(keeper.sk, looks.keeper);
       slipPose(SLIP_T, 0.3, ballPos, slip.buf, slip.sk);
-      people.add(slip.sk, looks.slip);
-      people.end();
+      figures.add(slip.sk, looks.slip);
+      figures.end();
       stadium.stumpsBatter.update(null, t);
       stadium.stumpsBowler.update(null, t);
       marker.visible = false;
@@ -946,7 +975,9 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
       stadium.dispose();
+      disposed = true;
       people.dispose();
+      humans?.dispose();
       looks.dispose();
       batStriker.dispose();
       batNonStriker.dispose();
