@@ -251,6 +251,8 @@ export interface Stadium {
   sky: Mesh;
   skyMaterial: ShaderMaterial;
   setBoards(mode: BoardMode): void;
+  /** Repaints the crowd with blocks of each side's supporters. */
+  setCrowdColours(colours: readonly string[]): void;
   /** Moves the LED boards' text along and the crowd's clock on; excite 0..1 is how loud the crowd is. */
   tick(dt: number, excite: number): void;
   stumpsBatter: Stumps;
@@ -499,6 +501,14 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
     group,
     sky,
     skyMaterial,
+    setCrowdColours(colours) {
+      const next = crowdTexture(anisotropy, colours);
+      const old = crowdMaterial.uniforms.map!.value as Texture;
+      crowdMaterial.uniforms.map!.value = next;
+      upperMat.uniforms.map!.value = next;
+      if (old !== crowdTex) old.dispose();
+      keep(next);
+    },
     setBoards(mode) {
       if (mode === boardMode) return;
       boardMode = mode;
