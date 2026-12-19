@@ -481,6 +481,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     else if (r.outcome === 4) sfx(boundaryStreak(next.history) >= 2 ? "crowd-roar" : "crowd-cheer");
 
     const over = isOver(next);
+    // A boundary gets the ground's music and the dhol, unless it won the match (the winning fanfare has the stage then).
+    if (r.outcome !== "out" && typeof r.outcome === "number" && r.outcome >= 4 && !over) window.setTimeout(() => sfx("boundary-music"), 450);
     goPhase(over ? "done" : "result");
   }, []);
 
