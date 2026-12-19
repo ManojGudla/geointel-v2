@@ -1,5 +1,46 @@
 # Changelog
 
+## v3.7.34
+
+Asked 19 December 2026, with a picture of an IPL cricket game: "And cricket
+game? And sounds and players like a real human. And it should look like a
+ipl teams and real Jersey and sound effects".
+
+The IPL's team names, badges, kits and sponsors, and real players' faces,
+are trademarks and likenesses that need a licence (the game in the picture
+has one), so the game has a league of its own in the same spirit.
+
+### Added
+- **The maNOWj T20 League**: eight city sides with names, colours, kit
+  patterns and badges of their own: Hyderabad Pearls, Vizag Tides, Mumbai
+  Monsoons, Delhi Comets, Bengaluru Bytes, Chennai Cyclones, Kolkata Kites
+  and Jaipur Jewels. The team list shows the league and the ten countries
+  in two groups; league sides play league sides. You start as Hyderabad.
+- **Real-looking jerseys** in the 3D view: each team's pattern (pinstripes,
+  waves, a sash, hexagons and so on), a shoulder yoke, side panels and a
+  collar in the team's second colour, maNOWj as the shirt sponsor, the
+  team's name across the chest, its badge on the left breast, and every
+  player's surname and number on his back.
+- **More human players**: faces with eyes, brows, nose and mouth, some with
+  stubble, a beard or a moustache; ears; four hairstyles. Batters' pads now
+  have ridges, and the helmet grille is see-through bars.
+  The crowd in the stands wears both teams' colours.
+- **Stadium sound**: a woody crack of willow on leather (a different sound
+  out of the middle, off the edge and off a dead bat), the stumps clattering,
+  a crowd that sounds like thousands of voices, with whistles, horns and
+  clapping, an "oooh" when the ball beats the bat, dhol drums, and a short
+  burst of music after every four and six. Between balls the ground murmurs
+  and now and then the dhol players in the stands strike up.
+- **Spoken commentary**: the commentator's line for each ball is read out by
+  your phone's or computer's own voice, an Indian English one where the
+  device has it. The microphone button beside the commentary line turns it
+  off and on; the game's sound switch silences everything.
+
+### Fixed
+- The "in a row" streak badge no longer covers the 3D button: it sits under
+  the field radar.
+- Turning the game's sound off mid-match now silences the crowd murmur too.
+
 ## v3.7.33
 
 Asked 19 December 2026: "add zoom level and after specific zoom level

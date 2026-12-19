@@ -34,7 +34,8 @@ import { RoundSummary } from "../../components/RoundSummary";
 import { usePlayStore } from "../../progress/playStore";
 import type { AppliedRound } from "../../progress/applyRound";
 import { sfx, startCrowdAmbience } from "../../sfx";
-import { DEFAULT_TEAM, TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveGraphics, saveTeam, savedDifficulty, savedGraphics, savedTeam, teamByCode, type Graphics } from "./teams";
+import { canSpeak, commentaryOn, primeSpeech, setCommentaryOn, speak, stopSpeaking } from "./voice";
+import { DEFAULT_TEAM, LEAGUE_NAME, LEAGUE_TEAMS, NATIONAL_TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveGraphics, saveTeam, savedDifficulty, savedGraphics, savedTeam, teamByCode, type Graphics } from "./teams";
 import type { Cricket3D } from "./three/scene3d";
 import { REPLAY_LEAD_MS, REPLAY_SPEED, replayFrameAt, replayLength, replaySpan, type Replay } from "./replay";
 import "./CricketPro.css";
@@ -245,6 +246,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const [hudDelivery, setHudDelivery] = useState<Delivery | null>(null);
   const [splash, setSplash] = useState<Splash | null>(null);
   const [callOut, setCallOut] = useState("");
+  // Spoken commentary: its own switch (the microphone), and only where the browser can speak.
+  const [voiceOn, setVoiceOn] = useState<boolean>(() => commentaryOn());
+  const [speechOk, setSpeechOk] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [applied, setApplied] = useState<AppliedRound | null>(null);
   const [timingMeter, setTimingMeter] = useState<number | null>(null);
@@ -276,6 +280,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   dirRef.current = dir;
   const recordedRef = useRef(false);
   const ambienceStop = useRef<(() => void) | null>(null);
+  const speechPrimed = useRef(false);
   const swipeRef = useRef<Swipe | null>(null);
   const autoNext = useRef<number | null>(null);
   const live = useRef<Live>({
@@ -349,9 +354,30 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     () => () => {
       ambienceStop.current?.();
       if (autoNext.current) window.clearTimeout(autoNext.current);
+      stopSpeaking();
     },
     []
   );
+
+  // The commentator reads out each new line; turning the game's sound off silences him at once.
+  useEffect(() => {
+    setSpeechOk(canSpeak());
+    return usePlayStore.subscribe((s) => {
+      if (!s.soundEnabled) stopSpeaking();
+    });
+  }, []);
+  useEffect(() => {
+    if (callOut) speak(callOut);
+  }, [callOut]);
+  const toggleCommentary = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    setCommentaryOn(next);
+    if (next) {
+      primeSpeech();
+      speak("Commentary on.");
+    }
+  };
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === shellRef.current);
@@ -367,6 +393,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     if (L.phase === "runup" || L.phase === "delivery" || L.phase === "after" || L.phase === "flight") return;
     if (autoNext.current) window.clearTimeout(autoNext.current);
     if (!ambienceStop.current) ambienceStop.current = startCrowdAmbience();
+    // The first ball is always bowled by a tap: the moment a phone lets the page start speaking.
+    if (!speechPrimed.current) {
+      speechPrimed.current = true;
+      primeSpeech();
+    }
 
     const { delivery } = nextPlannedDelivery(difficulty, current, rng);
     const lineAim = rng.pick(AIMS);
@@ -481,6 +512,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     else if (r.outcome === 4) sfx(boundaryStreak(next.history) >= 2 ? "crowd-roar" : "crowd-cheer");
 
     const over = isOver(next);
+    // A boundary gets the ground's music and the dhol, unless it won the match (the winning fanfare has the stage then).
+    if (r.outcome !== "out" && typeof r.outcome === "number" && r.outcome >= 4 && !over) window.setTimeout(() => sfx("boundary-music"), 450);
     goPhase(over ? "done" : "result");
   }, []);
 
@@ -1155,11 +1188,20 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
               <label className="cp-pick__team">
                 <span>Bat for</span>
                 <select value={team.code} onChange={(e) => pickTeam(e.target.value)} aria-label="Your team">
-                  {TEAMS.map((t) => (
-                    <option key={t.code} value={t.code}>
-                      {t.name}
-                    </option>
-                  ))}
+                  <optgroup label={LEAGUE_NAME}>
+                    {LEAGUE_TEAMS.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Countries">
+                    {NATIONAL_TEAMS.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
               <div className="play-segmented play-segmented--small" role="group" aria-label="Difficulty">
@@ -1226,10 +1268,30 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         <DrsReview trajectory={playing.shout.trajectory} result={playing.result} outcome={playing.outcome} onFieldDecision={playing.shout.onField} onComplete={applyReview} />
       )}
 
-      {/* Always there, so a line of commentary never pushes the shot buttons down. */}
-      <p className="cp-commentary" aria-live="polite">
-        {callOut || `${team.name} v ${opponent.name}: ${chase.runsNeeded > 0 ? `${chase.runsNeeded} to win off ${chase.ballsLeft} balls.` : "target reached."}`}
-      </p>
+      {/* Always there, so a line of commentary never pushes the shot buttons down. The microphone switches the spoken commentary. */}
+      <div className="cp-commentary-row">
+        {speechOk ? (
+          <button
+            type="button"
+            className="cp-voice"
+            onClick={toggleCommentary}
+            aria-pressed={voiceOn}
+            aria-label={voiceOn ? "Spoken commentary is on. Turn it off" : "Spoken commentary is off. Turn it on"}
+            title={voiceOn ? "Commentary on" : "Commentary off"}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+              <path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              {!voiceOn && <path d="M4 4l16 16" stroke="#e5484d" strokeWidth="2.4" strokeLinecap="round" />}
+            </svg>
+          </button>
+        ) : null}
+        <p className="cp-commentary" aria-live="polite">
+          {callOut || `${team.name} v ${opponent.name}: ${chase.runsNeeded > 0 ? `${chase.runsNeeded} to win off ${chase.ballsLeft} balls.` : "target reached."}`}
+        </p>
+        {/* The same width on the other side, so the line stays centred. */}
+        {speechOk ? <span className="cp-voice-spacer" aria-hidden="true" /> : null}
+      </div>
 
       <div className="cp-controls">
         <div className="cp-pad" role="radiogroup" aria-label="Direction">

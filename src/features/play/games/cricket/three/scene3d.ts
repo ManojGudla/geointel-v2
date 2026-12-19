@@ -34,6 +34,7 @@ import { BATTING, FIELDING, UMPIRE, type Kit } from "../human";
 import { PITCH_LENGTH, boundaryAlong, type BallDraw, type Flight, type SceneFrame } from "../broadcast";
 import { newSkeleton, type Skeleton } from "./body3d";
 import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d";
+import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
 import { Bat, People, lookFromKit, type Look } from "./people3d";
 import {
   FIELD_GAME,
@@ -281,27 +282,65 @@ interface Person {
 const person = (): Person => ({ sk: newSkeleton(), buf: newSpecBuf() });
 const newBatPose = (): BatPose => ({ grip: new Vector3(), dir: new Vector3(0, -1, 0), face: new Vector3(0, 0, 1) });
 
-/** Kits to Looks, rebuilt only when the teams change. */
+/** Kits to Looks, rebuilt only when the teams change: each player with his own shirt, name and number, face and hair. */
 class Looks {
   key = "";
   striker!: Look;
   nonStriker!: Look;
   bowler!: Look;
   keeper!: Look;
+  slip!: Look;
   umpire!: Look;
   field: Look[] = [];
+  private textures: Texture[] = [];
 
-  update(kits: { batting: Kit; fielding: Kit }): void {
-    const key = `${kits.batting.shirt}|${kits.fielding.shirt}|${kits.batting.trim}|${kits.fielding.trim}`;
-    if (key === this.key) return;
+  constructor(private readonly anisotropy: number) {}
+
+  /** True when the teams changed (the crowd's colours follow them). */
+  update(kits: { batting: Kit; fielding: Kit }): boolean {
+    const key = `${kits.batting.shirt}|${kits.fielding.shirt}|${kits.batting.trim}|${kits.fielding.trim}|${kits.batting.jersey?.code ?? ""}|${kits.fielding.jersey?.code ?? ""}`;
+    if (key === this.key) return false;
     this.key = key;
-    this.striker = lookFromKit(kits.batting);
-    this.nonStriker = lookFromKit({ ...kits.batting, skin: "#9a6a45" });
-    this.bowler = lookFromKit({ ...kits.fielding, skin: "#8d5a3b" }, { head: "none" });
-    this.keeper = lookFromKit({ ...kits.fielding, skin: "#c99366" }, { gloves: true, pads: true });
+    for (const t of this.textures) t.dispose();
+    this.textures = [];
+    const batPrints = squadPrints(kits.batting.jersey?.code ?? "BAT", 2);
+    const fieldPrints = squadPrints(kits.fielding.jersey?.code ?? "FLD", 11);
+    const dress = (look: Look, kit: Kit, print: BackPrint, i: number): Look => {
+      const style = kit.jersey;
+      if (style) {
+        const tex = jerseyTexture({ shirt: kit.shirt, shirtDark: kit.shirtDark, trim: kit.trim }, style, print, this.anisotropy);
+        if (tex) {
+          this.textures.push(tex);
+          look.jersey = tex;
+        }
+      }
+      look.face = (i * 3 + (style?.code.length ?? 0)) % FACE_KINDS;
+      look.hairStyle = HAIR[(i * 5 + 1) % HAIR.length]!;
+      return look;
+    };
+    this.striker = dress(lookFromKit(kits.batting), kits.batting, batPrints[0]!, 1);
+    this.nonStriker = dress(lookFromKit({ ...kits.batting, skin: "#9a6a45" }), kits.batting, batPrints[1]!, 2);
+    this.bowler = dress(lookFromKit({ ...kits.fielding, skin: "#8d5a3b" }, { head: "none" }), kits.fielding, fieldPrints[0]!, 3);
+    this.keeper = dress(lookFromKit({ ...kits.fielding, skin: "#c99366" }, { gloves: true, pads: true }), kits.fielding, fieldPrints[1]!, 4);
+    this.slip = dress(lookFromKit({ ...kits.fielding, skin: SKINS[8]! }), kits.fielding, fieldPrints[2]!, 5);
+    this.field = SKINS.slice(0, 8).map((skin, i) => dress(lookFromKit({ ...kits.fielding, skin }), kits.fielding, fieldPrints[3 + i]!, 6 + i));
     this.umpire = lookFromKit(UMPIRE);
-    this.field = SKINS.map((skin) => lookFromKit({ ...kits.fielding, skin }));
+    this.umpire.face = 1;
+    return true;
   }
+
+  dispose(): void {
+    for (const t of this.textures) t.dispose();
+    this.textures = [];
+  }
+}
+
+const HAIR: ReadonlyArray<Look["hairStyle"]> = ["short", "crop", "long", "short", "bald", "crop", "short", "long"];
+
+/** Supporters' blocks in the stands: the two teams' shirt and trim colours (from the Looks key). */
+function crowdColours(key: string): string[] {
+  const [bShirt, fShirt, bTrim, fTrim] = key.split("|");
+  return [bShirt, fShirt, bTrim, fTrim].filter((c): c is string => !!c && c.startsWith("#"));
 }
 
 export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
@@ -371,7 +410,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   const stadium: Stadium = buildStadium(anisotropy, teamColours);
   scene.add(stadium.group);
 
-  const people = new People(16);
+  const people = new People(16, anisotropy);
   scene.add(people.group);
   const batStriker = new Bat("#0d9488");
   const batNonStriker = new Bat("#0d9488");
@@ -425,7 +464,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   const keeper = person();
   const slip = person();
   const fielders = FIELD_T.slice(0, KEEPER_INDEX).map(() => person());
-  const looks = new Looks();
+  const looks = new Looks(anisotropy);
   const strikerBat = newBatPose();
   const nsBat = newBatPose();
 
@@ -596,7 +635,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       const now = performance.now();
       const dt = tick();
       const t = f.t;
-      looks.update(f.kits ?? { batting: BATTING, fielding: FIELDING });
+      if (looks.update(f.kits ?? { batting: BATTING, fielding: FIELDING })) stadium.setCrowdColours(crowdColours(looks.key));
       fireworks.update(dt);
       lastFlight = null;
 
@@ -667,7 +706,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       people.add(bowler.sk, looks.bowler);
       people.add(umpire.sk, looks.umpire);
       people.add(keeper.sk, looks.keeper);
-      people.add(slip.sk, looks.field[8]!);
+      people.add(slip.sk, looks.slip);
       fielders.forEach((p, i) => people.add(p.sk, looks.field[i]!));
       people.end();
       batStriker.place(strikerBat);
@@ -725,7 +764,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       const dt = tick();
       const t = ff.t;
       const fl = ff.flight;
-      looks.update(ff.kits ?? { batting: BATTING, fielding: FIELDING });
+      if (looks.update(ff.kits ?? { batting: BATTING, fielding: FIELDING })) stadium.setCrowdColours(crowdColours(looks.key));
 
       if (fl !== lastFlight) {
         // A new flight: work out its path once.
@@ -860,7 +899,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: 1, ball: caughtBehind ? ballPos : null, look: ballPos }, keeper.buf, keeper.sk);
       people.add(keeper.sk, looks.keeper);
       slipPose(SLIP_T, 0.3, ballPos, slip.buf, slip.sk);
-      people.add(slip.sk, looks.field[8]!);
+      people.add(slip.sk, looks.slip);
       people.end();
       stadium.stumpsBatter.update(null, t);
       stadium.stumpsBowler.update(null, t);
@@ -908,6 +947,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       canvas.removeEventListener("webglcontextlost", onLost);
       stadium.dispose();
       people.dispose();
+      looks.dispose();
       batStriker.dispose();
       batNonStriker.dispose();
       for (const g of [ballGeo, shadowGeo, trailGeo, markerRingGeo, markerFillGeo]) g.dispose();

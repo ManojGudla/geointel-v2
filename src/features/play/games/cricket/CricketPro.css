@@ -483,6 +483,53 @@
   color: #ffffff;
 }
 
+.cp-commentary-row {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+}
+
+.cp-commentary-row .cp-commentary {
+  flex: 1;
+}
+
+/* Spoken commentary on and off, beside the line it reads out. */
+.cp-voice,
+.cp-voice-spacer {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.cp-voice {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.cp-voice[aria-pressed="true"] {
+  border-color: #1f9d55;
+  color: #1f9d55;
+}
+
+.is-fs .cp-voice {
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(10, 14, 40, 0.7);
+  color: #ffffff;
+}
+
+.is-fs .cp-voice[aria-pressed="true"] {
+  border-color: rgba(70, 230, 140, 0.8);
+}
+
 .cp-commentary {
   margin: 0;
   min-height: 1.5em;
@@ -610,6 +657,18 @@
 }
 
 @media (max-width: 640px) {
+  /* On a phone a line of commentary often needs two lines: room for two, so the shot buttons never jump. */
+  .cp-commentary-row .cp-commentary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3em;
+  }
+
+  .cp-voice-spacer {
+    display: none;
+  }
+
   .cp-stage {
     aspect-ratio: 4 / 5;
     max-height: 66vh;
@@ -630,11 +689,6 @@
 
   .cp-tv__over {
     gap: clamp(2px, 0.8vw, 4px) !important;
-  }
-
-  .cp-streak {
-    top: 50px;
-    right: 8px;
   }
 
   .cp-freehit {
@@ -720,11 +774,12 @@
   animation: cp-pulse 0.9s ease-in-out infinite alternate;
 }
 
-/* Boundaries in a row. */
+/* Boundaries in a row: below the field radar in the top-left corner (the radar is larger on wider screens),
+   clear of the 3D and full-screen buttons it used to sit under. */
 .cp-streak {
   position: absolute;
-  top: 12px;
-  right: 58px;
+  top: 92px;
+  left: 10px;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(10, 14, 40, 0.85);
@@ -733,6 +788,13 @@
   font-weight: 900;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* After the rule above, so it wins: on a phone the radar is smaller and the badge sits higher. */
+@media (max-width: 640px) {
+  .cp-streak {
+    top: 62px;
+  }
 }
 
 @keyframes cp-pulse {
