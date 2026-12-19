@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.7.37
+
+Reported 19 December 2026 with a screenshot of Begum Bazar in Hyderabad.
+
+### Fixed
+- **The location score no longer turns unmapped shops into a low score.**
+  In Begum Bazar, one of Hyderabad's busiest markets, OpenStreetMap has 188
+  buildings within 250 m but not one shop, office or bus stop mapped, and
+  the card read "22/100 Limited" with "High confidence". In a built-up place
+  the shops, services and stops cards now say they aren't mapped yet instead
+  of scoring zero, no headline score is made from what's left, and the
+  confidence says Low and why. Well-mapped places score as before.
+- **"Buildings with real heights" only where heights are mapped.** The 3D
+  suggestion said it for every busy place; where no heights are mapped it now
+  says 3D estimates them.
+
 ## v3.7.36
 
 Reported 19 December 2026 with a photo: "Pop up got stucked and show the
