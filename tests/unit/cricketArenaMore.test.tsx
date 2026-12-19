@@ -4,7 +4,7 @@ import { ScorecardTable, WinCelebration, economy, extrasOf, strikeRate } from "@
 import { MilestoneBanner } from "@/features/play/games/cricket/ArenaUi";
 import { newScorecard, recordBall, chooseBowler, maxOversPerBowler } from "@/features/play/games/cricket/arena";
 import { clearMatch, loadMatch, saveMatch, SAVED_MATCH_MAX_AGE_MS } from "@/features/play/games/cricket/savedMatch";
-import { celebrateLevel } from "@/features/play/games/cricket/CricketPro";
+import { celebrateLevel, pauseCanStart, reviewCardShown } from "@/features/play/games/cricket/CricketPro";
 import type { MatchState } from "@/features/play/games/cricket/timing";
 
 afterEach(() => {
@@ -118,5 +118,32 @@ describe("the captain's plan", () => {
     }
     for (const b of c.bowlers) expect(b.balls).toBeLessThanOrEqual(maxOversPerBowler(20) * 6);
     expect(c.bowlers.reduce((n, b) => n + b.balls, 0)).toBe(120);
+  });
+});
+
+describe("the umpire's LBW card and the pause", () => {
+  // 20 December 2026: the card sat on top of the pause panel's Resume button.
+  const shout = { onField: "not-out" };
+  it("is hidden while the match is paused, and back when it resumes", () => {
+    expect(reviewCardShown({ shout, replaying: null, paused: true })).toBe(false);
+    expect(reviewCardShown({ shout, replaying: null, paused: false })).toBe(true);
+  });
+  it("is not shown with no appeal, or while the review is being played", () => {
+    expect(reviewCardShown({ shout: null, replaying: null, paused: false })).toBe(false);
+    expect(reviewCardShown({ shout, replaying: { shout }, paused: false })).toBe(false);
+  });
+});
+
+describe("a pause asked for during a ball", () => {
+  // 20 December 2026: the panel opened while the next ball had begun, and that ball took a wicket behind it.
+  it("waits while the game has started the next ball, even if React still shows the last one as dead", () => {
+    expect(pauseCanStart("result", "runup")).toBe(false);
+    expect(pauseCanStart("result", "delivery")).toBe(false);
+    expect(pauseCanStart("idle", "runup")).toBe(false);
+  });
+  it("starts once the ball is dead in both", () => {
+    expect(pauseCanStart("result", "result")).toBe(true);
+    expect(pauseCanStart("idle", "idle")).toBe(true);
+    expect(pauseCanStart("runup", "result")).toBe(false);
   });
 });
