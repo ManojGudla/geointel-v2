@@ -1,5 +1,27 @@
 # Changelog
 
+## v3.7.32
+
+Reported 18 and 19 December 2026: "ships not coming", and "while zooming
+out it is hanging".
+
+### Fixed
+- **Ships come on a city lake.** A boat used to need a twentieth of the view
+  to be water before one was launched, judged from ten sample points: Hussain
+  Sagar with the city round it is about that much, so ships hardly ever came,
+  and zoomed out a little they never did. Now any water seen in the view is
+  enough for a boat; the lookups sample more points, and a small boat may
+  take a tighter spot on a small lake. Container ships still only where most
+  of the view is sea.
+- **A hint says where to look**: "Zoom in on a lake or the sea to see ships",
+  or "Ships sail on water: move the map to a lake or the sea", while Ships &
+  planes is on and no ship can sail in the view.
+- **Zooming out with ships on.** Ships now hold still while the map moves and
+  nothing asks about the water until it stops: every zoom level on the way
+  out had meant a new set of map tiles to download for the water check, on
+  top of the map's own. Those downloads now run at most four at a time, and
+  a quick zoom cannot queue up a backlog.
+
 ## v3.7.31
 
 Asked 18 December 2026: "cricket game ... need more realistic ... it need
