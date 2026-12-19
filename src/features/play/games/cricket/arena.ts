@@ -125,6 +125,12 @@ export interface BallEvent {
   wicket: boolean;
   /** "b Desai", "c Rao b Desai", "lbw b Desai". */
   howOut?: string;
+  /** The runs are byes or leg-byes: the side's, not the batter's, and not charged to the bowler. */
+  extra?: "bye" | "leg-bye";
+  /** A run-out: the bowler doesn't get the wicket. `runs` are the runs completed before it. */
+  runOut?: boolean;
+  /** A run-out at the other end: the non-striker is out. */
+  nonStrikerOut?: boolean;
 }
 
 /** The scorecard after one ball: the batter's and bowler's figures, the strike, the next man in, and the end of an over. */
@@ -136,20 +142,28 @@ export function recordBall(card: Scorecard, e: BallEvent, ballsBowledAfter: numb
   const legal = e.kind === "legal";
   const extras = legal ? 0 : 1;
   let { striker, nonStriker, nextIn } = card;
-  let overRuns = card.overRuns + e.runs + extras;
+  // Byes and leg-byes are nobody's: not the batter's runs, and not the bowler's (nor do they spoil a maiden).
+  const batRuns = e.extra ? 0 : e.runs;
+  let overRuns = card.overRuns + batRuns + extras;
   if (s) {
-    s.runs += e.runs;
+    s.runs += batRuns;
     if (e.kind !== "wide") s.balls++;
-    if (e.runs === 4) s.fours++;
-    if (e.runs === 6) s.sixes++;
+    if (batRuns === 4) s.fours++;
+    if (batRuns === 6) s.sixes++;
   }
   // Wides and no-balls are charged to the bowler, with everything scored off them.
-  bw.runs += e.runs + extras;
+  bw.runs += batRuns + extras;
   if (legal) bw.balls++;
   if (e.wicket) {
-    bw.wickets++;
-    if (s) s.out = e.howOut ?? `b ${bw.name}`;
-    striker = nextIn < batters.length ? nextIn : -1;
+    if (!e.runOut) bw.wickets++;
+    // A run-out: the runs completed first change who is where.
+    if (e.runOut && e.runs % 2 === 1) [striker, nonStriker] = [nonStriker, striker];
+    const outAt = e.nonStrikerOut ? nonStriker : striker;
+    const out = batters[outAt];
+    if (out) out.out = e.howOut ?? `b ${bw.name}`;
+    const next = nextIn < batters.length ? nextIn : -1;
+    if (e.nonStrikerOut) nonStriker = next;
+    else striker = next;
     nextIn = Math.min(batters.length, nextIn + 1);
   } else if (e.runs % 2 === 1) {
     [striker, nonStriker] = [nonStriker, striker];

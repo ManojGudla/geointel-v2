@@ -308,6 +308,32 @@ export function glowTexture(): Texture {
   return t;
 }
 
+/**
+ * A floodlight's glare at night: a bright core, a wide soft halo and a faint
+ * horizontal streak, the way a camera sees a bank of lamps.
+ */
+export function glareTexture(): Texture {
+  const N = 128;
+  const [c, ctx] = canvas(N, N);
+  const g = ctx.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.08, "rgba(255,255,255,0.9)");
+  g.addColorStop(0.3, "rgba(225,235,255,0.28)");
+  g.addColorStop(1, "rgba(200,215,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, N, N);
+  const streak = ctx.createLinearGradient(0, 0, N, 0);
+  streak.addColorStop(0, "rgba(255,255,255,0)");
+  streak.addColorStop(0.5, "rgba(255,255,255,0.35)");
+  streak.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = streak;
+  ctx.fillRect(0, N / 2 - 1.5, N, 3);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /** Floodlight panels: rows of lamps. */
 export function lampTexture(): Texture {
   const [c, ctx] = canvas(128, 64);

@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   BackSide,
   BoxGeometry,
   BufferAttribute,
@@ -17,6 +18,8 @@ import {
   SRGBColorSpace,
   ShaderMaterial,
   SphereGeometry,
+  Sprite,
+  SpriteMaterial,
   TorusGeometry,
   Vector2,
   Vector3,
@@ -30,6 +33,7 @@ import {
   PITCH_TEX,
   boardTexture,
   crowdTexture,
+  glareTexture,
   grassTexture,
   lampTexture,
   pitchTexture,
@@ -82,6 +86,7 @@ uniform vec3 horizon;
 uniform vec3 haze;
 uniform vec3 sunDir;
 uniform float time;
+uniform float night;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -100,10 +105,14 @@ void main() {
     vec2 p = d.xz / (h + 0.18) * 1.7 + vec2(time * 0.006, 0.0);
     float c = noise(p) * 0.55 + noise(p * 2.1) * 0.28 + noise(p * 4.3) * 0.17;
     c = smoothstep(0.56, 0.86, c) * smoothstep(0.0, 0.25, h);
-    col = mix(col, vec3(1.0), c * 0.7);
+    // By night the clouds are faint grey, lit from below by the ground's floodlights.
+    col = mix(col, mix(vec3(1.0), vec3(0.16, 0.18, 0.26), night), c * mix(0.7, 0.45, night));
+    // A few stars, high up, where the floodlights' glow doesn't reach.
+    float star = step(0.9985, hash(floor(d.xz / (h + 0.05) * 160.0))) * smoothstep(0.25, 0.6, h) * night;
+    col += vec3(star * 0.8);
   }
   float s = max(dot(d, sunDir), 0.0);
-  col += vec3(1.0, 0.95, 0.86) * (pow(s, 900.0) * 5.0 + pow(s, 10.0) * 0.16);
+  col += vec3(1.0, 0.95, 0.86) * (pow(s, 900.0) * 5.0 + pow(s, 10.0) * 0.16) * (1.0 - night);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -130,6 +139,7 @@ uniform float excite;
 uniform vec3 sunDir;
 uniform vec3 centre;
 uniform float roofY;
+uniform float lightLevel;
 varying vec2 vUv;
 varying vec3 vWorld;
 varying vec3 vNormalW;
@@ -152,6 +162,7 @@ void main() {
   if (dot(n, centre - vWorld) < 0.0) n = -n;
   float light = 0.62 + 0.55 * clamp(dot(n, sunDir), 0.0, 1.0);
   light *= 1.0 - 0.42 * smoothstep(roofY - 10.0, roofY - 3.0, vWorld.y);
+  light *= lightLevel;
   vec3 col = tex.rgb * light * (1.0 + wave * 0.35);
   // Phone torches and camera flashes.
   float flash = step(1.0 - 0.008 * excite, hash(cell + floor(time * 9.0))) * step(0.3, excite);
@@ -251,6 +262,8 @@ export interface Stadium {
   sky: Mesh;
   skyMaterial: ShaderMaterial;
   setBoards(mode: BoardMode): void;
+  /** A night match: a dark sky with a few stars, the floodlights glaring, the stands dimmer than the field. */
+  setNight(on: boolean): void;
   /** Repaints the crowd with blocks of each side's supporters. */
   setCrowdColours(colours: readonly string[]): void;
   /** Moves the LED boards' text along and the crowd's clock on; excite 0..1 is how loud the crowd is. */
@@ -315,6 +328,7 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
         haze: { value: new Color("#b9cfdc") },
         sunDir: { value: SUN_DIR },
         time: { value: 0 },
+        night: { value: 0 },
       },
       side: BackSide,
       depthWrite: false,
@@ -426,6 +440,7 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
         sunDir: { value: SUN_DIR },
         centre: { value: FIELD_CENTRE },
         roofY: { value: ROOF_Y },
+        lightLevel: { value: 1 },
       },
       side: DoubleSide,
     })
@@ -476,6 +491,10 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
   const poleMat = keep(new MeshStandardMaterial({ color: "#8a919e", roughness: 0.6, metalness: 0.3 }));
   const lampTex = keep(lampTexture());
   const headMat = keep(new MeshStandardMaterial({ color: "#ffffff", map: lampTex, emissiveMap: lampTex, emissive: new Color("#ffffff"), emissiveIntensity: 0.5, roughness: 0.5 }));
+  // The lamps' glare at night: a soft white glow on each head, seen from anywhere in the ground.
+  const glareTex = keep(glareTexture());
+  const glareMat = keep(new SpriteMaterial({ map: glareTex, color: "#f4f7ff", blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.95 }));
+  const glares: Sprite[] = [];
   for (const deg of [45, 135, 225, 315]) {
     const a = (deg * Math.PI) / 180;
     const R = 120;
@@ -488,6 +507,14 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
     const m = add(head, headMat);
     m.position.set(px, 58, pz);
     m.lookAt(cx, 0, cz);
+    const glare = new Sprite(glareMat);
+    // Just in front of the lamps, towards the ground, so the head's own box doesn't hide it.
+    glare.position.set(px + (cx - px) * 0.02, 58, pz + (cz - pz) * 0.02);
+    glare.scale.setScalar(30);
+    glare.visible = false;
+    glare.renderOrder = 5;
+    group.add(glare);
+    glares.push(glare);
   }
 
   // Stumps.
@@ -501,6 +528,17 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
     group,
     sky,
     skyMaterial,
+    setNight(on) {
+      const u = skyMaterial.uniforms;
+      u.night!.value = on ? 1 : 0;
+      (u.zenith!.value as Color).set(on ? "#03060f" : "#4f9be0");
+      (u.horizon!.value as Color).set(on ? "#1a2540" : "#cfe6f6");
+      (u.haze!.value as Color).set(on ? "#2b3550" : "#b9cfdc");
+      // Under lights the stands are darker than the field, as on television.
+      for (const m of [crowdMaterial, upperMat]) m.uniforms.lightLevel!.value = on ? 0.6 : 1;
+      headMat.emissiveIntensity = on ? 3.2 : 0.5;
+      for (const g of glares) g.visible = on;
+    },
     setCrowdColours(colours) {
       const next = crowdTexture(anisotropy, colours);
       const old = crowdMaterial.uniforms.map!.value as Texture;
