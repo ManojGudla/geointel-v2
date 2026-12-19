@@ -1,6 +1,6 @@
 import type { ApiHandler } from "../_lib/http.js";
 import { withMaintenanceGuard } from "../_lib/maintenance.js";
-import { ok, err, getClientIp } from "../_lib/http.js";
+import { ok, err, getClientIp, textField } from "../_lib/http.js";
 import { withTimeout } from "../_lib/cache.js";
 import { checkDurableLimit } from "../_lib/rateLimit.js";
 import { getSupabaseClient } from "../_lib/supabase.js";
@@ -36,10 +36,10 @@ const handler: ApiHandler = async (req, res) => {
   if (!rate.allowed) return err(res, 429, "Too many applications submitted. Please slow down.", "RATE_LIMITED");
 
   const body = (req.body ?? {}) as TeamApplicationBody;
-  const name = (body.name || "").trim().slice(0, 200);
-  const email = (body.email || "").trim().slice(0, 320);
+  const name = textField(body.name, 200);
+  const email = textField(body.email, 320);
   const interest = body.interest && VALID_INTERESTS.includes(body.interest) ? body.interest : "other";
-  const message = (body.message || "").trim().slice(0, 2000);
+  const message = textField(body.message, 2000);
 
   if (!name) return err(res, 400, "Your name is required.");
   if (!email || !EMAIL_RE.test(email)) return err(res, 400, "A valid email address is required.");

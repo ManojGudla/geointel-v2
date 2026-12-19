@@ -26,6 +26,18 @@ export type ApiOk<T> = { ok: true } & T;
 export type ApiErr = { ok: false; error: string; code?: string };
 export type ApiResult<T> = ApiOk<T> | ApiErr;
 
+/**
+ * A text field from a request body, trimmed and capped: "" for anything that
+ * isn't a string.
+ *
+ * Audit, 20 December 2026: the forms did `(body.message || "").trim()`, which
+ * throws for a number, an array or an object, so a malformed request became a
+ * 500 and an error in the logs instead of a 400.
+ */
+export function textField(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
 export function ok<T extends object>(res: ApiResponse, data: T, status = 200) {
   res.status(status).json({ ok: true, ...data } satisfies ApiOk<T>);
 }

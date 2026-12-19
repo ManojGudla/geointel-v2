@@ -1,6 +1,6 @@
 import type { ApiHandler } from "../_lib/http.js";
 import { withMaintenanceGuard } from "../_lib/maintenance.js";
-import { ok, err, getClientIp } from "../_lib/http.js";
+import { ok, err, getClientIp, textField } from "../_lib/http.js";
 import { withTimeout } from "../_lib/cache.js";
 import { checkDurableLimit } from "../_lib/rateLimit.js";
 import { getSupabaseClient } from "../_lib/supabase.js";
@@ -52,9 +52,9 @@ const handler: ApiHandler = async (req, res) => {
   const body = (req.body ?? {}) as FeedbackRequestBody;
   const rating = Number(body.rating);
   // Capped: this is stored as-is, and nothing else about it is checked.
-  const deviceId = String(body.deviceId || "").trim().slice(0, 100);
+  const deviceId = textField(body.deviceId, 100);
   const category = body.category && VALID_CATEGORIES.includes(body.category) ? body.category : "general";
-  const message = (body.message || "").trim().slice(0, 2000);
+  const message = textField(body.message, 2000);
 
   if (!deviceId) return err(res, 400, "A device id is required.");
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return err(res, 400, "'rating' must be an integer from 1 to 5.");

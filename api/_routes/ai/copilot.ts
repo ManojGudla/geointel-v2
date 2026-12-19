@@ -65,7 +65,8 @@ const handler: ApiHandler = async (req, res) => {
   if (req.method !== "POST") return err(res, 405, "Use POST.");
 
   const body = (req.body ?? {}) as CopilotRequestBody;
-  const question = (body.question || "").trim();
+  // Not sliced: a question over 500 characters is refused as too long below, not quietly cut.
+  const question = typeof body.question === "string" ? body.question.trim() : "";
   if (!question) return err(res, 400, "A question is required.");
   if (question.length > 500) return err(res, 400, "Question is too long (max 500 characters).");
 
