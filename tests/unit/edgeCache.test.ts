@@ -36,6 +36,28 @@ function routeFiles(dir: string, prefix = ""): string[] {
 
 const files = routeFiles(ROUTES_DIR);
 const source = (name: string) => readFileSync(join(ROUTES_DIR, name), "utf8");
+
+/**
+ * A number as a route writes it: a literal, or a product of literals and
+ * named constants ("6 * 60 * 60 * 1000", "INCIDENT_CACHE_SECONDS * 1000"),
+ * each constant looked up where it is declared - in the route itself, or in
+ * the server module it imports it from. NaN when it can't be read.
+ */
+function numberIn(expr: string, text: string, depth = 0): number {
+  return expr
+    .split("*")
+    .map((part) => {
+      const token = part.trim();
+      if (/^[\d_]+(\.\d+)?$/.test(token)) return Number(token.replace(/_/g, ""));
+      if (!/^[A-Za-z_]\w*$/.test(token) || depth > 3) return Number.NaN;
+      const own = new RegExp(`(?:export\\s+)?const\\s+${token}\\s*(?::\\s*\\w+\\s*)?=\\s*([^;]+);`).exec(text)?.[1];
+      if (own) return numberIn(own, text, depth + 1);
+      const from = new RegExp(`import\\s*\\{[^}]*\\b${token}\\b[^}]*\\}\\s*from\\s*"(?:\\.\\./)+_lib/([\\w-]+)\\.js"`).exec(text)?.[1];
+      if (!from) return Number.NaN;
+      return numberIn(token, readFileSync(join(process.cwd(), "api", "_lib", `${from}.ts`), "utf8"), depth + 1);
+    })
+    .reduce((a, b) => a * b, 1);
+}
 const isCached = (name: string) => source(name).includes("withEdgeCache(");
 const isPrivate = (name: string) => source(name).includes("withPrivateCache(");
 
@@ -145,16 +167,22 @@ describe("which routes may be cached at the edge", () => {
     // would quietly turn a short-lived reading into a stale one.
     for (const name of MUST_CACHE) {
       const text = source(name);
-      const edge = Number(/withEdgeCache\((\d+)\)/.exec(text)?.[1]);
       const ttlExpr = /new TtlCache<[^>]*>\(([^)]+)\)/.exec(text)?.[1];
       if (!ttlExpr) continue;
-      // e.g. "6 * 60 * 60 * 1000" - evaluate the arithmetic literally.
-      const ttlMs = ttlExpr
-        .split("*")
-        .map((n) => Number(n.trim().replace(/_/g, "")))
-        .reduce((a, b) => a * b, 1);
-      expect(Number.isFinite(edge)).toBe(true);
-      expect(edge, `${name}: edge ${edge}s vs in-memory ${ttlMs / 1000}s`).toBeLessThanOrEqual(ttlMs / 1000);
+      // e.g. "6 * 60 * 60 * 1000", or "INCIDENT_CACHE_SECONDS * 1000" with the constant looked up where it is declared.
+      const ttlMs = numberIn(ttlExpr, text);
+      // Every edge lifetime the route sets: its wrapper's, and any it writes itself for one of its answers.
+      const edges = [
+        ...[...text.matchAll(/withEdgeCache\(([^,)]+)/g)].map((m) => numberIn(m[1]!, text)),
+        ...[...text.matchAll(/s-maxage=\$\{([A-Za-z_][\w]*)\}/g)].map((m) => numberIn(m[1]!, text)),
+        ...[...text.matchAll(/s-maxage=(\d+)/g)].map((m) => Number(m[1])),
+      ];
+      expect(Number.isFinite(ttlMs), `${name}: in-memory ${ttlExpr}`).toBe(true);
+      expect(edges.length, name).toBeGreaterThan(0);
+      for (const edge of edges) {
+        expect(Number.isFinite(edge), `${name}: an edge lifetime that couldn't be read`).toBe(true);
+        expect(edge, `${name}: edge ${edge}s vs in-memory ${ttlMs / 1000}s`).toBeLessThanOrEqual(ttlMs / 1000);
+      }
     }
   });
 });
