@@ -241,7 +241,7 @@ const INSIDE = [
   */
   { icon: "ask", t: "AI agents", d: "Six agents explain a place from checked facts, with their sources and confidence." },
   { icon: "waves", t: "Water ripples", d: "On a computer, move the mouse over any sea, lake or river and the water ripples." },
-  { icon: "play", t: "maNOWj PLAY", d: "Ten free games, from Fly maNOWj and Cricket: Super Chase to World Quiz. No account." },
+  { icon: "play", t: "maNOWj PLAY", d: "Ten free games, from Fly maNOWj and Cricket Arena to World Quiz. No account." },
 ];
 
 /* Index safely into the tour. Callers pass an index they believe is in

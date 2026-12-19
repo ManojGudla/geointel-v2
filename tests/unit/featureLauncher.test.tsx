@@ -42,7 +42,7 @@ const tile = (name: RegExp) => screen.getByRole("button", { name });
 describe("the feature launcher", () => {
   it("shows every main feature as a tile that says what it is for", () => {
     const dialog = screen.getByRole("dialog", { name: "Everything you can do" });
-    for (const title of ["Search", "Nearby places", "What's here", "Ask maNOWj", "AI agents", "Make My Trip", "Property & building", "Site plans", "PDF report", "Directions", "Plan travel", "Measure", "Satellite & layers", "Compare cities", "Take the tour", "Cricket: Super Chase", "All games"]) {
+    for (const title of ["Search", "Nearby places", "What's here", "Ask maNOWj", "AI agents", "Make My Trip", "Property & building", "Site plans", "PDF report", "Directions", "Plan travel", "Measure", "Satellite & layers", "Compare cities", "Take the tour", "Cricket Arena", "All games"]) {
       expect(within(dialog).getByText(title), title).toBeTruthy();
     }
     expect(dialog.querySelectorAll(".launcher__tile").length).toBe(19);
@@ -69,7 +69,7 @@ describe("the feature launcher", () => {
     expect(useRouteStore.getState()).toMatchObject({ isPanelOpen: true, to: { name: "Koti" } });
 
     useLauncherStore.setState({ isOpen: true });
-    fireEvent.click(tile(/^Cricket: Super Chase/));
+    fireEvent.click(tile(/^Cricket Arena/));
     expect(useGamesStore.getState()).toMatchObject({ isOpen: true, activeGame: "cricket" });
   });
 });

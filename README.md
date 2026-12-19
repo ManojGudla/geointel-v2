@@ -57,7 +57,7 @@ The same list as the app's [All features](https://www.manowj.com/features) page 
   - **The Impostor**: Five statements. Four are true. Find the one that is lying.
   - **Crack the Code**: Every symbol hides a number. Work out what they are worth.
   - **Pattern Breaker**: Find the rule and carry it forward. Fifteen seconds a puzzle.
-  - **Cricket: Super Chase**: Broadcast-view batting with a timing ring: swipe your shot, loft it for six, three overs to chase.
+  - **Cricket Arena**: A whole match: the toss, then bat and bowl against the computer over 1 to 20 overs, with scorecards, DRS and Super Overs.
   - **Find It**: Spot the one that matches before the clock does. Three mistakes and the run is over.
   - **Geo Memory**: Flip two flags; matching pairs stay up.
   - **Four in a Row**: Drop your colour and line up four, against the computer at three strengths or a friend beside you.

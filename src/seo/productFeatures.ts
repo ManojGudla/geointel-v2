@@ -47,7 +47,7 @@ export const PLAY_GAMES: ReadonlyArray<{ title: string; tagline: string }> = [
   { title: "The Impostor", tagline: "Five statements. Four are true. Find the one that is lying." },
   { title: "Crack the Code", tagline: "Every symbol hides a number. Work out what they are worth." },
   { title: "Pattern Breaker", tagline: "Find the rule and carry it forward. Fifteen seconds a puzzle." },
-  { title: "Cricket: Super Chase", tagline: "Broadcast-view batting with a timing ring: swipe your shot, loft it for six, three overs to chase." },
+  { title: "Cricket Arena", tagline: "A whole match: the toss, then bat and bowl against the computer over 1 to 20 overs, with scorecards, DRS and Super Overs." },
   { title: "Find It", tagline: "Spot the one that matches before the clock does. Three mistakes and the run is over." },
   { title: "Geo Memory", tagline: "Flip two flags; matching pairs stay up." },
   { title: "Four in a Row", tagline: "Drop your colour and line up four, against the computer at three strengths or a friend beside you." },
