@@ -1,7 +1,9 @@
 import type { ApiHandler } from "../_lib/http.js";
 import { withMaintenanceGuard } from "../_lib/maintenance.js";
 import { ok, err, getClientIp, getNumberParam, getQueryParam, withEdgeCache } from "../_lib/http.js";
-import { RateLimiter, fetchWithTimeout } from "../_lib/cache.js";
+import { RateLimiter, TtlCache, fetchWithTimeout } from "../_lib/cache.js";
+import { INCIDENT_CACHE_SECONDS, INCIDENT_CELL_ZOOM, mapIncidentsIn, type MapIncident } from "../_lib/mapIncidents.js";
+import { LIVE_SOURCE, TomTomError } from "../_lib/roadIssues.js";
 
 /**
  * Live traffic on the map, as a layer (18 December 2026: "not only driving,
@@ -21,6 +23,10 @@ import { RateLimiter, fetchWithTimeout } from "../_lib/cache.js";
  *   GET /api/traffic?kind=flow&z=12&x=2930&y=1880      a 256 px PNG
  *       kind: flow | flow-dark | incidents | incidents-dark
  *       t:    the client's two-minute refresh count, only to make a new address
+ *   GET /api/traffic?kind=incident-list&z=10&x=732&y=461
+ *       { incidents, total, checkedAt, source }: the incidents in one
+ *       zoom-10 cell as data, for icons that can be tapped (mapIncidents.ts).
+ *       t: the client's five-minute refresh count.
  *
  * Traffic is the same for everyone at a given moment, so every tile is
  * cached at the edge for two minutes: twenty people looking at Hyderabad at
@@ -64,7 +70,8 @@ const handler: ApiHandler = async (req, res) => {
   const kind = getQueryParam(req, "kind");
 
   if (kind === "status") return ok(res, { available: key.length > 0, source: "TomTom Traffic" });
-  if (!isKind(kind)) return err(res, 400, `'kind' must be status, ${Object.keys(TRAFFIC_STYLES).join(", ")}.`);
+  if (kind === "incident-list") return incidentList(req, res, key);
+  if (!isKind(kind)) return err(res, 400, `'kind' must be status, incident-list, ${Object.keys(TRAFFIC_STYLES).join(", ")}.`);
 
   const z = intParam(getNumberParam(req, "z"), 0, TRAFFIC_MAX_ZOOM);
   const n = z === null ? 0 : 2 ** z;
@@ -93,5 +100,41 @@ const handler: ApiHandler = async (req, res) => {
   res.end(bytes);
   return undefined;
 };
+
+/** A cell's incidents, kept on this server as long as at the edge: the same for everyone who looks. */
+const incidentCache = new TtlCache<{ incidents: MapIncident[]; total: number; checkedAt: string }>(INCIDENT_CACHE_SECONDS * 1000);
+
+/** The live incidents in one zoom-10 cell, as data (see api/_lib/mapIncidents.ts). */
+async function incidentList(req: Parameters<ApiHandler>[0], res: Parameters<ApiHandler>[1], key: string) {
+  const n = 2 ** INCIDENT_CELL_ZOOM;
+  const z = intParam(getNumberParam(req, "z"), INCIDENT_CELL_ZOOM, INCIDENT_CELL_ZOOM);
+  const x = intParam(getNumberParam(req, "x"), 0, n - 1);
+  const y = intParam(getNumberParam(req, "y"), 0, n - 1);
+  if (z === null || x === null || y === null) return err(res, 400, `For incident-list, 'z' must be ${INCIDENT_CELL_ZOOM}, and 'x' and 'y' 0 to ${n - 1}.`);
+  if (!key) return err(res, 503, "Live traffic isn't set up on this site: it has no TomTom key.", "NO_KEY");
+  const rate = limiter.check(getClientIp(req));
+  if (!rate.allowed) return err(res, 429, "Too many traffic requests. Please wait a minute.", "RATE_LIMITED");
+
+  const cacheKey = `${x}/${y}`;
+  let answer = incidentCache.get(cacheKey);
+  if (!answer) {
+    try {
+      const found = await mapIncidentsIn(x, y, key);
+      answer = { ...found, checkedAt: new Date().toISOString() };
+      incidentCache.set(cacheKey, answer);
+    } catch (e) {
+      if (e instanceof TomTomError) {
+        if (e.status === 429) return err(res, 503, "TomTom's free traffic allowance is used up for now.", "TRAFFIC_OVER_LIMIT");
+        if (e.status === 403) return err(res, 502, "TomTom refused this site's key for live incidents.", "TRAFFIC_REFUSED");
+        return err(res, 502, `TomTom's incident service answered ${e.status}.`, "TRAFFIC_UNAVAILABLE");
+      }
+      const timedOut = e instanceof Error && (e.name === "AbortError" || /abort|time/i.test(e.message));
+      if (timedOut) return err(res, 504, "TomTom's traffic service didn't answer in time.", "TRAFFIC_TIMEOUT");
+      return err(res, 502, "TomTom's incident answer couldn't be read.", "TRAFFIC_UNAVAILABLE");
+    }
+  }
+  res.setHeader("Cache-Control", `public, max-age=60, s-maxage=${INCIDENT_CACHE_SECONDS}, stale-while-revalidate=60`);
+  return ok(res, { cell: { z: INCIDENT_CELL_ZOOM, x, y }, incidents: answer.incidents, total: answer.total, checkedAt: answer.checkedAt, source: LIVE_SOURCE });
+}
 
 export default withMaintenanceGuard(withEdgeCache(TRAFFIC_EDGE_SECONDS, 60)(handler));

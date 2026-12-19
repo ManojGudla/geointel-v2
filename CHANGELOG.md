@@ -1,5 +1,33 @@
 # Changelog
 
+## v3.7.38
+
+Reported 19 December 2026 with screenshots of a hazy map: "white color layer
+is coming in all layers and real time incidents also not working".
+
+### Fixed
+- **The white haze over the map is gone.** With "Show real weather over the
+  map" on (Settings), the whole map, its zoom buttons and the place pin were
+  washed 42% towards white, on every basemap and with every layer. The
+  weather's drawing surface had no fixed size, so on a screen scaled above
+  100% (125% is common on Windows laptops) it grew 1.25 times bigger every
+  time it resized, until the browser gave up on it and painted it solid
+  white. It is now exactly the size of the map, and sits under the map's
+  own buttons. The weather itself still draws: soft clouds when it's cloudy,
+  rain when it rains.
+
+### Added
+- **Live incidents you can see and tap.** With Live traffic on, each road
+  closure, accident, flooded road, lane closure, road works and hazard in
+  view has an icon from a city view in (zoom 11), and queues from zoom 13.
+  Tap one for what it is, where ("Closed, from Narayanguda Main Road to
+  Himayat Nagar Street No 12"), the delay it adds, how much road, since when
+  and until when; its stretch of road is drawn in red. Before, they were only
+  thin red lines that looked just like the traffic colours.
+- **Live incidents in the Layers panel**, under Live traffic: how many of each
+  are in view, the five most important by name (tap one to go to it), what
+  each icon means, and when TomTom was last asked (every five minutes).
+
 ## v3.7.37
 
 Reported 19 December 2026 with a screenshot of Begum Bazar in Hyderabad.

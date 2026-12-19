@@ -284,3 +284,77 @@
 .measure-point-marker.maplibregl-marker-dragging .measure-point-marker__dot {
   transform: scale(1.35);
 }
+
+/*
+  A live incident's card (features/live/incidentCard.ts), in MapLibre's
+  popup. MapLibre's own popup is white with no text colour of its own, so in
+  the dark theme its words would have come out light on white: the card takes
+  the theme's surface and text colours, and its pointer follows.
+*/
+.map-view .incident-popup .maplibregl-popup-content {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md);
+}
+
+.map-view .incident-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.map-view .incident-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.map-view .incident-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--color-surface);
+}
+
+.map-view .incident-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.map-view .incident-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.map-view .incident-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--color-surface);
+}
+
+.map-view .incident-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--color-surface);
+}
+
+.map-view .incident-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--color-surface);
+}
+
+.map-view .incident-popup .maplibregl-popup-close-button {
+  padding: 2px 7px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
+
+.incident-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 260px;
+  padding-right: 16px;
+}
+
+.incident-card__title {
+  font-size: var(--text-sm);
+}
+
+.incident-card__detail {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.incident-card__facts {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.incident-card__source {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--color-text-faint);
+}

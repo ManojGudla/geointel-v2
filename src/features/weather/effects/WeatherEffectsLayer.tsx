@@ -6,6 +6,7 @@ import { useWeatherEffectStore } from "./weatherEffectStore";
 import { createParticles, shift, step as stepParticles, type Field, type Particle } from "./particles";
 import {
   downgrade,
+  effectCanvasSize,
   effectForWeatherCode,
   initialQuality,
   particleCount,
@@ -30,10 +31,15 @@ interface WeatherCurrentDto {
  *  2. It does not invent weather. If the lookup fails there is no effect and
  *     the toggle says "Weather unavailable" - a decorative shower over a dry
  *     city would be fabricated data on a map people are meant to trust.
- *  3. It does not sit on top of the data. The canvas is between the basemap
- *     and every overlay in the stacking order, is pointer-events: none, and
- *     is capped at a low opacity, so GIS points, routes, analysis results and
- *     labels stay fully readable underneath it.
+ *  3. It does not get in the way of the data. The canvas lies over the map's
+ *     picture (which includes the points, routes and results the map draws)
+ *     but under the map's buttons, the ships and planes, the search bar and
+ *     every panel; it is pointer-events: none, and capped at a low opacity,
+ *     so everything drawn in the map stays readable through it.
+ *
+ * Its size comes from WeatherEffectsLayer.css, never from itself: see
+ * effectCanvasSize (19 December 2026) for the white haze over every layer
+ * that sizing it from itself caused on screens scaled above 100%.
  */
 export function WeatherEffectsLayer() {
   const enabled = useWeatherEffectStore((s) => s.enabled);
@@ -88,15 +94,21 @@ export function WeatherEffectsLayer() {
     qualityRef.current = initialQuality();
 
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      // Capped device-pixel-ratio: on a 3x phone screen a full-viewport
-      // canvas at native resolution costs more than the effect is worth.
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.floor(rect.width * dpr);
-      canvas.height = Math.floor(rect.height * dpr);
+      // The size the map shows the canvas at: its CSS box, pinned to the map
+      // (WeatherEffectsLayer.css), never its own pixel count - see
+      // effectCanvasSize for the white haze that reading it the other way made.
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const size = effectCanvasSize(width, height, window.devicePixelRatio || 1);
+      const field = fieldRef.current;
+      // A notification for a size already in place (the first one always is)
+      // changes nothing, so the particles aren't thrown away and respawned.
+      if (canvas.width === size.width && canvas.height === size.height && field.width === width && field.height === height && field.effect === effect) return;
+      canvas.width = size.width;
+      canvas.height = size.height;
       const ctx = canvas.getContext("2d");
-      ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-      fieldRef.current = { width: rect.width, height: rect.height, effect };
+      ctx?.setTransform(size.scale, 0, 0, size.scale, 0, 0);
+      fieldRef.current = { width, height, effect };
       particlesRef.current = createParticles(fieldRef.current, particleCount(effect, qualityRef.current));
     };
 

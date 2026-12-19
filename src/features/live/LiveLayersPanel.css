@@ -229,3 +229,109 @@
   background-image: repeating-linear-gradient(90deg, transparent 0 4px, rgba(242, 242, 242, 0.9) 4px 7px) !important;
   background-blend-mode: normal;
 }
+
+/* Live incidents in view, under Live traffic (19 December 2026). */
+.live-layers__incidents {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.live-layers__incidents-head {
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.live-layers__incidents-line {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.live-layers__incident-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.live-layers__incident-list button {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.live-layers__incident-list button:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-2);
+}
+
+.live-layers__incident-list button:focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 1px;
+}
+
+.live-layers__incident-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.live-layers__incident-text strong {
+  font-size: var(--text-sm);
+}
+
+.live-layers__incident-text span {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The same sign as on the map: a white disc with the kind's coloured ring. */
+.live-layers__incident-sign {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid;
+  border-radius: 50%;
+  background: #ffffff;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.live-layers__incident-legend {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: var(--text-xs);
+  color: var(--color-text);
+}
+
+.live-layers__incident-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

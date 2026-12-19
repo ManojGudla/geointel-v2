@@ -1,9 +1,23 @@
 .weather-fx {
   position: absolute;
   inset: 0;
-  /* Above the map canvas, BELOW every panel, control, marker popup and the
-     search bar. The data always wins. */
-  z-index: 2;
+  /* The size it shows at, pinned to the map's box. A canvas is a replaced
+     element: absolutely positioned with no width or height, it shows at its
+     own pixel count, not stretched by "inset: 0". Without these two lines,
+     WeatherEffectsLayer.tsx set that pixel count from the size it showed at
+     times the screen's scale, which on a screen above 100% made it bigger
+     each time, which resized it again. On a 125% screen it grew 1.25 times a
+     step until the browser gave up on a canvas of hundreds of millions of
+     pixels and painted it solid white: a 42% white haze over every layer
+     (19 December 2026, "white color layer is coming in all layers"). */
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Over the map's picture, under everything drawn on top of it: the map's
+     own buttons (zoom, compass, full screen) sit at z-index 2, the ships and
+     planes at 2, the search bar, panels, chips and the map credit higher
+     still. At 2 it covered the zoom buttons, which came first in the page. */
+  z-index: 1;
   /* Never eats a click. Clicking "through" the weather onto the map is not
      negotiable - the map is the product. */
   pointer-events: none;

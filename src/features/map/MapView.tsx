@@ -28,9 +28,20 @@ import { buildMeasureGeoJSON } from "@/features/measure/measureGeo";
 import { useAnalysisStore } from "@/stores/analysisStore";
 import { analysisToGeoJSON } from "@/features/analysis/analysisGeo";
 import { useLiveLayerStore } from "@/stores/liveLayerStore";
-import { useEarthquakes, useRadarFrame, useTrafficRefresh, useTrafficStatus } from "@/features/live/useLiveLayers";
-import { TRAFFIC_FLOW_MIN_ZOOM, TRAFFIC_INCIDENT_MIN_ZOOM, trafficProblemFor, trafficTileTemplates } from "@/services/live";
-import { earthquakesToGeoJSON } from "@/features/live/liveGeo";
+import { useEarthquakes, useRadarFrame, useTrafficIncidents, useTrafficRefresh, useTrafficStatus } from "@/features/live/useLiveLayers";
+import {
+  INCIDENT_ICON_MIN_ZOOM,
+  QUEUE_ICON_MIN_ZOOM,
+  TRAFFIC_FLOW_MIN_ZOOM,
+  TRAFFIC_INCIDENT_MIN_ZOOM,
+  trafficProblemFor,
+  trafficTileTemplates,
+  type MapIncident,
+} from "@/services/live";
+import { earthquakesToGeoJSON, incidentsToGeoJSON } from "@/features/live/liveGeo";
+import { ensureIncidentIcons } from "@/features/live/incidentIcons";
+import { incidentCardElement } from "@/features/live/incidentCard";
+import { useIncidentFocusStore } from "@/features/live/incidentFocusStore";
 import { useTimelineStore } from "@/stores/timelineStore";
 import { buildGibsTileUrl, GIBS_LAYERS } from "@/features/timeline/gibs";
 import { WAYBACK_ATTRIBUTION, WAYBACK_MAX_ZOOM, waybackTileUrl } from "@/features/timeline/wayback";
@@ -102,6 +113,14 @@ const TRAFFIC_FLOW_SOURCE = "geointel-traffic-flow";
 const TRAFFIC_FLOW_LAYER = "geointel-traffic-flow-layer";
 const TRAFFIC_INCIDENT_SOURCE = "geointel-traffic-incidents";
 const TRAFFIC_INCIDENT_LAYER = "geointel-traffic-incidents-layer";
+/** Live incidents as icons you can tap (useTrafficIncidents), and the road of the one tapped. */
+const INCIDENT_POINTS_SOURCE = "geointel-incident-points";
+const INCIDENT_ICON_LAYER = "geointel-incident-icons";
+const INCIDENT_QUEUE_LAYER = "geointel-incident-queue-icons";
+const INCIDENT_FOCUS_SOURCE = "geointel-incident-focus";
+const INCIDENT_FOCUS_LAYER = "geointel-incident-focus-line";
+const INCIDENT_LAYERS = [INCIDENT_ICON_LAYER, INCIDENT_QUEUE_LAYER];
+const NO_INCIDENTS: MapIncident[] = [];
 
 /**
  * RainViewer stops serving real radar tiles past a fairly low zoom - and
@@ -535,6 +554,50 @@ function addOverlaySources(map: MapLibreMap) {
     // renders. The line/polygon preview stays a GL layer since it's meant
     // to drape along the ground, not sit as a discrete always-on-top mark.
   }
+
+  // Live incidents (19 December 2026: "real time incidents also not
+  // working"). TomTom's incident tiles are thin lines that read as one more
+  // traffic colour; these give each closure, accident, flooded road, lane
+  // closure, works and hazard an icon from a city view in, and each queue one
+  // nearer, over everything else drawn. Tapping an icon opens its card and
+  // draws its stretch of road. The road goes under 3D buildings (see the
+  // measurement note above); the icons go on top.
+  if (!map.getSource(INCIDENT_FOCUS_SOURCE)) {
+    map.addSource(INCIDENT_FOCUS_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer(
+      {
+        id: INCIDENT_FOCUS_LAYER,
+        type: "line",
+        source: INCIDENT_FOCUS_SOURCE,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#d92d20", "line-width": 7, "line-opacity": 0.8 },
+      },
+      map.getLayer(BUILDINGS_LAYER) ? BUILDINGS_LAYER : undefined
+    );
+  }
+  if (!map.getSource(INCIDENT_POINTS_SOURCE)) {
+    ensureIncidentIcons(map);
+    map.addSource(INCIDENT_POINTS_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: "Traffic © TomTom" });
+    // Queues first, so they sit under the rest and give way to them: where
+    // two would overlap, MapLibre places the upper layer's icon first.
+    map.addLayer({
+      id: INCIDENT_QUEUE_LAYER,
+      type: "symbol",
+      source: INCIDENT_POINTS_SOURCE,
+      minzoom: QUEUE_ICON_MIN_ZOOM,
+      filter: ["==", ["get", "kind"], "jam"],
+      layout: { "icon-image": ["get", "icon"], "icon-size": 0.8, "icon-allow-overlap": false, "icon-padding": 2 },
+    });
+    // Closures and the rest always show, stacked by importance where they meet.
+    map.addLayer({
+      id: INCIDENT_ICON_LAYER,
+      type: "symbol",
+      source: INCIDENT_POINTS_SOURCE,
+      minzoom: INCIDENT_ICON_MIN_ZOOM,
+      filter: ["!=", ["get", "kind"], "jam"],
+      layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "symbol-sort-key": ["get", "rank"] },
+    });
+  }
 }
 
 /**
@@ -669,6 +732,15 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     () => (trafficEnabled && trafficAvailable && trafficRefresh !== null ? trafficTileTemplates(trafficRefresh, basemap === "dark") : null),
     [trafficEnabled, trafficAvailable, trafficRefresh, basemap]
   );
+  // Live incidents as icons, only while the traffic itself is drawn.
+  const trafficIncidents = useTrafficIncidents();
+  const incidentList = trafficTiles ? trafficIncidents.incidents : NO_INCIDENTS;
+  const incidentCollection = useMemo(() => incidentsToGeoJSON(incidentList), [incidentList]);
+  // What a tapped icon's card says, read at the moment it is tapped.
+  const incidentsRef = useRef<{ byId: Map<string, MapIncident>; checkedAt?: string }>({ byId: new Map() });
+  incidentsRef.current = { byId: new Map(incidentList.map((i) => [i.id, i])), checkedAt: trafficIncidents.checkedAt };
+  const incidentPopupRef = useRef<maplibregl.Popup | null>(null);
+  const incidentFocus = useIncidentFocusStore((s) => s.focus);
   const lifeOn = useMapLifeStore((s) => s.enabled);
 
   // Dated satellite imagery (features/timeline). Pure URL construction - no
@@ -739,6 +811,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     earthquakes: quakeCollection,
     radarTileUrl,
     trafficTiles,
+    incidents: incidentCollection,
     historyTileUrl,
     historyOpacity,
     historyMaxZoom,
@@ -758,6 +831,7 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     earthquakes: quakeCollection,
     radarTileUrl,
     trafficTiles,
+    incidents: incidentCollection,
     historyTileUrl,
     historyOpacity,
     historyMaxZoom,
@@ -968,8 +1042,9 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
         useMeasureStore.getState().addPoint([e.lngLat.lng, e.lngLat.lat]);
         return;
       }
-      const hits = map.queryRenderedFeatures(e.point, { layers: [GIS_LAYER_POINTS] });
-      if (hits.length > 0) return; // handled by the dedicated layer listener above
+      const tappable = [GIS_LAYER_POINTS, ...INCIDENT_LAYERS].filter((id) => map.getLayer(id));
+      const hits = map.queryRenderedFeatures(e.point, { layers: tappable });
+      if (hits.length > 0) return; // handled by the dedicated layer listeners above
       // A click on a 3D building selects that building, not the ground behind
       // it (see pointInsideFootprint).
       const building = map.getLayer(BUILDINGS_LAYER) ? map.queryRenderedFeatures(e.point, { layers: [BUILDINGS_LAYER] })[0] : undefined;
@@ -990,6 +1065,29 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     map.on("mouseleave", GIS_LAYER_POINTS, () => {
       const mode = useMeasureStore.getState().mode;
       map.getCanvas().style.cursor = mode !== "off" ? "crosshair" : "";
+    });
+
+    // A live incident's icon: its card, not a new place (the map-wide click
+    // below leaves a click on one alone).
+    for (const layer of INCIDENT_LAYERS) {
+      map.on("click", layer, (e) => {
+        if (useMeasureStore.getState().mode !== "off") return;
+        const id = e.features?.[0]?.properties?.id;
+        const incident = typeof id === "string" ? incidentsRef.current.byId.get(id) : undefined;
+        if (incident) openIncidentCard(map, incident, incidentsRef.current.checkedAt, incidentPopupRef);
+      });
+      map.on("mouseenter", layer, () => {
+        if (useMeasureStore.getState().mode !== "off") return;
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", layer, () => {
+        const mode = useMeasureStore.getState().mode;
+        map.getCanvas().style.cursor = mode !== "off" ? "crosshair" : "";
+      });
+    }
+    // A new basemap's style starts without the icons' pictures; MapLibre asks for any it lacks.
+    map.on("styleimagemissing", (e) => {
+      if (String(e.id).startsWith("geointel-incident-")) ensureIncidentIcons(map);
     });
 
     // Panning the map yourself means you want to look somewhere else: stop
@@ -1170,6 +1268,24 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     if (!map) return;
     whenSourceReady(map, QUAKE_SOURCE, () => syncEarthquakes(map, quakeCollection));
   }, [quakeCollection]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    whenSourceReady(map, INCIDENT_POINTS_SOURCE, () => syncIncidentPoints(map, incidentCollection));
+    // A card left open for an incident that has since cleared would describe a road that is open again.
+    const open = incidentPopupRef.current as (maplibregl.Popup & { incidentId?: string }) | null;
+    if (open?.incidentId && !incidentList.some((i) => i.id === open.incidentId)) open.remove();
+  }, [incidentCollection, incidentList]);
+
+  // An incident picked in the Layers panel's list: go to it and open its card.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !incidentFocus) return;
+    const { incident } = incidentFocus;
+    map.easeTo({ center: [incident.lon, incident.lat], zoom: Math.max(map.getZoom(), 15), duration: 700 });
+    openIncidentCard(map, incident, incidentsRef.current.checkedAt, incidentPopupRef);
+  }, [incidentFocus]);
 
   // Radar creates and destroys its own source, so it has no source to wait
   // on - it only needs the style to be loaded enough to accept addSource.
@@ -1585,6 +1701,8 @@ interface OverlaySnapshot {
   radarTileUrl: string | null;
   /** Live traffic tile addresses, or null when the layer is off or unavailable. */
   trafficTiles: { flow: string; incidents: string } | null;
+  /** Live incidents' icon points. */
+  incidents: GeoJSON.FeatureCollection;
   historyTileUrl: string | null;
   historyOpacity: number;
   historyMaxZoom: number;
@@ -1621,6 +1739,8 @@ function restoreOverlays(map: MapLibreMap, snapshot: OverlaySnapshot) {
   syncEarthquakes(map, snapshot.earthquakes);
   syncRadar(map, snapshot.radarTileUrl);
   syncTraffic(map, snapshot.trafficTiles);
+  ensureIncidentIcons(map);
+  syncIncidentPoints(map, snapshot.incidents);
   syncHistoricalImagery(map, snapshot.historyTileUrl, snapshot.historyOpacity, snapshot.historyMaxZoom, snapshot.historyAttribution);
   syncMe(map, snapshot.me);
 }
@@ -1679,6 +1799,43 @@ function syncAnalysis(map: MapLibreMap, collection: GeoJSON.FeatureCollection) {
 function syncEarthquakes(map: MapLibreMap, collection: GeoJSON.FeatureCollection) {
   const source = map.getSource(QUAKE_SOURCE) as maplibregl.GeoJSONSource | undefined;
   source?.setData(collection);
+}
+
+function syncIncidentPoints(map: MapLibreMap, collection: GeoJSON.FeatureCollection) {
+  const source = map.getSource(INCIDENT_POINTS_SOURCE) as maplibregl.GeoJSONSource | undefined;
+  source?.setData(collection);
+}
+
+/** Opens a live incident's card over its icon (one at a time) and draws its stretch of road. */
+function openIncidentCard(
+  map: MapLibreMap,
+  incident: MapIncident,
+  checkedAt: string | undefined,
+  popupRef: { current: maplibregl.Popup | null }
+) {
+  popupRef.current?.remove();
+  const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "300px", offset: 16, className: "incident-popup" })
+    .setLngLat([incident.lon, incident.lat])
+    .setDOMContent(incidentCardElement(incident, checkedAt));
+  (popup as maplibregl.Popup & { incidentId?: string }).incidentId = incident.id;
+  popup.on("close", () => {
+    if (popupRef.current === popup) popupRef.current = null;
+    syncIncidentFocus(map, null);
+  });
+  popupRef.current = popup;
+  popup.addTo(map);
+  syncIncidentFocus(map, incident);
+}
+
+/** Draws the stretch of road of the incident whose card is open, or clears it. */
+function syncIncidentFocus(map: MapLibreMap, incident: MapIncident | null) {
+  const source = map.getSource(INCIDENT_FOCUS_SOURCE) as maplibregl.GeoJSONSource | undefined;
+  if (!source) return;
+  const line = incident?.line;
+  source.setData({
+    type: "FeatureCollection",
+    features: line && line.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } }] : [],
+  });
 }
 
 /**

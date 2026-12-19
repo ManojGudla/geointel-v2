@@ -171,14 +171,40 @@ const TOMTOM_KINDS: Record<number, { kind: RoadIssueKind; title: string }> = {
 interface TomTomIncident {
   geometry?: { type?: string; coordinates?: unknown };
   properties?: {
+    id?: string;
     iconCategory?: number;
+    magnitudeOfDelay?: number;
     events?: Array<{ description?: string }>;
     from?: string;
     to?: string;
     delay?: number | null;
+    length?: number | null;
     startTime?: string | null;
     endTime?: string | null;
   };
+}
+
+/**
+ * One live incident as TomTom describes it, read the same way for every use:
+ * a route's problems (liveIncidentsAlong) and the map's icons
+ * (mapIncidentsIn).
+ */
+export interface LiveIncident {
+  /** TomTom's own id when it gives one, else one made from what and where it is. */
+  id: string;
+  kind: RoadIssueKind;
+  title: string;
+  /** What TomTom says, and where: "Closed, from Cyber Towers to Hitech City MMTS". */
+  detail?: string;
+  delaySeconds?: number;
+  /** How long a stretch of road it covers, in metres, when TomTom says. */
+  lengthMeters?: number;
+  /** TomTom's magnitudeOfDelay: 0 unknown, 1 minor, 2 moderate, 3 major, 4 not known (closures and works). */
+  magnitude?: number;
+  /** Its own line, or a single point. */
+  line: LonLat[];
+  startTime?: string;
+  endTime?: string;
 }
 
 /** The box around a route, padded, and its area. */
@@ -195,6 +221,67 @@ export function routeBox(route: LonLat[], padMeters = 300): { west: number; sout
 
 const clean = (text: unknown, max: number) => (typeof text === "string" ? text.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 
+/** What is asked of TomTom for each incident. */
+const INCIDENT_FIELDS =
+  "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay,length,startTime,endTime}}}";
+
+/** TomTom's Traffic Incident Details (v5) address for a box: only incidents happening now. */
+export function incidentDetailsUrl(box: { west: number; south: number; east: number; north: number }, key: string): string {
+  return (
+    `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(key)}` +
+    `&bbox=${[box.west, box.south, box.east, box.north].map((n) => n.toFixed(5)).join(",")}` +
+    `&fields=${encodeURIComponent(INCIDENT_FIELDS)}&language=en-GB&timeValidityFilter=present`
+  );
+}
+
+/** A refusal from TomTom, with its status, so a caller can say which kind it was. */
+export class TomTomError extends Error {
+  constructor(readonly status: number) {
+    super(`TomTom answered ${status}`);
+  }
+}
+
+/** The incidents happening now in a box (TomTom allows 10,000 km² a request), in the kinds this site names. */
+export async function liveIncidentsIn(
+  box: { west: number; south: number; east: number; north: number },
+  key: string,
+  fetcher: typeof fetchWithTimeout = fetchWithTimeout
+): Promise<LiveIncident[]> {
+  const response = await fetcher(incidentDetailsUrl(box, key), {}, 8_000);
+  if (!response.ok) throw new TomTomError(response.status);
+  const body = (await response.json()) as { incidents?: TomTomIncident[] };
+  const incidents: LiveIncident[] = [];
+  for (const incident of body.incidents ?? []) {
+    const props = incident.properties ?? {};
+    const known = TOMTOM_KINDS[props.iconCategory ?? -1];
+    if (!known) continue;
+    const coords = incident.geometry?.coordinates;
+    const line: LonLat[] =
+      incident.geometry?.type === "LineString" && Array.isArray(coords)
+        ? (coords as unknown[]).filter((c): c is LonLat => Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number")
+        : incident.geometry?.type === "Point" && Array.isArray(coords) && typeof coords[0] === "number" && typeof coords[1] === "number"
+          ? [coords as LonLat]
+          : [];
+    if (!line.length) continue;
+    const description = clean(props.events?.map((e) => e.description).filter(Boolean).join(", "), 160);
+    const where = [clean(props.from, 80), clean(props.to, 80)].filter(Boolean);
+    const id = clean(props.id, 80) || `${known.kind}:${line[0]![0].toFixed(5)},${line[0]![1].toFixed(5)}:${line.length}`;
+    incidents.push({
+      id,
+      kind: known.kind,
+      title: known.title,
+      detail: [description, where.length === 2 ? `from ${where[0]} to ${where[1]}` : where[0] ? `at ${where[0]}` : ""].filter(Boolean).join(", ") || undefined,
+      ...(typeof props.delay === "number" && props.delay > 0 ? { delaySeconds: Math.round(props.delay) } : {}),
+      ...(typeof props.length === "number" && props.length > 0 ? { lengthMeters: Math.round(props.length) } : {}),
+      ...(typeof props.magnitudeOfDelay === "number" ? { magnitude: props.magnitudeOfDelay } : {}),
+      line,
+      ...(props.startTime ? { startTime: clean(props.startTime, 40) } : {}),
+      ...(props.endTime ? { endTime: clean(props.endTime, 40) } : {}),
+    });
+  }
+  return incidents;
+}
+
 /** Live incidents on the route from TomTom; null when there is no key or the route's box is too big for one request. */
 export async function liveIncidentsAlong(
   route: LonLat[],
@@ -204,44 +291,23 @@ export async function liveIncidentsAlong(
   if (!key) return { issues: [], checked: false, note: "Live closures aren't checked: the site has no traffic provider key." };
   const box = routeBox(route);
   if (box.km2 > MAX_LIVE_BOX_KM2) return { issues: [], checked: false, note: "This route is too long for one live check (about 90 km across at most)." };
-  const fields = "{incidents{type,geometry{type,coordinates},properties{iconCategory,events{description},from,to,delay,startTime,endTime}}}";
-  const url =
-    `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(key)}` +
-    `&bbox=${[box.west, box.south, box.east, box.north].map((n) => n.toFixed(5)).join(",")}` +
-    `&fields=${encodeURIComponent(fields)}&language=en-GB&timeValidityFilter=present`;
-  const response = await fetcher(url, {}, 8_000);
-  if (!response.ok) throw new Error(`TomTom answered ${response.status}`);
-  const body = (await response.json()) as { incidents?: TomTomIncident[] };
   const issues: RoadIssue[] = [];
-  for (const incident of body.incidents ?? []) {
-    const props = incident.properties ?? {};
-    const known = TOMTOM_KINDS[props.iconCategory ?? -1];
-    if (!known) continue;
-    const coords = incident.geometry?.coordinates;
-    const line: LonLat[] =
-      incident.geometry?.type === "LineString" && Array.isArray(coords)
-        ? (coords as unknown[]).filter((c): c is LonLat => Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number")
-        : incident.geometry?.type === "Point" && Array.isArray(coords) && typeof coords[0] === "number"
-          ? [coords as LonLat]
-          : [];
-    if (!line.length) continue;
-    const hit = nearestOnRoute(line, route, ON_ROUTE_M + 25);
+  for (const incident of await liveIncidentsIn(box, key, fetcher)) {
+    const hit = nearestOnRoute(incident.line, route, ON_ROUTE_M + 25);
     if (!hit) continue;
-    const description = clean(props.events?.map((e) => e.description).filter(Boolean).join(", "), 160);
-    const where = [clean(props.from, 80), clean(props.to, 80)].filter(Boolean);
     issues.push({
-      kind: known.kind,
-      title: known.title,
-      detail: [description, where.length === 2 ? `from ${where[0]} to ${where[1]}` : where[0] ? `at ${where[0]}` : ""].filter(Boolean).join(", ") || undefined,
-      ...(typeof props.delay === "number" && props.delay > 0 ? { delaySeconds: Math.round(props.delay) } : {}),
+      kind: incident.kind,
+      title: incident.title,
+      detail: incident.detail,
+      ...(incident.delaySeconds ? { delaySeconds: incident.delaySeconds } : {}),
       lat: hit.point[1],
       lon: hit.point[0],
       alongMeters: hit.alongMeters,
-      ...(line.length > 1 ? { line } : {}),
+      ...(incident.line.length > 1 ? { line: incident.line } : {}),
       live: true,
       source: LIVE_SOURCE,
-      ...(props.startTime ? { startTime: clean(props.startTime, 40) } : {}),
-      ...(props.endTime ? { endTime: clean(props.endTime, 40) } : {}),
+      ...(incident.startTime ? { startTime: incident.startTime } : {}),
+      ...(incident.endTime ? { endTime: incident.endTime } : {}),
     });
   }
   return { issues, checked: true };
