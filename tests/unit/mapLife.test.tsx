@@ -18,6 +18,9 @@ const H = 500;
 function fakeMap(zoom = 13) {
   const handlers = new Map<string, Array<() => void>>();
   const map = {
+    setZoom: (z: number) => {
+      zoom = z;
+    },
     on: (type: string, fn: () => void) => handlers.set(type, [...(handlers.get(type) ?? []), fn]),
     off: (type: string, fn: () => void) => handlers.set(type, (handlers.get(type) ?? []).filter((f) => f !== fn)),
     fire: (type: string) => (handlers.get(type) ?? []).forEach((f) => f()),
@@ -64,7 +67,8 @@ function run(opts: { zoom?: number; water?: LifeDeps["water"]; onStatus?: LifeDe
       life.step();
     }
   };
-  return { life, layer, disturb, advance, fire: (type: string) => (map as unknown as { fire(t: string): void }).fire(type) };
+  const fake = map as unknown as { fire(t: string): void; setZoom(z: number): void };
+  return { life, layer, disturb, advance, fire: (type: string) => fake.fire(type), setZoom: (z: number) => fake.setZoom(z) };
 }
 
 beforeEach(() => {
@@ -133,6 +137,22 @@ describe("ships (MOCK map)", () => {
     fire("moveend");
     advance(2_000);
     expect(life.ships().length).toBe(0);
+    life.stop();
+  });
+
+  it("shows no boats once zoomed out past their level, and brings them back on zooming in", () => {
+    expect(SHIP_MIN_ZOOM).toBe(12);
+    const { life, advance, setZoom } = run({ zoom: 13 });
+    advance(6_000);
+    expect(life.ships().length).toBeGreaterThan(0);
+    setZoom(SHIP_MIN_ZOOM - 0.5);
+    advance(1_200);
+    expect(life.ships().length).toBe(0);
+    advance(6_000);
+    expect(life.ships().length, "none launched while zoomed out").toBe(0);
+    setZoom(13);
+    advance(6_000);
+    expect(life.ships().length).toBeGreaterThan(0);
     life.stop();
   });
 

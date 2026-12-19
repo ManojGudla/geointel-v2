@@ -4,8 +4,9 @@
 
 Reported 18 and 19 December 2026: "ships not coming", "while zooming out
 it is hanging" (a photo showed a container ship stuck on dry land after
-zooming out), "waves before only good now not accurate and realistic", and
-"while ships are moving waves are also not accurate and realistic".
+zooming out), "waves before only good now not accurate and realistic",
+"while ships are moving waves are also not accurate and realistic", and
+"after specific zoom level boats should not be visible".
 
 ### Changed
 - **The waves are back to the look from 18 December morning** (v3.7.27),
@@ -19,6 +20,10 @@ zooming out), "waves before only good now not accurate and realistic", and
   water behind every hull. A tap on a ship still sends one ring out.
 
 ### Fixed
+- **Boats only from zoom level 12 in** (19 December 2026: "after specific
+  zoom level boats should not be visible"). Zoom out past level 12 and every
+  ship fades away; zoom back in and they come again. The hint on the map says
+  so: "Ships show from zoom level 12". Planes still fly at any zoom.
 - **Ships no longer get stuck on land when you zoom out.** A ship is never
   drawn smaller than a readable size, so when a lake shrank to a few pixels
   the ship stayed big and sat on land, turning on the spot and piling up
