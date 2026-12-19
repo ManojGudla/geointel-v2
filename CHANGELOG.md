@@ -1,5 +1,41 @@
 # Changelog
 
+## v3.7.40
+
+Cricket Arena, continued (19 December 2026): more of real cricket, a night
+match, pause, and the menu's music.
+
+### Added
+- **Byes, leg-byes, run-outs, stumpings and hit wicket.** A ball that beats
+  the bat can beat the keeper too (a bye, or four byes; most often off
+  spin), or come off the pad when a shot was played (a leg-bye). Byes and
+  leg-byes are the side's runs: not the batter's, not charged to the bowler,
+  and they don't spoil a maiden. Batters going for a second or a third can
+  be run out at either end, and keep the runs they completed; the bowler
+  doesn't get the wicket. A batter who comes down the track to a spinner
+  and misses can be stumped, and now and then one on the back foot treads
+  on his stumps. As in the Laws, you can still be run out off a no-ball or a
+  free hit, but not stumped. The scorecard says how ("run out (Rao)",
+  "st †Pillai b Desai", "hit wicket b Desai"), and the over shows "1b",
+  "4b" or "1lb".
+- **A night match under the floodlights.** "Ground: Night, under lights"
+  in the menu: a dark sky with a few stars, the four towers glaring, the
+  stands dimmer than the field, a cooler picture with the light from high
+  on the towers.
+- **Pause.** The ❚❚ button (or P, or Esc) pauses between balls, as in a
+  real match: pressed during a delivery, it waits for the ball to finish.
+  Then Resume, How to play, Restart the match or Back to all games. Leaving
+  the tab pauses too, so nobody is bowled at while you're away.
+- **Menu music.** A short loop of our own (a soft pad, a plucked line, a
+  light dhol) under the menu and the toss; it stops when the match starts,
+  and the PLAY sound switch mutes it.
+- **Picture quality.** "Picture: Auto, High, Low or 2D" in the menu. Auto
+  starts sharp and steps down if the device can't keep up; High stays
+  sharp; Low is the lightest for a slow phone; 2D is the simple view.
+- **A loading bar** while the 3D stadium and then the players load (the
+  players are about 1.5 MB), instead of simple figures turning into people
+  with no word.
+
 ## v3.7.39
 
 Asked 19 December 2026: turn the cricket game into Cricket Arena, a whole
