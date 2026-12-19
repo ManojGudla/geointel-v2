@@ -2,10 +2,8 @@ import { useEffect, useRef, type RefObject } from "react";
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import { useMotionPreference } from "@/hooks/useMotionPreference";
 import { useMapStore } from "@/stores/mapStore";
-import { useLocationStore } from "@/stores/locationStore";
 import { rippleWaterAtNow } from "./waterMask";
 import { CELL_PX, DAMPING, WaveField } from "./waveField";
-import { createWaterGl, type WaterGl } from "./waterGl";
 import { onWaterDisturb } from "./waterBus";
 import "./WaterRipples.css";
 
@@ -39,14 +37,6 @@ import "./WaterRipples.css";
  * shore is read from the very tiles the map is drawing (already in the
  * browser), not a coarser level: at street level the coarse one put the
  * shore up to 15 px from where it is drawn, in steps.
- *
- * Later on 18 December, "wave need more realistic ... more interactive": the
- * waves are drawn with WebGL where the browser has it (waterGl.ts), and
- * instead of light laid over the map they bend the map itself, the way you
- * see the bottom through moving water, with the sky's sheen and the sun's
- * glints on top. The map is read in the frame that drew it, and again each
- * time it redraws while the waves run. Without WebGL, the 2D light and shade
- * below are used as before.
  *
  * Cheap by construction: a coarse grid, only the area the waves have
  * reached, no work at all once the water is calm, and the waves are
@@ -93,18 +83,6 @@ export interface WaveDeps {
   cancelFrame: (id: number) => void;
   /** Whether the Standard map is showing, so its own tiles can be read (rippleTileZoom). */
   standardMapOn?: () => boolean;
-  /** The WebGL water for this canvas, or null for the 2D light and shade. Defaults to createWaterGl. */
-  makeGl?: (canvas: HTMLCanvasElement) => WaterGl | null;
-  /** Screen circles the water is not drawn in: the picked place's pin, which stands on the water rather than under it. */
-  keepClear?: (map: MapLibreMap) => Array<{ x: number; y: number; r: number }>;
-}
-
-/** The pin of the picked place: drawn above its point, about 36 px tall. */
-function pinZone(map: MapLibreMap): Array<{ x: number; y: number; r: number }> {
-  const at = useLocationStore.getState().selectedLocation;
-  if (!at) return [];
-  const p = map.project([at.lon, at.lat]);
-  return [{ x: p.x, y: p.y - 18, r: 26 }];
 }
 
 const browserDeps = (): WaveDeps => ({
@@ -112,7 +90,6 @@ const browserDeps = (): WaveDeps => ({
   requestFrame: (cb) => window.requestAnimationFrame(cb),
   cancelFrame: (id) => window.cancelAnimationFrame(id),
   standardMapOn: () => useMapStore.getState().basemap === "standard",
-  keepClear: pinZone,
 });
 
 export interface Waves {
@@ -123,14 +100,9 @@ export interface Waves {
 
 /** Runs the waves on a canvas laid over the map, until stop(). */
 export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: WaveDeps = browserDeps()): Waves {
-  // WebGL water when the browser can make it; a canvas holds one kind of context, so the 2D one only without it.
-  const gl = (deps.makeGl ?? createWaterGl)(canvas);
-  const ctx = gl ? null : canvas.getContext("2d");
+  const ctx = canvas.getContext("2d");
   const buffer = document.createElement("canvas");
-  const bctx = gl ? null : buffer.getContext("2d");
-  /** The map, read in the frame that drew it, as what lies under the water. */
-  const readUnder = () => gl?.setUnder(map.getCanvas());
-  let readingUnder = false;
+  const bctx = buffer.getContext("2d");
   let field: WaveField | null = null;
   let image: ImageData | null = null;
   let frame = 0;
@@ -146,26 +118,10 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     canvas.width = width;
     canvas.height = height;
     field = new WaveField(Math.ceil(width / CELL_PX), Math.ceil(height / CELL_PX));
-    if (gl) {
-      gl.resize(width, height, field.w, field.h);
-      return;
-    }
     buffer.width = field.w;
     buffer.height = field.h;
     image = bctx ? bctx.createImageData(field.w, field.h) : null;
     ctx?.clearRect(0, 0, width, height);
-  };
-
-  /** Keeps the picture of the map current while the waves run: each time the map redraws, it is read again. */
-  const watchMap = (on: boolean) => {
-    if (!gl || on === readingUnder) return;
-    readingUnder = on;
-    if (on) {
-      map.on("render", readUnder);
-      map.triggerRepaint?.();
-    } else {
-      map.off("render", readUnder);
-    }
   };
 
   const clearAll = () => {
@@ -174,15 +130,9 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     field?.reset();
     image?.data.fill(0);
     ctx?.clearRect(0, 0, canvas.width, canvas.height);
-    watchMap(false);
-    gl?.clear();
   };
 
   const draw = (f: WaveField) => {
-    if (gl) {
-      gl.draw(f, deps.keepClear?.(map), CELL_PX);
-      return;
-    }
     if (!ctx || !bctx || !image || !f.active) return;
     f.shade(image.data);
     const rx = f.minX - 1;
@@ -208,8 +158,6 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
       // Calm: nothing left to draw, and nothing runs until the cursor stirs the water again.
       image?.data.fill(0);
       ctx?.clearRect(0, 0, canvas.width, canvas.height);
-      watchMap(false);
-      gl?.clear();
     }
   };
 
@@ -239,7 +187,6 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     if (travelled < DROP_SPACING_PX) return;
     travelled = 0;
     f.disturb(x / CELL_PX, y / CELL_PX, DROP * (0.85 + 0.3 * dropJitter(x, y)), DROP_RADIUS);
-    watchMap(true);
     if (!frame) frame = deps.requestFrame(tick);
   };
 
@@ -271,7 +218,6 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
     if (cx < 1 || cy < 1 || cx >= f.w - 1 || cy >= f.h - 1) return;
     f.resolveAround(cx, cy, RESOLVE_CELLS, waterCell);
     f.disturb(x / CELL_PX, y / CELL_PX, strength, DROP_RADIUS);
-    watchMap(true);
     if (!frame) frame = deps.requestFrame(tick);
   });
 
@@ -290,7 +236,6 @@ export function startWaves(map: MapLibreMap, canvas: HTMLCanvasElement, deps: Wa
       map.off("resize", onResize);
       offDisturb();
       clearAll();
-      gl?.dispose();
     },
     field: () => field,
   };

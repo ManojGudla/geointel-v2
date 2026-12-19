@@ -276,3 +276,35 @@ describe("the server's water check (MOCK: the tile server is stubbed with the re
     expect(await surfaceAt(2, 2)).toBeNull();
   });
 });
+
+describe("water tiles are downloaded a few at a time (19 December 2026: zooming out hung)", () => {
+  it("never runs more than MAX_DOWNLOADS at once, and finishes them all", async () => {
+    const { MAX_DOWNLOADS, downloadsInFlight, resetWaterMask, rippleWaterAtNow } = await import("@/features/map/waterMask");
+    resetWaterMask();
+    let running = 0;
+    let most = 0;
+    const releases: Array<() => void> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          running++;
+          most = Math.max(most, running);
+          releases.push(() => {
+            running--;
+            resolve(new Response(null, { status: 404 }));
+          });
+        })
+    );
+    // Twenty different tiles asked for at once, as a fast zoom does.
+    for (let i = 0; i < 20; i++) rippleWaterAtNow(17.4 + i * 0.05, 78.4 + i * 0.05, 12);
+    expect(downloadsInFlight().running).toBe(MAX_DOWNLOADS);
+    while (releases.length) {
+      releases.shift()!();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    expect(most).toBeLessThanOrEqual(MAX_DOWNLOADS);
+    expect(downloadsInFlight()).toEqual({ running: 0, waiting: 0 });
+    fetchSpy.mockRestore();
+    resetWaterMask();
+  });
+});

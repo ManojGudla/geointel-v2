@@ -51,19 +51,63 @@ function remember(key: string, pixels: Pixels | null): void {
   if (ready.size > MAX_TILES) ready.delete(ready.keys().next().value as string);
 }
 
+/**
+ * At most this many tile downloads at once, and at most QUEUE_MAX waiting.
+ * Zooming out with ships sailing asks about the water at every zoom level
+ * on the way (19 December 2026: "while zooming out it is hanging"); without
+ * a limit that was dozens of downloads at once from the same server as the
+ * map's own tiles. Past the limit the oldest waiting request is dropped
+ * (not remembered, so it is asked again if it is still wanted).
+ */
+export const MAX_DOWNLOADS = 4;
+const QUEUE_MAX = 24;
+let downloading = 0;
+const waiting: Array<{ start: () => void; drop: () => void }> = [];
+
+function nextDownload(): void {
+  while (downloading < MAX_DOWNLOADS && waiting.length) waiting.shift()!.start();
+}
+
+/** Downloads a tile in turn; undefined if it was dropped from the queue before its turn came. */
+function queued(url: string): Promise<Pixels | null | undefined> {
+  return new Promise((resolve) => {
+    const start = () => {
+      downloading++;
+      void readTile(url)
+        .then(resolve, () => resolve(null))
+        .finally(() => {
+          downloading--;
+          nextDownload();
+        });
+    };
+    if (downloading < MAX_DOWNLOADS) {
+      start();
+      return;
+    }
+    waiting.push({ start, drop: () => resolve(undefined) });
+    if (waiting.length > QUEUE_MAX) waiting.shift()!.drop();
+  });
+}
+
 function loadTile(z: number, x: number, y: number): Promise<Pixels | null> {
   const key = `${z}/${x}/${y}`;
   if (ready.has(key)) return Promise.resolve(ready.get(key) ?? null);
   let job = pending.get(key);
   if (!job) {
-    job = readTile(tileUrl({ z, x, y })).then((pixels) => {
+    job = queued(tileUrl({ z, x, y })).then((pixels) => {
       pending.delete(key);
+      if (pixels === undefined) return null;
       remember(key, pixels);
       return pixels;
     });
     pending.set(key, job);
   }
   return job;
+}
+
+/** For tests: how many downloads are running and waiting. */
+export function downloadsInFlight(): { running: number; waiting: number } {
+  return { running: downloading, waiting: waiting.length };
 }
 
 function judge(pixels: Pixels, px: number, py: number, readCover = false): "water" | "land" | "open" {
@@ -133,4 +177,6 @@ export function rippleWaterAtNow(lat: number, lon: number, z: number): boolean |
 export function resetWaterMask(): void {
   ready.clear();
   pending.clear();
+  waiting.length = 0;
+  downloading = 0;
 }

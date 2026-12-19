@@ -1,5 +1,47 @@
 # Changelog
 
+## v3.7.32
+
+Reported 18 and 19 December 2026: "ships not coming", "while zooming out
+it is hanging" (a photo showed a container ship stuck on dry land after
+zooming out), "waves before only good now not accurate and realistic", and
+"while ships are moving waves are also not accurate and realistic".
+
+### Changed
+- **The waves are back to the look from 18 December morning** (v3.7.27),
+  which you said was better: soft, lit rings in the water. The later version
+  that bent the map picture under the water (v3.7.29) is gone, and with it
+  the second copy of the whole map it kept.
+- **Ships leave a real wake**: two arms of a V spreading at Kelvin's angle
+  (about 19.5 degrees either side, as every ship's wake does), feathered
+  crests, faint waves across the V, churned white water straight behind and
+  a bow wave, all following the ship's turns. No more rings dropped in the
+  water behind every hull. A tap on a ship still sends one ring out.
+
+### Fixed
+- **Ships no longer get stuck on land when you zoom out.** A ship is never
+  drawn smaller than a readable size, so when a lake shrank to a few pixels
+  the ship stayed big and sat on land, turning on the spot and piling up
+  foam. Now, after the map moves, each ship is checked against the new
+  view's water and fades away if it no longer fits; a ship boxed in by land
+  fades away after a moment instead of spinning; new ones come where they
+  fit. Ships fade in when they arrive.
+- **Ships come on a city lake.** A boat used to need a twentieth of the view
+  to be water before one was launched, judged from ten sample points: Hussain
+  Sagar with the city round it is about that much, so ships hardly ever came,
+  and zoomed out a little they never did. Now any water seen in the view is
+  enough for a boat; the lookups sample more points, and a small boat may
+  take a tighter spot on a small lake. Container ships still only where most
+  of the view is sea.
+- **A hint says where to look**: "Zoom in on a lake or the sea to see ships",
+  or "Ships sail on water: move the map to a lake or the sea", while Ships &
+  planes is on and no ship can sail in the view.
+- **Zooming out with ships on.** Ships now hold still while the map moves and
+  nothing asks about the water until it stops: every zoom level on the way
+  out had meant a new set of map tiles to download for the water check, on
+  top of the map's own. Those downloads now run at most four at a time, and
+  a quick zoom cannot queue up a backlog.
+
 ## v3.7.31
 
 Asked 18 December 2026: "cricket game ... need more realistic ... it need

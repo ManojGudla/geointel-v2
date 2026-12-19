@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { MAX_SHIPS, SHIP_MIN_ZOOM, metresPerPixel, shipLengthPx, startMapLife, type LifeDeps } from "@/features/map/life/engine";
+import { KELVIN, MAX_SHIPS, SHIP_MIN_ZOOM, metresPerPixel, shipLengthPx, startMapLife, wakeArm, wakeTrack, type LifeDeps } from "@/features/map/life/engine";
 import { SHIPS } from "@/features/map/life/sprites";
 import { MapLifeToggle } from "@/features/map/life/MapLifeToggle";
 import { useMapLifeStore } from "@/features/map/life/lifeStore";
@@ -16,7 +16,11 @@ const W = 800;
 const H = 500;
 
 function fakeMap(zoom = 13) {
+  const handlers = new Map<string, Array<() => void>>();
   const map = {
+    on: (type: string, fn: () => void) => handlers.set(type, [...(handlers.get(type) ?? []), fn]),
+    off: (type: string, fn: () => void) => handlers.set(type, (handlers.get(type) ?? []).filter((f) => f !== fn)),
+    fire: (type: string) => (handlers.get(type) ?? []).forEach((f) => f()),
     getZoom: () => zoom,
     getContainer: () => ({ clientWidth: W, clientHeight: H }),
     project: ([lng, lat]: [number, number]) => ({ x: (lng - 78) * 1000, y: (17.5 - lat) * 1000 }),
@@ -39,18 +43,20 @@ function dice(seed = 7) {
 const COAST_X = 300;
 const isWater = (lat: number, lng: number) => (lng - 78) * 1000 > COAST_X && lat > 17 && lat < 17.5;
 
-function run(opts: { zoom?: number; water?: LifeDeps["water"] } = {}) {
+function run(opts: { zoom?: number; water?: LifeDeps["water"]; onStatus?: LifeDeps["onStatus"] } = {}) {
   let clock = 0;
   const disturb = vi.fn();
   const layer = document.createElement("div");
   const canvas = document.createElement("canvas");
-  const life = startMapLife(fakeMap(opts.zoom), layer, canvas, {
+  const map = fakeMap(opts.zoom);
+  const life = startMapLife(map, layer, canvas, {
     water: opts.water ?? isWater,
     disturbWater: disturb,
     requestFrame: () => 1,
     cancelFrame: () => {},
     now: () => clock,
     random: dice(),
+    onStatus: opts.onStatus,
   });
   const advance = (ms: number) => {
     for (let t = 0; t < ms; t += 16) {
@@ -58,7 +64,7 @@ function run(opts: { zoom?: number; water?: LifeDeps["water"] } = {}) {
       life.step();
     }
   };
-  return { life, layer, disturb, advance };
+  return { life, layer, disturb, advance, fire: (type: string) => (map as unknown as { fire(t: string): void }).fire(type) };
 }
 
 beforeEach(() => {
@@ -86,11 +92,58 @@ describe("ships (MOCK map)", () => {
     life.stop();
   });
 
-  it("pushes the water behind each ship as it sails, so the water ripples in its wake", () => {
+  // 19 December 2026: "while ships are moving waves are also not accurate and realistic". Rings
+  // dropped behind every hull looked like nothing a ship leaves; the wake is now drawn as a real
+  // one is: a V at Kelvin's angle, churned water behind, a bow wave.
+  it("leaves a drawn V wake, not rings in the water, as it sails", () => {
     const { life, disturb, advance } = run();
     advance(20_000);
-    expect(disturb).toHaveBeenCalled();
-    for (const [x] of disturb.mock.calls) expect(x as number).toBeGreaterThan(COAST_X - 40);
+    expect(life.ships().length).toBeGreaterThan(0);
+    expect(disturb).not.toHaveBeenCalled();
+    for (const ship of life.ships()) expect(ship.foam.length).toBeGreaterThan(1);
+    life.stop();
+  });
+
+  it("spreads the wake's arms at Kelvin's angle, about 19.5 degrees either side of the track", () => {
+    // A straight track heading west from the stern at x = 0: points every 4 px.
+    const track = wakeTrack(Array.from({ length: 30 }, (_, i) => ({ x: i * 4, y: 50 })));
+    const beam = 8;
+    for (const side of [-1, 1] as const) {
+      const arm = wakeArm(track, side, beam);
+      for (let i = 0; i < arm.length; i++) {
+        expect(Math.abs(arm[i]!.y - 50)).toBeCloseTo(beam / 2 + i * 4 * Math.tan((19.47 * Math.PI) / 180), 6);
+        expect(arm[i]!.x).toBeCloseTo(i * 4, 6);
+      }
+    }
+    expect(KELVIN).toBeCloseTo(0.3535, 3);
+    // The two arms are on opposite sides.
+    expect(Math.sign(wakeArm(track, -1, beam)[5]!.y - 50)).toBe(-Math.sign(wakeArm(track, 1, beam)[5]!.y - 50));
+  });
+
+  // 19 December 2026: a container ship sitting on dry land after zooming out (the lake had shrunk
+  // to a few pixels; a ship is never drawn smaller than a readable size).
+  it("fades away a ship that no longer fits its water after the map moves", () => {
+    let sea = true;
+    const { life, advance, fire } = run({ water: (lat, lng) => (sea ? isWater(lat, lng) : false) });
+    advance(6_000);
+    const before = life.ships().length;
+    expect(before).toBeGreaterThan(0);
+    fire("movestart");
+    sea = false; // the view after zooming out: that water is now too small to hold the ships
+    fire("moveend");
+    advance(2_000);
+    expect(life.ships().length).toBe(0);
+    life.stop();
+  });
+
+  it("fades away a ship boxed in by land instead of turning on the spot for ever", () => {
+    let sea = true;
+    const { life, advance } = run({ water: (lat, lng) => (sea ? isWater(lat, lng) : false) });
+    advance(6_000);
+    expect(life.ships().length).toBeGreaterThan(0);
+    sea = false;
+    advance(3_000);
+    expect(life.ships().length).toBe(0);
     life.stop();
   });
 
@@ -103,6 +156,64 @@ describe("ships (MOCK map)", () => {
     far.advance(10_000);
     expect(far.life.ships().length).toBe(0);
     far.life.stop();
+  });
+
+  // 18 December 2026: "ships not coming". A city lake is a few per cent of the view (Hussain Sagar
+  // with Hyderabad round it); ships used to need a twentieth of the view to be water before one came.
+  it("puts a boat on a lake that is only a sliver of the view", () => {
+    // A round lake 45 px across the middle-right: under 2% of the view.
+    const lake = (lat: number, lng: number) => Math.hypot((lng - 78) * 1000 - 600, (17.5 - lat) * 1000 - 250) < 45;
+    const { life, advance } = run({ water: lake });
+    let first = -1;
+    for (let k = 0; k < 100 && first < 0; k++) {
+      advance(160);
+      if (life.ships().length) first = k;
+    }
+    expect(first, "a boat within 16 seconds").toBeGreaterThanOrEqual(0);
+    for (const ship of life.ships()) {
+      expect(lake(ship.lat, ship.lng)).toBe(true);
+      // Small craft only: no container ship in a city lake.
+      expect(ship.model.kind === "speed" || ship.model.kind === "sail" || ship.model.kind === "ferry").toBe(true);
+    }
+    life.stop();
+  });
+
+  it("says where to look when no ship can sail: zoom in, or find some water", () => {
+    const seen: string[] = [];
+    const dry = run({ water: () => false, onStatus: (s) => seen.push(s) });
+    dry.advance(5_000);
+    expect(seen.at(-1)).toBe("find-water");
+    dry.life.stop();
+    const far: string[] = [];
+    const zoomedOut = run({ zoom: SHIP_MIN_ZOOM - 1, onStatus: (s) => far.push(s) });
+    zoomedOut.advance(1_000);
+    expect(far.at(-1)).toBe("zoom-in");
+    zoomedOut.life.stop();
+    const wet: string[] = [];
+    const sea = run({ onStatus: (s) => wet.push(s) });
+    sea.advance(5_000);
+    expect(wet).not.toContain("find-water");
+    expect(wet.at(-1)).toBe("ok");
+    sea.life.stop();
+  });
+
+  // 19 December 2026: "while zooming out it is hanging". Every zoom level on the way out meant new
+  // water lookups, and every lookup a tile download.
+  it("holds the ships still and asks nothing about water while the map is moving", () => {
+    const water = vi.fn(isWater);
+    const { life, advance, fire } = run({ water });
+    advance(6_000);
+    expect(life.ships().length).toBeGreaterThan(0);
+    const before = life.ships().map((s) => [s.lng, s.lat]);
+    fire("movestart");
+    water.mockClear();
+    advance(2_000);
+    expect(water).not.toHaveBeenCalled();
+    expect(life.ships().map((s) => [s.lng, s.lat])).toEqual(before);
+    fire("moveend");
+    advance(2_000);
+    expect(water).toHaveBeenCalled();
+    life.stop();
   });
 
   it("draws a ship at its real length when zoomed in, and never smaller than a readable ship", () => {
