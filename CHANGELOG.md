@@ -1,5 +1,24 @@
 # Changelog
 
+## v3.7.36
+
+Reported 19 December 2026 with a photo: "Pop up got stucked and show the
+real time zoom level at any where where it fits".
+
+### Added
+- **The zoom level, live, at the top of the map's buttons**: "ZOOM 12.4"
+  above + and - on a computer, above the compass on a phone. It changes as
+  you zoom, not only when the map stops, so you can watch it reach 12, where
+  ships come. The small "z12.4" in the coordinates pill at the bottom left,
+  which changed only once the map stopped and was hidden on phones, moved
+  here.
+
+### Fixed
+- **The ships hint no longer sticks.** "Ships show from zoom level 12: zoom
+  in on a lake or the sea" stayed in the middle of the map for as long as
+  you were zoomed out. It now shows for five seconds and fades away; the same
+  hint comes back only after 45 seconds.
+
 ## v3.7.35
 
 Asked 19 December 2026: "by default ships and flight need to come if they
