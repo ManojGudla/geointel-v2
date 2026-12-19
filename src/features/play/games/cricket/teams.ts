@@ -1,20 +1,48 @@
-import { BATTING, FIELDING, type Kit } from "./human";
+import { BATTING, FIELDING, type JerseyStyle, type Kit } from "./human";
 
 /**
  * Teams for Super Chase (17 December 2026: "need to get feel like real
- * game"). You bat for the team you pick, in its colours, against another
- * side in theirs, the way a coloured-clothing match looks on television.
- * Names and colours only: no badges, logos or players.
+ * game"; 19 December: "it should look like IPL teams and real jersey").
+ *
+ * Two groups. The maNOWj T20 League is eight city sides of our own: their
+ * own names, badges and patterned kits, the way a franchise league looks on
+ * television. They are deliberately not the IPL's: its team names, logos,
+ * jerseys, sponsors and players belong to the BCCI, the franchises and the
+ * players, and only licensed games may show them. And the national sides,
+ * in their colours. You bat for the team you pick against another side
+ * from the same group.
  */
+export type JerseyPattern = "waves" | "pinstripe" | "diagonal" | "sash" | "hexes" | "chevrons" | "gradient" | "diamonds";
+export type BadgeIcon = "pearl" | "wave" | "drop" | "comet" | "chip" | "cyclone" | "kite" | "gem" | "star";
+
 export interface Team {
   code: string;
   name: string;
   shirt: string;
   shirtDark: string;
   trim: string;
+  /** League sides; national sides are not. */
+  league?: boolean;
+  /** Across the chest. */
+  wordmark?: string;
+  pattern?: JerseyPattern;
+  badge?: BadgeIcon;
 }
 
-export const TEAMS: readonly Team[] = [
+export const LEAGUE_NAME = "maNOWj T20 League";
+
+export const LEAGUE_TEAMS: readonly Team[] = [
+  { code: "HYD", name: "Hyderabad Pearls", shirt: "#0f8b8d", shirtDark: "#0a5e60", trim: "#f2c14e", league: true, wordmark: "PEARLS", pattern: "pinstripe", badge: "pearl" },
+  { code: "VIZ", name: "Vizag Tides", shirt: "#0b3d91", shirtDark: "#082a63", trim: "#ff6f59", league: true, wordmark: "TIDES", pattern: "waves", badge: "wave" },
+  { code: "MUM", name: "Mumbai Monsoons", shirt: "#2e7d5b", shirtDark: "#1d5a40", trim: "#d9e2e8", league: true, wordmark: "MONSOONS", pattern: "diagonal", badge: "drop" },
+  { code: "DEL", name: "Delhi Comets", shirt: "#3b2c85", shirtDark: "#271d5c", trim: "#b5e61d", league: true, wordmark: "COMETS", pattern: "sash", badge: "comet" },
+  { code: "BLR", name: "Bengaluru Bytes", shirt: "#08a4c4", shirtDark: "#056f86", trim: "#111827", league: true, wordmark: "BYTES", pattern: "hexes", badge: "chip" },
+  { code: "CHE", name: "Chennai Cyclones", shirt: "#7a1f2b", shirtDark: "#521520", trim: "#f4e3c1", league: true, wordmark: "CYCLONES", pattern: "chevrons", badge: "cyclone" },
+  { code: "KOL", name: "Kolkata Kites", shirt: "#d9641e", shirtDark: "#9c4512", trim: "#1b3a5c", league: true, wordmark: "KITES", pattern: "gradient", badge: "kite" },
+  { code: "JAI", name: "Jaipur Jewels", shirt: "#a31d3f", shirtDark: "#6f1229", trim: "#f5c542", league: true, wordmark: "JEWELS", pattern: "diamonds", badge: "gem" },
+];
+
+export const NATIONAL_TEAMS: readonly Team[] = [
   { code: "IND", name: "India", shirt: "#1f5fd1", shirtDark: "#163f8f", trim: "#ff9933" },
   { code: "AUS", name: "Australia", shirt: "#f2c200", shirtDark: "#b38f00", trim: "#00843d" },
   { code: "ENG", name: "England", shirt: "#1d3c8f", shirtDark: "#122860", trim: "#cf142b" },
@@ -27,21 +55,37 @@ export const TEAMS: readonly Team[] = [
   { code: "AFG", name: "Afghanistan", shirt: "#1a4fa0", shirtDark: "#11356b", trim: "#d32011" },
 ];
 
-export const DEFAULT_TEAM = "IND";
+/** Every side, league first. */
+export const TEAMS: readonly Team[] = [...LEAGUE_TEAMS, ...NATIONAL_TEAMS];
+
+/** The home side, for someone who has not picked one yet. */
+export const DEFAULT_TEAM = "HYD";
 
 export function teamByCode(code: string | null | undefined): Team {
   return TEAMS.find((t) => t.code === code) ?? TEAMS[0]!;
 }
 
-/** The side you chase against: never your own, and a different one from match to match. */
+/** The side you chase against: from the same group (league or nations), never your own, and different from match to match. */
 export function opponentFor(code: string, seed: number): Team {
-  const others = TEAMS.filter((t) => t.code !== code);
+  const mine = teamByCode(code);
+  const pool = mine.league ? LEAGUE_TEAMS : NATIONAL_TEAMS;
+  const others = pool.filter((t) => t.code !== mine.code);
   return others[Math.abs(Math.floor(seed)) % others.length]!;
+}
+
+/** How a team's shirt is made up, for the 3D view: the pattern, the word across the chest, the badge. */
+export function jerseyOf(team: Team): JerseyStyle {
+  return {
+    pattern: team.pattern ?? "gradient",
+    wordmark: team.wordmark ?? team.name.toUpperCase(),
+    badge: team.badge ?? "star",
+    code: team.code,
+  };
 }
 
 /** Your batter, in your team's colours. */
 export function battingKit(team: Team): Kit {
-  return { ...BATTING, shirt: team.shirt, shirtDark: team.shirtDark, trousers: team.shirt, trousersDark: team.shirtDark, trim: team.trim };
+  return { ...BATTING, shirt: team.shirt, shirtDark: team.shirtDark, trousers: team.shirt, trousersDark: team.shirtDark, trim: team.trim, jersey: jerseyOf(team) };
 }
 
 /** Their bowler and fielders, in theirs. */
@@ -54,6 +98,7 @@ export function fieldingKit(team: Team): Kit {
     trousersDark: team.shirtDark,
     trim: team.trim,
     capColour: team.shirtDark,
+    jersey: jerseyOf(team),
   };
 }
 

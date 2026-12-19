@@ -29,6 +29,16 @@ export interface Kit {
   pads?: boolean;
   gloves?: boolean;
   number?: string;
+  /** The 3D view's shirt: pattern, the word across the chest, the badge. The 2D drawing uses the colours only. */
+  jersey?: JerseyStyle;
+}
+
+export interface JerseyStyle {
+  pattern: "waves" | "pinstripe" | "diagonal" | "sash" | "hexes" | "chevrons" | "gradient" | "diamonds";
+  wordmark: string;
+  badge: "pearl" | "wave" | "drop" | "comet" | "chip" | "cyclone" | "kite" | "gem" | "star";
+  /** The team's code, so each side's players get their own names and numbers. */
+  code: string;
 }
 
 export const FIELDING: Kit = {

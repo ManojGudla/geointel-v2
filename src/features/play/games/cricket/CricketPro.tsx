@@ -34,7 +34,7 @@ import { RoundSummary } from "../../components/RoundSummary";
 import { usePlayStore } from "../../progress/playStore";
 import type { AppliedRound } from "../../progress/applyRound";
 import { sfx, startCrowdAmbience } from "../../sfx";
-import { DEFAULT_TEAM, TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveGraphics, saveTeam, savedDifficulty, savedGraphics, savedTeam, teamByCode, type Graphics } from "./teams";
+import { DEFAULT_TEAM, LEAGUE_NAME, LEAGUE_TEAMS, NATIONAL_TEAMS, battingKit, fieldingKit, opponentFor, saveDifficulty, saveGraphics, saveTeam, savedDifficulty, savedGraphics, savedTeam, teamByCode, type Graphics } from "./teams";
 import type { Cricket3D } from "./three/scene3d";
 import { REPLAY_LEAD_MS, REPLAY_SPEED, replayFrameAt, replayLength, replaySpan, type Replay } from "./replay";
 import "./CricketPro.css";
@@ -1155,11 +1155,20 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
               <label className="cp-pick__team">
                 <span>Bat for</span>
                 <select value={team.code} onChange={(e) => pickTeam(e.target.value)} aria-label="Your team">
-                  {TEAMS.map((t) => (
-                    <option key={t.code} value={t.code}>
-                      {t.name}
-                    </option>
-                  ))}
+                  <optgroup label={LEAGUE_NAME}>
+                    {LEAGUE_TEAMS.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Countries">
+                    {NATIONAL_TEAMS.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
               <div className="play-segmented play-segmented--small" role="group" aria-label="Difficulty">
