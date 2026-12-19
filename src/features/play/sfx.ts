@@ -695,3 +695,118 @@ export function startCrowdAmbience(): () => void {
     return () => undefined;
   }
 }
+
+/*
+  Cricket Arena's menu music (19 December 2026: "background music for
+  menus... mute option"). Our own four-bar loop, made here rather than a
+  recording: A minor, F, C, G at 96 beats a minute, a soft pad, a plucked
+  line over it, a low bass and a light dhol. Quiet under the menu, it stops
+  when the match starts, and the PLAY sound switch mutes it at once.
+*/
+const MUSIC_BEAT = 0.625;
+const MUSIC_CHORDS: ReadonlyArray<readonly [number, number, number]> = [
+  [220, 261.63, 329.63],
+  [174.61, 220, 261.63],
+  [261.63, 329.63, 392],
+  [196, 246.94, 293.66],
+];
+const MUSIC_BASS = [110, 87.31, 130.81, 98];
+/** Which chord note each eighth of the plucked line plays. */
+const MUSIC_LINE = [0, 1, 2, 1, 0, 2, 1, 2];
+
+function padChord(c: AudioContext, out: AudioNode, at: number, dur: number, freqs: readonly number[], level: number) {
+  const t0 = c.currentTime + at;
+  const filter = c.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 1300;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(level, t0 + 0.45);
+  g.gain.setValueAtTime(level, t0 + dur - 0.3);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.35);
+  filter.connect(g).connect(out);
+  for (const f of freqs) {
+    for (const cents of [-7, 7]) {
+      const osc = c.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.value = f;
+      osc.detune.value = cents;
+      osc.connect(filter);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.4);
+    }
+  }
+}
+
+export function startMenuMusic(): () => void {
+  const a = audio();
+  if (!a) return () => undefined;
+  const { ctx: c, out } = a;
+  try {
+    const bus = c.createGain();
+    const on = () => {
+      try {
+        return usePlayStore.getState().soundEnabled;
+      } catch {
+        return false;
+      }
+    };
+    bus.gain.value = on() ? 1 : 0;
+    bus.connect(out);
+    let nextBarAt = c.currentTime + 0.15;
+    let bar = 0;
+    let stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      // A suspended context (no tap yet) doesn't move: nothing piles up meanwhile.
+      while (nextBarAt < c.currentTime + 1.4) {
+        const at = nextBarAt - c.currentTime;
+        const chord = MUSIC_CHORDS[bar % 4]!;
+        padChord(c, bus, at, MUSIC_BEAT * 4, chord, 0.028);
+        const bass = MUSIC_BASS[bar % 4]!;
+        tone(c, bus, { at, type: "sine", from: bass, dur: MUSIC_BEAT * 1.6, gain: 0.07, attack: 0.01 });
+        tone(c, bus, { at: at + MUSIC_BEAT * 2, type: "sine", from: bass, dur: MUSIC_BEAT * 1.6, gain: 0.055, attack: 0.01 });
+        MUSIC_LINE.forEach((n, i) => {
+          // The line rests on the last eighth of every second bar: room to breathe.
+          if (bar % 2 === 1 && i === 7) return;
+          tone(c, bus, { at: at + (i * MUSIC_BEAT) / 2, type: "sine", from: chord[n]! * 2, dur: 0.42, gain: 0.03, attack: 0.004 });
+        });
+        dholBass(c, bus, at + MUSIC_BEAT, 0.04);
+        dholTreble(c, bus, at + MUSIC_BEAT * 3, 0.022);
+        if (bar % 4 === 3) dholTreble(c, bus, at + MUSIC_BEAT * 3.5, 0.018);
+        nextBarAt += MUSIC_BEAT * 4;
+        bar++;
+      }
+    };
+    schedule();
+    const timer = window.setInterval(schedule, 250);
+    let unsubscribe: (() => void) | null = null;
+    try {
+      unsubscribe = usePlayStore.subscribe((state) => {
+        try {
+          bus.gain.setTargetAtTime(state.soundEnabled ? 1 : 0, c.currentTime, 0.05);
+        } catch {
+          /* closed */
+        }
+      });
+    } catch {
+      unsubscribe = null;
+    }
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearInterval(timer);
+      unsubscribe?.();
+      try {
+        bus.gain.cancelScheduledValues(c.currentTime);
+        bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), c.currentTime);
+        bus.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.6);
+        window.setTimeout(() => bus.disconnect(), 900);
+      } catch {
+        /* already stopped */
+      }
+    };
+  } catch {
+    return () => undefined;
+  }
+}
