@@ -48,6 +48,36 @@
   z-index: 20;
 }
 
+/* The live zoom level, at the top of the map's button column (ZoomLevelControl.ts): as wide as the
+   buttons under it, its box from the theme's control style (.maplibregl-ctrl-group). */
+.map-view .zoom-level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 29px;
+  padding: 4px 0;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  cursor: default;
+  user-select: none;
+}
+
+.map-view .zoom-level__label {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.map-view .zoom-level__value {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--color-brand-text);
+}
+
 /* Marker-drop: the selected-location pin (MapView.tsx's markerRef) drops
    in from above with a slight settle rather than just appearing. Animates
    the marker's inner SVG, not the outer .maplibregl-marker div - that div's
@@ -116,6 +146,20 @@
   .map-view .maplibregl-ctrl-group button {
     width: 44px;
     height: 44px;
+  }
+
+  /* Above the compass, as wide as it. */
+  .map-view .zoom-level {
+    width: 44px;
+    padding: 5px 0;
+  }
+
+  .map-view .zoom-level__label {
+    font-size: 9px;
+  }
+
+  .map-view .zoom-level__value {
+    font-size: 14px;
   }
 }
 

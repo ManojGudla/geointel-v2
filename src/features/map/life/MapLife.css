@@ -8,7 +8,8 @@
   pointer-events: none;
 }
 
-/* Where to look for ships: shown only while there is no water in view or the map is too far out. */
+/* Where to look for ships: for a few seconds when there is no water in view or the map is too far out,
+   then it fades (MapLife.tsx, useTransientHint); the zoom level stays at the top of the map's buttons. */
 .map-life__hint {
   position: absolute;
   left: 50%;
@@ -27,6 +28,19 @@
   transform: translateX(-50%);
   pointer-events: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  animation: map-life-hint-in 220ms ease-out;
+  transition: opacity 400ms ease;
+}
+
+.map-life__hint--leaving {
+  opacity: 0;
+}
+
+@keyframes map-life-hint-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
 }
 
 @media (max-width: 640px) {

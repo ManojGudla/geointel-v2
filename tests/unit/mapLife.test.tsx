@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { KELVIN, MAX_SHIPS, SHIP_MIN_ZOOM, metresPerPixel, shipLengthPx, startMapLife, wakeArm, wakeTrack, type LifeDeps } from "@/features/map/life/engine";
 import { SHIPS } from "@/features/map/life/sprites";
 import { MapLifeToggle } from "@/features/map/life/MapLifeToggle";
 import { useMapLifeStore } from "@/features/map/life/lifeStore";
-import { shipHint } from "@/features/map/life/MapLife";
+import { HINT_AGAIN_MS, HINT_FADE_MS, HINT_SHOW_MS, shipHint, useTransientHint } from "@/features/map/life/MapLife";
 
 /**
  * Ships & planes (for fun), 18 December 2026. MOCK: the map is a flat
@@ -360,5 +360,40 @@ describe("the switch", () => {
     useMapLifeStore.setState({ enabled: false, asked: false });
     useMapLifeStore.getState().setEnabled(true);
     expect(useMapLifeStore.getState().asked).toBe(true);
+  });
+});
+
+// 19 December 2026: "Pop up got stucked". The hint stayed on the map for as long as you were zoomed out.
+describe("the hint about finding ships", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("shows for a few seconds, fades, and is gone", () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(({ text }) => useTransientHint(text), { initialProps: { text: "Zoom in" as string | null } });
+    expect(result.current).toEqual({ text: "Zoom in", leaving: false });
+    act(() => void vi.advanceTimersByTime(HINT_SHOW_MS));
+    expect(result.current).toEqual({ text: "Zoom in", leaving: true });
+    act(() => void vi.advanceTimersByTime(HINT_FADE_MS));
+    expect(result.current.text).toBeNull();
+    // Still zoomed out a minute later: it does not come back on its own.
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(result.current.text).toBeNull();
+  });
+
+  it("goes at once when there is nothing to say, and the same hint comes back only after a while", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ text }) => useTransientHint(text), { initialProps: { text: "Zoom in" as string | null } });
+    rerender({ text: null });
+    expect(result.current.text).toBeNull();
+    // Zoomed out again straight away: not again so soon.
+    rerender({ text: "Zoom in" });
+    expect(result.current.text).toBeNull();
+    // A different hint shows at once.
+    rerender({ text: "Find water" });
+    expect(result.current.text).toBe("Find water");
+    rerender({ text: null });
+    act(() => void vi.advanceTimersByTime(HINT_AGAIN_MS));
+    rerender({ text: "Zoom in" });
+    expect(result.current.text).toBe("Zoom in");
   });
 });

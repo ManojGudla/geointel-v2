@@ -6,6 +6,7 @@ import { withTileFallback } from "./tileFallback";
 import { ensureMapProtocols } from "./mapProtocols";
 import { WaterRipples } from "./WaterRipples";
 import { useMapLifeStore } from "./life/lifeStore";
+import { ZoomLevelControl } from "./ZoomLevelControl";
 
 /** Ships & planes (for fun): on by default, loaded once the map is up (not with its first pictures). */
 const MapLife = lazy(() => import("./life/MapLife"));
@@ -876,6 +877,8 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
       if (import.meta.env.DEV) console.warn("[map]", event.error?.message ?? event);
     });
 
+    // The live zoom level heads the button column (ZoomLevelControl.ts); controls stack in the order they are added.
+    map.addControl(new ZoomLevelControl(), "top-right");
     map.addControl(new NavigationControl({ showCompass: true }), "top-right");
     // Fullscreen the whole map area (map + MapControls + MeasureToolbar +
     // DirectionsPanel + Copilot + teaser), not just the bare canvas -
