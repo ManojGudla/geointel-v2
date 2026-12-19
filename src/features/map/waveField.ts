@@ -286,34 +286,6 @@ export class WaveField {
   }
 
   /**
-   * The surface for the WebGL water (waterGl.ts), one RGBA cell per pixel,
-   * over the rectangle the waves have reached: red and green are the slope
-   * across and down (0.5 is flat; tanh keeps the steepest within range), blue
-   * is how much light the cell shows by its distance from the shore, alpha is
-   * 255 on water and 0 on land or water not mapped yet.
-   */
-  encodeSurface(data: Uint8Array | Uint8ClampedArray): void {
-    if (!this.active) return;
-    const { w, cur, mask, shore } = this;
-    for (let y = this.minY; y <= this.maxY; y++) {
-      for (let i = y * w + this.minX, end = y * w + this.maxX; i <= end; i++) {
-        const o = i * 4;
-        if (mask[i] !== 1) {
-          data[o] = 128;
-          data[o + 1] = 128;
-          data[o + 2] = 0;
-          data[o + 3] = 0;
-          continue;
-        }
-        data[o] = Math.round(127.5 + 127.5 * Math.tanh((cur[i + 1]! - cur[i - 1]!) * TILT_GAIN));
-        data[o + 1] = Math.round(127.5 + 127.5 * Math.tanh((cur[i + w]! - cur[i - w]!) * TILT_GAIN));
-        data[o + 2] = Math.round(255 * SHORE_LIGHT[shore[i]!]!);
-        data[o + 3] = 255;
-      }
-    }
-  }
-
-  /**
    * Light on the water, into an RGBA image one pixel per cell: a sheen where
    * the surface tilts towards the light (from the upper left) or rises in a
    * crest, a deeper blue where it tilts away or dips, clear where it is flat
