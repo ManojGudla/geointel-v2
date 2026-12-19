@@ -1,17 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "@/features/play/lib/random";
-import { resolveShot, shotFromKey, shotFromSwipe, suitedDirections, applyWide, applyNoBall, isNoBall, protectFromDismissal, NO_BALL_CHANCE } from "@/features/play/games/cricket/shots";
+import { angleFor, resolveShot, shotFromKey, shotFromSwipe, suitedDirections, applyWide, applyNoBall, isNoBall, protectFromDismissal, NO_BALL_CHANCE } from "@/features/play/games/cricket/shots";
 import type { Delivery } from "@/features/play/games/cricket/timing";
 
 const ball = (length: Delivery["length"], forgiveness = 1): Delivery => ({ bowler: "medium", length, travelMs: 1200, forgiveness, speedKph: 60 });
 
 describe("shot input", () => {
   it("reads swipes: left off side, right leg side, down defends, long goes over the top", () => {
-    expect(shotFromSwipe(-80, -20, false)).toEqual({ dir: "off", kind: "ground" });
-    expect(shotFromSwipe(80, -20, false)).toEqual({ dir: "leg", kind: "ground" });
-    expect(shotFromSwipe(0, -60, false)).toEqual({ dir: "straight", kind: "ground" });
+    expect(shotFromSwipe(-80, -20, false)).toMatchObject({ dir: "off", kind: "ground" });
+    expect(shotFromSwipe(80, -20, false)).toMatchObject({ dir: "leg", kind: "ground" });
+    expect(shotFromSwipe(0, -60, false)).toMatchObject({ dir: "straight", kind: "ground" });
     expect(shotFromSwipe(5, 70, false).kind).toBe("defend");
     expect(shotFromSwipe(-200, -60, false).kind).toBe("loft");
+    // The swipe aims the shot too: degrees from straight, the off side (left) positive.
+    expect(shotFromSwipe(-80, -20, false).aim).toBeCloseTo(76, 0);
+    expect(shotFromSwipe(80, -20, false).aim).toBeCloseTo(-76, 0);
+    expect(shotFromSwipe(0, -60, false).aim).toBeCloseTo(0, 5);
+    expect(shotFromSwipe(-50, -50, false).aim).toBeCloseTo(45, 5);
+    // Too short to aim: the timing places it.
+    expect(shotFromSwipe(-20, -10, false).aim).toBeUndefined();
+  });
+
+  it("places the shot where it was aimed, or by the timing: early to the leg side of the arc, late to the off", () => {
+    const rng = createRng("aim");
+    for (let i = 0; i < 50; i++) {
+      // A swipe at cover (50 degrees): within 5 either way.
+      expect(Math.abs(angleFor({ dir: "off", kind: "ground", aim: 50 }, rng) - 50)).toBeLessThanOrEqual(5);
+      // Aimed past the side's arc: kept inside it.
+      expect(angleFor({ dir: "off", kind: "ground", aim: 170 }, rng)).toBeLessThanOrEqual(108);
+    }
+    const early = angleFor({ dir: "off", kind: "ground" }, createRng("t"), -1);
+    const late = angleFor({ dir: "off", kind: "ground" }, createRng("t"), 1);
+    expect(early).toBeLessThan(late);
+    // On the leg side the same: early squarer (more negative), late straighter.
+    expect(angleFor({ dir: "leg", kind: "ground" }, createRng("u"), -1)).toBeLessThan(angleFor({ dir: "leg", kind: "ground" }, createRng("u"), 1));
   });
 
   it("reads keys, with Shift to loft", () => {

@@ -1,5 +1,5 @@
 import type { Rng } from "../../lib/random";
-import { contactFor, type Aim, type BallResult, type Contact, type Delivery, type Length, type MatchState, type Outcome } from "./timing";
+import { CONTACT_WINDOWS as WINDOWS, contactFor, type Aim, type BallResult, type Contact, type Delivery, type Length, type MatchState, type Outcome } from "./timing";
 
 /**
  * Shot selection for the broadcast-view cricket game.
@@ -22,6 +22,12 @@ export type ShotKind = "defend" | "ground" | "loft";
 export interface Shot {
   dir: ShotDir;
   kind: ShotKind;
+  /**
+   * Where a swipe pointed, in degrees from straight (off side positive): the
+   * ball goes there, within the side the swipe chose. Without it (a button
+   * or a key), the timing places the ball within that side.
+   */
+  aim?: number;
 }
 
 export const SHOT_KIND_LABEL: Record<ShotKind, string> = {
@@ -39,7 +45,10 @@ export function shotFromSwipe(dx: number, dy: number, loft: boolean): Shot {
   const len = Math.hypot(dx, dy);
   if (dy > 24 && dy > Math.abs(dx) * 1.1) return { dir: "straight", kind: "defend" };
   const dir: ShotDir = len < 16 ? "straight" : dx < -Math.abs(dy) * 0.45 ? "off" : dx > Math.abs(dy) * 0.45 ? "leg" : "straight";
-  return { dir, kind: loft || len > 150 ? "loft" : "ground" };
+  const shot: Shot = { dir, kind: loft || len > 150 ? "loft" : "ground" };
+  // A long enough swipe aims the shot: up the screen is straight, left is the off side.
+  if (len >= 40) shot.aim = (Math.atan2(-dx, -dy) * 180) / Math.PI;
+  return shot;
 }
 
 /** Keyboard: arrows or WASD pick the side, Space plays straight, S/Down defends, Shift lofts. */
@@ -122,12 +131,29 @@ function between(rng: Rng, a: number, b: number) {
   return a + rng.next() * (b - a);
 }
 
-/** The aerial angle for a direction: straight is 0, off side positive. */
-function angleFor(dir: ShotDir, rng: Rng, edge = false): number {
+/** Each side's arc, in degrees from straight (off side positive). */
+const SIDE_ARC: Record<ShotDir, readonly [number, number]> = { off: [32, 108], straight: [-16, 16], leg: [-108, -32] };
+
+/**
+ * The aerial angle for a shot: straight is 0, off side positive.
+ *
+ * Accurate rather than random (19 December 2026: "need more accuracy"): it
+ * used to be anywhere in the side's 65 degrees. Now a swipe's own angle is
+ * where the ball goes, a few degrees either way; and with a button or a
+ * key the timing places it, as a real bat does: early sends it to the leg
+ * side of the arc (a straighter off drive, a squarer flick), late to the
+ * off (a squarer cut, a straighter on drive). `lateness` is -1 (early) to 1.
+ */
+export function angleFor(shot: Shot, rng: Rng, lateness = 0, edge = false): number {
+  const dir = shot.dir;
   if (edge) return dir === "leg" ? -between(rng, 140, 165) : between(rng, 140, 165);
-  if (dir === "off") return between(rng, 35, 100);
-  if (dir === "leg") return -between(rng, 35, 100);
-  return between(rng, -14, 14);
+  const [lo, hi] = SIDE_ARC[dir];
+  const jitter = between(rng, -5, 5);
+  if (shot.aim !== undefined && Number.isFinite(shot.aim)) return Math.min(hi, Math.max(lo, shot.aim + jitter));
+  const late = Math.max(-1, Math.min(1, lateness));
+  const mid = (lo + hi) / 2;
+  const half = (hi - lo) / 2 - 6;
+  return Math.min(hi, Math.max(lo, mid + late * half + jitter));
 }
 
 const BOWLED_CHANCE: Record<Length, number> = { yorker: 0.92, full: 0.8, good: 0.6, short: 0.2, bouncer: 0.05 };
@@ -158,6 +184,8 @@ export function resolveShot(offsetMs: number | null, delivery: Delivery, shot: S
 
   const suited = suitedDirections(delivery.length, lineX).includes(shot.dir);
   let contact = contactFor(offsetMs, delivery);
+  // How early (-1) or late (1) the bat met the ball, against the "good" window: it places the shot.
+  const lateness = offsetMs / Math.max(1, WINDOWS.good * delivery.forgiveness);
   if (!suited && !options.anyDirection) contact = DOWNGRADE[contact];
   const name = shotName(shot, delivery.length);
   const timing = contact === "perfect" || contact === "great" ? "" : offsetMs < 0 ? " (early)" : " (late)";
@@ -182,16 +210,16 @@ export function resolveShot(offsetMs: number | null, delivery: Delivery, shot: S
   if (contact === "edge") {
     const caughtChance = shot.kind === "loft" ? 0.5 : shot.kind === "defend" ? 0.14 : shot.dir === "off" ? 0.38 : 0.22;
     if (rng.next() < caughtChance) {
-      if (shot.kind === "loft") return r("out", "Top edge, skied. Caught", { angle: angleFor(shot.dir, rng), distance: between(rng, 0.3, 0.6), airborne: true }, "caught");
+      if (shot.kind === "loft") return r("out", "Top edge, skied. Caught", { angle: angleFor(shot, rng, lateness), distance: between(rng, 0.3, 0.6), airborne: true }, "caught");
       return r("out", "Edged. Caught behind", { angle: between(rng, 172, 180) * (rng.next() < 0.5 ? 1 : -1), distance: 0.08, airborne: true }, "caught-behind");
     }
     const roll = rng.next();
-    if (roll < 0.25) return r(4, "Thick edge, runs away for four", { angle: angleFor(shot.dir, rng, true), distance: 1.02, airborne: false });
-    if (roll < 0.6) return r(1, "Edged for a single", { angle: angleFor(shot.dir, rng, true), distance: 0.35, airborne: false });
-    return r(0, "Inside edge, no run", { angle: angleFor(shot.dir, rng, true), distance: 0.1, airborne: false });
+    if (roll < 0.25) return r(4, "Thick edge, runs away for four", { angle: angleFor(shot, rng, 0, true), distance: 1.02, airborne: false });
+    if (roll < 0.6) return r(1, "Edged for a single", { angle: angleFor(shot, rng, 0, true), distance: 0.35, airborne: false });
+    return r(0, "Inside edge, no run", { angle: angleFor(shot, rng, 0, true), distance: 0.1, airborne: false });
   }
 
-  const angle = angleFor(shot.dir, rng);
+  const angle = angleFor(shot, rng, lateness);
 
   if (shot.kind === "defend") {
     if ((contact === "perfect" || contact === "great") && rng.next() < 0.3) return r(1, "Dabbed into the gap for one", { angle, distance: 0.3, airborne: false });
