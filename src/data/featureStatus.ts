@@ -69,7 +69,7 @@ export const FEATURE_STATUS: FeatureCategory[] = [
       {
         name: "Ships & planes (for fun)",
         status: "live",
-        note: "Layers \u2192 Just for fun. Decoration, not real vessels or flights: ships sail only on water and steer clear of land, with foam behind them and, on a computer, ripples in the water; planes cross with shadows and contrails. Tap one.",
+        note: "On by default; switch it off in Layers \u2192 Just for fun (remembered on the device). Decoration, not real vessels or flights: ships sail only on water and steer clear of land, with foam behind them and, on a computer, ripples in the water; planes cross with shadows and contrails. Tap one.",
       },
       {
         name: "Live traffic layer",

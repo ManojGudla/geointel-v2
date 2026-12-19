@@ -5,6 +5,7 @@ import { KELVIN, MAX_SHIPS, SHIP_MIN_ZOOM, metresPerPixel, shipLengthPx, startMa
 import { SHIPS } from "@/features/map/life/sprites";
 import { MapLifeToggle } from "@/features/map/life/MapLifeToggle";
 import { useMapLifeStore } from "@/features/map/life/lifeStore";
+import { shipHint } from "@/features/map/life/MapLife";
 
 /**
  * Ships & planes (for fun), 18 December 2026. MOCK: the map is a flat
@@ -77,7 +78,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  useMapLifeStore.setState({ enabled: false });
+  useMapLifeStore.setState({ enabled: false, asked: false });
+  localStorage.clear();
 });
 
 describe("ships (MOCK map)", () => {
@@ -314,11 +316,49 @@ describe("the switch", () => {
   it("says what this is in the same breath: decoration, not real ships or flights", () => {
     // No request for less motion.
     window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    useMapLifeStore.setState({ enabled: true, asked: false });
     render(<MapLifeToggle />);
     expect(screen.getByText(/Decoration only: these are not real ships or flights/)).toBeTruthy();
     const box = screen.getByLabelText(/Ships & planes/) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(useMapLifeStore.getState().enabled).toBe(false);
     expect(box.checked).toBe(false);
     fireEvent.click(box);
     expect(useMapLifeStore.getState().enabled).toBe(true);
+  });
+
+  // 19 December 2026: "by default ships and flight need to come if they want they can stop".
+  it("has ships and planes on for someone who has never touched the switch", async () => {
+    localStorage.clear();
+    vi.resetModules();
+    const fresh = await import("@/features/map/life/lifeStore");
+    expect(fresh.useMapLifeStore.getState().enabled).toBe(true);
+  });
+
+  it("keeps them off, next visit too, for someone who switched them off", async () => {
+    localStorage.clear();
+    vi.resetModules();
+    const first = await import("@/features/map/life/lifeStore");
+    first.useMapLifeStore.getState().setEnabled(false);
+    vi.resetModules();
+    const nextVisit = await import("@/features/map/life/lifeStore");
+    expect(nextVisit.useMapLifeStore.getState().enabled).toBe(false);
+    // And on again when switched back on.
+    nextVisit.useMapLifeStore.getState().setEnabled(true);
+    vi.resetModules();
+    const third = await import("@/features/map/life/lifeStore");
+    expect(third.useMapLifeStore.getState().enabled).toBe(true);
+  });
+
+  it("tells only someone who switched ships on where to find them, not everyone who opens the map", () => {
+    expect(shipHint("zoom-in", false)).toBeNull();
+    expect(shipHint("find-water", false)).toBeNull();
+    expect(shipHint("zoom-in", true)).toBe(`Ships show from zoom level ${SHIP_MIN_ZOOM}: zoom in on a lake or the sea`);
+    expect(shipHint("find-water", true)).toBe("Ships sail on water: move the map to a lake or the sea");
+    expect(shipHint("ok", true)).toBeNull();
+    useMapLifeStore.setState({ enabled: false, asked: false });
+    useMapLifeStore.getState().setEnabled(true);
+    expect(useMapLifeStore.getState().asked).toBe(true);
   });
 });
