@@ -90,11 +90,16 @@ export interface MapLife {
   step(): void;
 }
 
-/** At most this many ships on screen at once, and only from this zoom in: a whole ocean of tiny hulls is noise. */
+/** At most this many ships on screen at once. */
 export const MAX_SHIPS = 6;
-export const SHIP_MIN_ZOOM = 8;
-/** One push of the water for every this many pixels a ship sails: rings close enough to read as one wake. */
-export const WAKE_SPACING_PX = 14;
+/**
+ * Ships only from this zoom level in (19 December 2026: "after specific zoom
+ * level boats should not be visible"). A ship is never drawn smaller than a
+ * readable size, so further out it is far bigger than the water it is on:
+ * zooming out past this level, every ship fades away; zooming back in, they
+ * come again. Planes fly at any zoom.
+ */
+export const SHIP_MIN_ZOOM = 12;
 /** Pixels of sailing between points of the wake's track. */
 const FOAM_SPACING_PX = 4;
 const FOAM_LIFE_MS = 4200;
@@ -616,7 +621,8 @@ export function startMapLife(map: MapLibreMap, layer: HTMLElement, canvas: HTMLC
         deps.onStatus?.(next);
       }
     }
-    if (zoom < SHIP_MIN_ZOOM - 1) for (const ship of [...ships]) removeShip(ship);
+    // Zoomed out past the ships' level: they all fade away, even mid-zoom.
+    if (zoom < SHIP_MIN_ZOOM) for (const ship of ships) ship.leavingAt ??= now;
 
     // After a zoom or a pan: does each ship still fit its water? (Checked for a few seconds, as tiles arrive.)
     const checkFit = !moving && now < fitUntil && now >= nextFit;

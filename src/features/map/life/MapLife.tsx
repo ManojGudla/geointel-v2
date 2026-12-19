@@ -5,7 +5,7 @@ import { useMapStore } from "@/stores/mapStore";
 import { rippleWaterAtNow } from "../waterMask";
 import { rippleTileZoom } from "../WaterRipples";
 import { disturbWater } from "../waterBus";
-import { startMapLife, type LifeStatus } from "./engine";
+import { SHIP_MIN_ZOOM, startMapLife, type LifeStatus } from "./engine";
 import { useMapLifeStore } from "./lifeStore";
 import "./MapLife.css";
 
@@ -53,7 +53,7 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
       {/* 18 December 2026: "ships not coming". Ships only sail on water, so say where to look. */}
       {status !== "ok" && (
         <p className="map-life__hint" role="status">
-          <span aria-hidden="true">🚢</span> {status === "zoom-in" ? "Zoom in on a lake or the sea to see ships" : "Ships sail on water: move the map to a lake or the sea"}
+          <span aria-hidden="true">🚢</span> {status === "zoom-in" ? `Ships show from zoom level ${SHIP_MIN_ZOOM}: zoom in on a lake or the sea` : "Ships sail on water: move the map to a lake or the sea"}
         </p>
       )}
     </>
