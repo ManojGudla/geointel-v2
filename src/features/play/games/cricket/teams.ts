@@ -161,3 +161,23 @@ export function saveGraphics(g: Graphics): void {
     /* as above */
   }
 }
+
+const FORMAT_KEY = "manowj.cricket.format.v1";
+
+/** Cricket Arena's last chosen number of overs, if it is one of the formats. */
+export function savedFormat<T extends number>(allowed: readonly T[]): T | null {
+  try {
+    const overs = Number(localStorage.getItem(FORMAT_KEY));
+    return (allowed as readonly number[]).includes(overs) ? (overs as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveFormat(overs: number): void {
+  try {
+    localStorage.setItem(FORMAT_KEY, String(overs));
+  } catch {
+    /* the choice just isn't remembered */
+  }
+}

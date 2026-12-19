@@ -256,6 +256,11 @@ const LENGTH_FORGIVENESS: Record<Length, number> = {
 export function nextDelivery(difficulty: Difficulty, rng: Rng): Delivery {
   const length = rng.pick(LENGTHS);
   const bowler = rng.pick(["pace", "medium", "spin"] as BowlerType[]);
+  return makeDelivery(difficulty, bowler, length, rng);
+}
+
+/** A ball of a given type and length at this difficulty's pace (Cricket Arena: the ball you choose to bowl). */
+export function makeDelivery(difficulty: Difficulty, bowler: BowlerType, length: Length, rng: Rng): Delivery {
   const [min, max] = SPEED_RANGE[difficulty];
   const travelMs = Math.round((min + rng.next() * (max - min)) * BOWLER_SPEED[bowler]);
   // A 20m effective pitch length, converted to km/h from the travel time -
@@ -584,18 +589,27 @@ function say(lines: readonly string[], rng?: Rng): string {
  * saying "needs 14 off 6, and that was a dot" tells you what the fact MEANS,
  * which is the difference between watching a scoreboard and being in a match.
  */
-export function commentary(before: MatchState, after: MatchState, result: BallResult, rng?: Rng): string {
+export function commentary(before: MatchState, after: MatchState, result: BallResult, rng?: Rng, batting: "you" | "they" = "you"): string {
   const chase = chaseState(after);
+  // A first innings (Cricket Arena) has no target yet: no chase to talk about, only the score.
+  const setting = !Number.isFinite(after.target);
 
   if (after.runs >= after.target) {
     return after.superOver ? "Won the Super Over!" : "Chased it down. That is the match!";
   }
   if (result.outcome === "out") {
     const left = after.maxWickets - after.wickets;
-    if (left === 0) return "Gone. That is the innings.";
-    return left === 1 ? "Wicket! One wicket left. You cannot lose another." : `Wicket! ${left} left.`;
+    if (left === 0) return setting ? `All out for ${after.runs}. That is the innings.` : "Gone. That is the innings.";
+    return left === 1 ? `Wicket! One wicket left. ${batting === "you" ? "You" : "They"} cannot lose another.` : `Wicket! ${left} left.`;
   }
-  if (after.ballsBowled >= after.totalBalls) return `${chase.runsNeeded} short at the end.`;
+  if (after.ballsBowled >= after.totalBalls) return setting ? `That is the innings: ${after.runs} for ${after.wickets}.` : `${chase.runsNeeded} short at the end.`;
+  if (setting) {
+    if (before.runs < 50 && after.runs >= 50) return "FIFTY! Raise the bat.";
+    if (result.outcome === 6) return say(["Six! That has gone all the way.", "Six! Out of the ground.", "Huge hit. Six more.", "That is massive. Six!"], rng);
+    if (result.outcome === 4) return say(["Four. Beautifully timed.", "Four! Raced away to the rope.", "Four. Nobody was going to stop that.", "Pierced the gap. Four."], rng);
+    if (result.outcome === 0) return say(["Dot ball. Tight from the bowler.", "No run.", "Nothing off that one."], rng);
+    return say([`${after.runs} for ${after.wickets}.`, `Good running. ${after.runs} for ${after.wickets}.`, `They tick it over. ${after.runs} for ${after.wickets}.`], rng);
+  }
 
   const crossedFifty = before.runs < 50 && after.runs >= 50;
   if (crossedFifty) return "FIFTY! Raise the bat.";
