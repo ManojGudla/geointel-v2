@@ -62,6 +62,10 @@ export function PlayHub() {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // A dialog open inside a game closes first: it has its own Escape (hooks/useDialog).
+      const target = event.target instanceof Element ? event.target : null;
+      const inner = target?.closest('[aria-modal="true"]');
+      if (inner && inner !== dialogRef.current) return;
       event.stopPropagation();
       if (view.kind === "hub") close();
       else backToHub();

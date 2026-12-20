@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { useDialog } from "@/hooks/useDialog";
 import { LEAGUE_TEAMS, NATIONAL_TEAMS, type Team } from "./teams";
 import { PITCHES, PITCH_LABEL, PITCH_NOTE, WEATHERS, WEATHER_LABEL, WEATHER_NOTE, type Conditions, type CricketPrefs } from "./prefs";
 
@@ -136,8 +137,10 @@ export function TeamPicker({ team, onTeam }: { team: Team; onTeam: (code: string
 
 /** Before a new match replaces the one you left half-played. */
 export function ConfirmNewMatch(props: { line: string; onResume: () => void; onNew: () => void; onCancel: () => void }) {
+  // A modal keeps its promise: focus in, Tab stays inside, Escape cancels, focus back after.
+  const ref = useDialog({ open: true, onClose: props.onCancel });
   return (
-    <div className="cp-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cp-confirm-title" aria-describedby="cp-confirm-line" onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={ref} className="cp-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cp-confirm-title" aria-describedby="cp-confirm-line" onPointerDown={(e) => e.stopPropagation()}>
       <div className="cp-confirm__box">
         <p className="cp-confirm__title" id="cp-confirm-title">
           Start a new match?
@@ -146,7 +149,7 @@ export function ConfirmNewMatch(props: { line: string; onResume: () => void; onN
           You have a match in progress: <b>{props.line}</b>. A new match replaces it, and it can't be resumed after that.
         </p>
         <div className="cp-confirm__actions">
-          <button type="button" className="cp-start cp-start--resume" onClick={props.onResume} autoFocus>
+          <button type="button" className="cp-start cp-start--resume" onClick={props.onResume}>
             ▶ Resume that match
           </button>
           <button type="button" className="cp-start cp-start--danger" onClick={props.onNew}>
@@ -217,6 +220,7 @@ export function SettingsDialog(props: {
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(props.initial ?? (props.inMatch ? "sound" : "match"));
+  const ref = useDialog({ open: true, onClose: props.onClose });
   const p = props.prefs;
   const set = (k: keyof CricketPrefs) => (on: boolean) => props.onPrefs({ ...p, [k]: on });
   const tabs: Array<[SettingsTab, string]> = [
@@ -226,7 +230,7 @@ export function SettingsDialog(props: {
     ["controls", "Controls"],
   ];
   return (
-    <div className="cp-settings-dlg" role="dialog" aria-modal="true" aria-label="Settings" onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={ref} className="cp-settings-dlg" role="dialog" aria-modal="true" aria-label="Settings" onPointerDown={(e) => e.stopPropagation()}>
       <div className="cp-settings-dlg__box">
         <div className="cp-settings-dlg__top">
           <p className="cp-settings-dlg__title">⚙ Settings</p>

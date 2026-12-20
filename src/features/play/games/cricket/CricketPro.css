@@ -2090,7 +2090,7 @@
   top: 98px;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .cp-cardbtn {
     width: 38px;
     padding: 0;
@@ -2712,20 +2712,14 @@
   justify-content: center;
 }
 
-@media (max-width: 720px) {
+/* One column on a phone (the app's 640px breakpoint), the countries five to a row. */
+@media (max-width: 640px) {
   .cp-setup {
     padding: 14px 12px 12px;
   }
   .cp-setup__grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .cp-matchup__name {
-    max-width: 30vw;
-    font-size: 13px;
-  }
-}
-
-@media (max-width: 420px) {
   .cp-teams__grid--10 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -3421,7 +3415,7 @@
 }
 
 /* A phone: a smaller picture, still bottom left, clear of the field radar and the buttons at the top. */
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .cp-fancam {
     bottom: 96px;
     left: 8px;

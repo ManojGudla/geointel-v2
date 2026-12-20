@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDialog } from "@/hooks/useDialog";
 import { ACHIEVEMENTS, average, type CareerStats, type Records } from "./records";
 import { TeamCrest } from "./ArenaSetup";
 import { teamByCode } from "./teams";
@@ -32,6 +33,7 @@ function overs(balls: number): string {
 
 export function RecordsDialog({ records, teamCode, onClose, onUnlockAll }: { records: Records; teamCode: string; onClose: () => void; onUnlockAll?: () => void }) {
   const [tab, setTab] = useState<"history" | "players" | "achievements">("history");
+  const ref = useDialog({ open: true, onClose });
   const team = teamByCode(teamCode);
   const mine = Object.values(records.players).filter((p) => p.team === teamCode);
   const batters = mine.filter((p) => p.innings > 0).sort((a, b) => b.runs - a.runs || a.number - b.number);
@@ -40,7 +42,7 @@ export function RecordsDialog({ records, teamCode, onClose, onUnlockAll }: { rec
   const won = records.matches.filter((m) => m.result === "won").length;
   const unlocked = ACHIEVEMENTS.filter((a) => records.achievements[a.id]).length;
   return (
-    <div className="cp-settings-dlg cp-records" role="dialog" aria-modal="true" aria-label="Records" onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={ref} className="cp-settings-dlg cp-records" role="dialog" aria-modal="true" aria-label="Records" onPointerDown={(e) => e.stopPropagation()}>
       <div className="cp-settings-dlg__box cp-records__box">
         <div className="cp-settings-dlg__top">
           <p className="cp-settings-dlg__title">🏆 Records</p>
