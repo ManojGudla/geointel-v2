@@ -54,7 +54,8 @@ import {
 import { ArenaMenu, BowlingControls, ControlsGuide, InningsBreak, MilestoneBanner, PausePanel, ScoreStrip, TossPanel, meterAccuracy, type BowlPlan, type Milestone } from "./ArenaUi";
 import { LiveScorecard, ScorecardTable, WinCelebration } from "./ArenaScorecard";
 import { SettingsDialog, StadiumLoader } from "./ArenaSetup";
-import { AchievementToast, RecordsDialog } from "./ArenaRecords";
+import { ALL_UNLOCKED, AchievementToast, RecordsDialog } from "./ArenaRecords";
+import { LONGEST_KEY, endsWithSecretKey, unlockEverything } from "../../secretKey";
 import { addAppearance, addInnings, addMatch, ballAchievements, loadRecords, matchAchievements, playerOfMatch, saveRecords, unlock, type AchievementId, type Records } from "./records";
 import { PITCH_LABEL, WEATHER_LABEL, prefs as currentPrefs, saveConditions, savedConditions, setPrefs as storePrefs, settleConditions, type Conditions, type CricketPrefs } from "./prefs";
 import { clearMatch, loadMatch, saveMatch, type SavedMatch } from "./savedMatch";
@@ -422,7 +423,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const [records, setRecords] = useState<Records>(() => loadRecords());
   const recordsRef = useRef(records);
   recordsRef.current = records;
-  const [toasts, setToasts] = useState<AchievementId[]>([]);
+  // Achievements just won, shown one at a time (and the secret key's one for everything).
+  const [toasts, setToasts] = useState<string[]>([]);
   /** Keeps the records and shows each newly unlocked achievement in turn. */
   const keepRecords = useCallback((next: Records, fresh: readonly AchievementId[] = []) => {
     recordsRef.current = next;
@@ -430,6 +432,29 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     saveRecords(next);
     if (fresh.length) setToasts((q) => [...q, ...fresh]);
   }, []);
+  /** After the secret key: the records as it saved them. */
+  const reloadRecords = useCallback(() => {
+    const next = loadRecords();
+    recordsRef.current = next;
+    setRecords(next);
+  }, []);
+  // The secret key typed anywhere in the game (a box for it is in Records, for phones).
+  const typedKey = useRef("");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("input, textarea, select")) return;
+      typedKey.current = (typedKey.current + e.key).slice(-LONGEST_KEY);
+      if (!endsWithSecretKey(typedKey.current)) return;
+      typedKey.current = "";
+      unlockEverything();
+      reloadRecords();
+      setToasts((q) => [...q, ALL_UNLOCKED]);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reloadRecords]);
   const [gamePrefs, setGamePrefs] = useState<CricketPrefs>(() => currentPrefs());
   const changePrefs = (next: CricketPrefs) => {
     storePrefs(next);
@@ -2155,7 +2180,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             onGuide={() => setGuide(true)}
           />
         )}
-        {recordsOpen && <RecordsDialog records={records} teamCode={team.code} onClose={() => setRecordsOpen(false)} />}
+        {recordsOpen && <RecordsDialog records={records} teamCode={team.code} onClose={() => setRecordsOpen(false)} onUnlockAll={reloadRecords} />}
         {toasts[0] && <AchievementToast key={`${toasts[0]}-${toasts.length}`} id={toasts[0]} />}
         {settingsOpen && (
           <SettingsDialog

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { applyRound, type AppliedRound } from "./applyRound";
+import { ACHIEVEMENTS } from "./achievements";
 import { localDateKey } from "../lib/random";
 import { EMPTY_GAME_STATS, type GameStats, type PlayStats, type RoundResult } from "./types";
 
@@ -99,6 +100,8 @@ interface PlayState {
   recordRound: (result: RoundResult) => AppliedRound;
   statsFor: (gameId: string) => GameStats;
   setSoundEnabled: (on: boolean) => void;
+  /** The secret key: every achievement marked done. Returns the ones that were new. */
+  unlockAll: () => string[];
   reset: () => void;
   clearLastRound: () => void;
 }
@@ -135,6 +138,16 @@ export const usePlayStore = create<PlayState>((set, get) => ({
       /* preference just won't persist */
     }
     set({ soundEnabled: on });
+  },
+
+  unlockAll: () => {
+    const stats = get().stats;
+    const fresh = ACHIEVEMENTS.map((a) => a.id).filter((id) => !stats.unlocked.includes(id));
+    if (fresh.length === 0) return [];
+    const next = { ...stats, unlocked: [...stats.unlocked, ...fresh] };
+    saveStats(next);
+    set({ stats: next });
+    return fresh;
   },
 
   reset: () => {

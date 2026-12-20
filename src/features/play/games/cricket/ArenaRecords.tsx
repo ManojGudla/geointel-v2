@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ACHIEVEMENTS, average, type CareerStats, type Records } from "./records";
 import { TeamCrest } from "./ArenaSetup";
 import { teamByCode } from "./teams";
+import { SecretKeyForm } from "../../components/SecretKey";
 
 /**
  * Records (20 December 2026: "player performance statistics", "match
@@ -29,7 +30,7 @@ function overs(balls: number): string {
   return `${Math.floor(balls / 6)}${balls % 6 ? `.${balls % 6}` : ""}`;
 }
 
-export function RecordsDialog({ records, teamCode, onClose }: { records: Records; teamCode: string; onClose: () => void }) {
+export function RecordsDialog({ records, teamCode, onClose, onUnlockAll }: { records: Records; teamCode: string; onClose: () => void; onUnlockAll?: () => void }) {
   const [tab, setTab] = useState<"history" | "players" | "achievements">("history");
   const team = teamByCode(teamCode);
   const mine = Object.values(records.players).filter((p) => p.team === teamCode);
@@ -164,22 +165,26 @@ export function RecordsDialog({ records, teamCode, onClose }: { records: Records
             </>
           )}
           {tab === "achievements" && (
-            <ul className="cp-achievements">
-              {ACHIEVEMENTS.map((a) => {
-                const at = records.achievements[a.id];
-                return (
-                  <li key={a.id} className={`cp-achievement${at ? " is-on" : ""}`}>
-                    <span className="cp-achievement__icon" aria-hidden="true">
-                      {at ? a.icon : "🔒"}
-                    </span>
-                    <span className="cp-achievement__text">
-                      <b>{a.title}</b>
-                      <small>{at ? `Unlocked ${when(at)}` : a.how}</small>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              {/* Badges for things done: nothing in the game is locked behind them, so no padlocks. */}
+              <ul className="cp-achievements">
+                {ACHIEVEMENTS.map((a) => {
+                  const at = records.achievements[a.id];
+                  return (
+                    <li key={a.id} className={`cp-achievement${at ? " is-on" : ""}`}>
+                      <span className="cp-achievement__icon" aria-hidden="true">
+                        {a.icon}
+                      </span>
+                      <span className="cp-achievement__text">
+                        <b>{a.title}</b>
+                        <small>{at ? `Won ${when(at)}` : `Not yet: ${a.how.charAt(0).toLowerCase()}${a.how.slice(1)}`}</small>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <SecretKeyForm className="play-secret--dark" onUnlocked={() => onUnlockAll?.()} />
+            </>
           )}
         </div>
         <button type="button" className="cp-start cp-settings-dlg__done" onClick={onClose}>
@@ -190,9 +195,12 @@ export function RecordsDialog({ records, teamCode, onClose }: { records: Records
   );
 }
 
-/** A new achievement, for a few seconds over the match. */
+/** The toast for the secret key: everything at once. */
+export const ALL_UNLOCKED = "all";
+
+/** A new achievement, for a few seconds over the match (or the secret key's "everything"). */
 export function AchievementToast({ id }: { id: string }) {
-  const a = ACHIEVEMENTS.find((x) => x.id === id);
+  const a = id === ALL_UNLOCKED ? { icon: "🔑", title: "Secret key: every achievement unlocked" } : ACHIEVEMENTS.find((x) => x.id === id);
   if (!a) return null;
   return (
     <div className="cp-toast" role="status" aria-live="polite">

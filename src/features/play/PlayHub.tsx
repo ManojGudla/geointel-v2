@@ -5,6 +5,7 @@ import { useDialog } from "@/hooks/useDialog";
 import { usePlayStore } from "./progress/playStore";
 import { levelProgress } from "./progress/xp";
 import { ACHIEVEMENTS } from "./progress/achievements";
+import { SecretKeyForm } from "./components/SecretKey";
 import { CATEGORIES, GAMES, findGame, type CategoryId } from "./registry";
 import "./PlayHub.css";
 
@@ -281,20 +282,24 @@ function Profile() {
       <h4>
         Achievements ({stats.unlocked.length}/{ACHIEVEMENTS.length})
       </h4>
+      {/* Badges for things done. Nothing is locked behind them, so no padlocks: one not won yet is a goal. */}
       <ul className="play-achievements">
         {ACHIEVEMENTS.map((a) => {
           const got = stats.unlocked.includes(a.id);
           return (
-            <li key={a.id} className={got ? "unlocked" : "locked"}>
-              <span aria-hidden="true">{got ? a.icon : "🔒"}</span>
+            <li key={a.id} className={got ? "unlocked" : "todo"}>
+              <span aria-hidden="true" className="play-achievements__icon">
+                {a.icon}
+              </span>
               <span>
                 <strong>{a.title}</strong>
-                <em>{a.requirement}</em>
+                <em>{got ? a.requirement : `Not yet: ${a.requirement.charAt(0).toLowerCase()}${a.requirement.slice(1)}`}</em>
               </span>
             </li>
           );
         })}
       </ul>
+      <SecretKeyForm className="play-secret--hub" />
 
       {/* Destructive, so it asks - and it says exactly what goes. */}
       <div className="play-profile__reset">
