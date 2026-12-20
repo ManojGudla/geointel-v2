@@ -2067,7 +2067,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             className="cp-cardbtn"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={openScorecard}
-            aria-label="Scorecard: who's in, who's next, the bowling and both squads"
+            aria-label="Scorecard and squads: who's in and who's next"
             title="Scorecard (C)"
           >
             <span aria-hidden="true">📋</span>
