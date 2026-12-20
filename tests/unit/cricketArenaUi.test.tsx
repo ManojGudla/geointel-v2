@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { SettingsDialog } from "@/features/play/games/cricket/ArenaSetup";
+import { DEFAULT_PREFS } from "@/features/play/games/cricket/prefs";
 import { ArenaMenu, BowlingControls, InningsBreak, METER_PERIOD_MS, PausePanel, ScoreStrip, TossPanel, meterAccuracy, meterPosition, type BowlPlan } from "@/features/play/games/cricket/ArenaUi";
 import { loadProgress, readWithProgress, setLoadProgress, subscribeLoadProgress } from "@/features/play/games/cricket/loadProgress";
 import { newScorecard, recordBall } from "@/features/play/games/cricket/arena";
@@ -53,11 +55,10 @@ describe("the Cricket Arena screens", () => {
       onFormat={() => undefined}
       onDifficulty={() => undefined}
       onTeam={() => undefined}
-      night={false}
-      onNight={() => undefined}
-      picture="auto"
-      pictureOk={true}
-      onPicture={() => undefined}
+      onOpponent={() => undefined}
+      conditions="☀️ Day · any pitch · any sky"
+      onSettings={() => undefined}
+      onRecords={() => undefined}
       onPlay={() => undefined}
       onGuide={() => undefined}
       {...over}
@@ -101,29 +102,86 @@ describe("the Cricket Arena screens", () => {
   });
 
   it("settings hold the ground and the picture; a device without 3D gets no picture choice", () => {
+    // The menu itself keeps no settings: its ⚙ link and the conditions line open the dialog.
+    const onSettings = vi.fn();
+    const { unmount } = render(menu({ onSettings }));
+    expect(screen.queryByRole("group", { name: "Ground" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "⚙ Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /Conditions/ }));
+    expect(onSettings).toHaveBeenCalledTimes(2);
+    unmount();
     const onNight = vi.fn();
     const onPicture = vi.fn();
-    const { rerender } = render(menu({ onNight, onPicture }));
-    expect(screen.queryByRole("group", { name: "Stadium" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "⚙ Settings" }));
+    const onConditions = vi.fn();
+    const onPrefs = vi.fn();
+    const dialog = (over: Partial<Parameters<typeof SettingsDialog>[0]> = {}) => (
+      <SettingsDialog
+        inMatch={false}
+        prefs={DEFAULT_PREFS}
+        onPrefs={onPrefs}
+        soundOn={true}
+        onSound={() => undefined}
+        commentary={false}
+        commentaryOk={true}
+        onCommentary={() => undefined}
+        night={false}
+        onNight={onNight}
+        conditions={{ pitch: "random", weather: "random" }}
+        onConditions={onConditions}
+        picture="auto"
+        pictureOk={true}
+        onPicture={onPicture}
+        onClose={() => undefined}
+        {...over}
+      />
+    );
+    const { rerender } = render(dialog());
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "🌙 Night, under lights" }));
     expect(onNight).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "Dusty" }));
+    expect(onConditions).toHaveBeenCalledWith({ pitch: "dusty", weather: "random" });
+    fireEvent.click(screen.getByRole("tab", { name: "Graphics" }));
     fireEvent.click(screen.getByRole("button", { name: "2D" }));
     expect(onPicture).toHaveBeenCalledWith("2d");
-    rerender(menu({ night: true, picture: "2d", pictureOk: false }));
-    expect(screen.queryByRole("group", { name: "Picture quality" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Controls" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Timing bar" }));
+    expect(onPrefs).toHaveBeenCalledWith({ ...DEFAULT_PREFS, meter: false });
+    rerender(dialog({ night: true, picture: "2d", pictureOk: false }));
+    fireEvent.click(screen.getByRole("tab", { name: "Graphics" }));
+    expect(screen.queryByRole("group", { name: "Picture" })).toBeNull();
+    expect(screen.getByText(/can't draw the 3D ground/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Match" }));
     expect(screen.getByRole("button", { name: "🌙 Night, under lights" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("a half-played match is offered first: resume it, or start a new one", () => {
     const onResume = vi.fn();
     const onDiscard = vi.fn();
-    render(menu({ resume: { line: "HYD 24/1 (1.2 ov) · 2 overs", onResume, onDiscard } }));
+    const onPlay = vi.fn();
+    render(menu({ resume: { line: "HYD 24/1 (1.2 ov) · 2 overs", onResume, onDiscard }, onPlay }));
     expect(screen.getByText("HYD 24/1 (1.2 ov) · 2 overs")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "▶ Resume match" }));
-    expect(onResume).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Start a new one" }));
-    expect(onDiscard).toHaveBeenCalled();
+    expect(onResume).toHaveBeenCalledTimes(1);
+    // A new match asks first, because it replaces the saved one.
+    fireEvent.click(screen.getByRole("button", { name: "▶ New match: toss the coin" }));
+    expect(onPlay).not.toHaveBeenCalled();
+    const ask = screen.getByRole("alertdialog", { name: "Start a new match?" });
+    expect(ask.textContent).toContain("HYD 24/1 (1.2 ov) · 2 overs");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "▶ New match: toss the coin" }));
+    fireEvent.click(screen.getByRole("button", { name: "▶ Resume that match" }));
+    expect(onResume).toHaveBeenCalledTimes(2);
+    expect(onPlay).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "▶ New match: toss the coin" }));
+    expect(onDiscard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start the new match" }));
+    // The saved match goes, then the new one starts.
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Discard it" }));
+    expect(onDiscard).toHaveBeenCalledTimes(2);
   });
 
   it("paused: resume, the guide, a fresh start or the other games", () => {

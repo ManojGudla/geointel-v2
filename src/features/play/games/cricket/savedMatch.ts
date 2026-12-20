@@ -1,4 +1,5 @@
 import type { ArenaMode, InningsSummary, Scorecard, Toss } from "./arena";
+import type { Pitch, Weather } from "./prefs";
 import type { Difficulty, MatchState } from "./timing";
 
 /**
@@ -22,6 +23,8 @@ export interface SavedMatch {
   cards: Array<Scorecard | null>;
   firstInnings: InningsSummary | null;
   toss: Toss | null;
+  /** The pitch and the sky it started with (absent on matches saved before 20 December 2026). */
+  conditions?: { pitch: Pitch; weather: Weather };
 }
 
 const KEY = "manowj.cricket.saved.v1";

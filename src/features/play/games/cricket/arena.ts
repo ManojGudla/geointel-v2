@@ -132,6 +132,12 @@ export interface BowlerCard extends Player {
   maidens: number;
   /** Fast, medium or spin: what every ball of his overs is. Absent on older saved scorecards. */
   style?: BowlerType;
+  /**
+   * His wickets in a row, counted over his own deliveries (his next over too):
+   * three is a hat-trick. A run-out, or any legal ball without a wicket of his,
+   * starts it again; a wide or no-ball in between does not.
+   */
+  streak?: number;
 }
 
 /** A wicket as it fell: "1-23 (Rao, 3.2 ov)". */
@@ -264,6 +270,8 @@ export function recordBall(card: Scorecard, e: BallEvent, ballsBowledAfter: numb
   // Wides and no-balls are charged to the bowler, with everything scored off them.
   bw.runs += batRuns + extras;
   if (legal) bw.balls++;
+  if (e.wicket && !e.runOut) bw.streak = (bw.streak ?? 0) + 1;
+  else if (legal) bw.streak = 0;
   if (e.wicket) {
     if (!e.runOut) bw.wickets++;
     // A run-out: the runs completed first change who is where.
