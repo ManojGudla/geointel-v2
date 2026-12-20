@@ -18,9 +18,11 @@ export interface CricketPrefs {
   meter: boolean;
   /** The line of keys under the buttons. */
   keyHints: boolean;
+  /** The fans' picture after a four, a six, a wicket or a milestone. */
+  fanCam: boolean;
 }
 
-export const DEFAULT_PREFS: CricketPrefs = { effects: true, music: true, crowd: true, vibration: true, meter: true, keyHints: true };
+export const DEFAULT_PREFS: CricketPrefs = { effects: true, music: true, crowd: true, vibration: true, meter: true, keyHints: true, fanCam: true };
 
 const PREFS_KEY = "manowj.cricket.prefs.v1";
 

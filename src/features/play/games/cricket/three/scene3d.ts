@@ -553,6 +553,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   let delivered = false;
   let postAt = -1;
   let wicketAt = -1;
+  let replayWicketAt = -1;
   let walkIn = 0;
   let walked = 0;
   let nsBack = 0;
@@ -756,8 +757,19 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       const bowlerR = rIn > 0 ? rIn : delivered ? 1.9 : 0;
       const walkBack = postAt >= 0 && bowlerR >= 1.9 ? Math.max(0, (now - postAt) / 1000 - 0.9) : 0;
       const wicket = f.umpire === "out" || f.stumpsBrokenFor !== null;
-      if (wicket && wicketAt < 0) wicketAt = now;
-      const celebrate = wicketAt >= 0 ? smooth((now - wicketAt) / 450) : 0;
+      // A replay keeps its own clock for the celebration, so nobody celebrates before the wicket in it.
+      const replayCam = view.camera === "replay";
+      if (replayCam) {
+        if (!wicket) replayWicketAt = -1;
+        else if (replayWicketAt < 0) replayWicketAt = now;
+      } else {
+        replayWicketAt = -1;
+        if (wicket && wicketAt < 0) wicketAt = now;
+      }
+      const wAt = replayCam ? replayWicketAt : wicketAt;
+      const celebrate = wAt >= 0 ? smooth((now - wAt) / 450) : 0;
+      // The fielding side after a wicket: arms up, one after another, for about three seconds.
+      const fieldCheer = (k: number) => (wAt < 0 ? 0 : clamp01((now - wAt - 120 - k * 70) / 380) * (1 - clamp01((now - wAt - 3400) / 700)));
 
       if (f.umpire !== signal) {
         signal = f.umpire;
@@ -794,14 +806,14 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         strokeShown = 0;
       }
       batterPose({ backlift: f.backlift ?? 0, stroke, leave: f.leave ?? 0, look: ballT ?? BOWLER_HEAD, celebrate: f.batterCelebrate ?? 0, t }, striker.buf, striker.sk, strikerBat);
-      nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat);
+      nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat, f.batterCelebrate ?? 0, t);
       bowlerPose({ r: bowlerR, walkBack, celebrate, t }, bowler.buf, bowler.sk, ballInHand);
       const bend = rIn > 0.5 && rIn < 1.6 ? smooth(span(rIn, 0.55, 0.92)) * (1 - smooth(span(rIn, 1.15, 1.6))) : 0;
       umpirePose(UMP_BASE, bend, signal, (now - signalAt) / 1000, t, umpire.buf, umpire.sk);
       const toKeeper = ballT && ballT.z < 1.2 ? ballT : null;
-      keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: keeperRise, ball: toKeeper, look: ballT ?? BATTER_EYE }, keeper.buf, keeper.sk);
-      slipPose(SLIP_T, keeperRise, ballT ?? BATTER_EYE, slip.buf, slip.sk);
-      fielders.forEach((p, i) => fielderPose({ base: FIELD_T[i]!, walkIn, walked: walked + i * 0.7, ready, look: ballT ?? BATTER_EYE, t, seed: i }, p.buf, p.sk));
+      keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: keeperRise, ball: toKeeper, look: ballT ?? BATTER_EYE, celebrate: fieldCheer(0), t }, keeper.buf, keeper.sk);
+      slipPose(SLIP_T, keeperRise, ballT ?? BATTER_EYE, slip.buf, slip.sk, fieldCheer(1), t);
+      fielders.forEach((p, i) => fielderPose({ base: FIELD_T[i]!, walkIn, walked: walked + i * 0.7, ready, look: ballT ?? BATTER_EYE, t, seed: i, celebrate: fieldCheer(2 + i) }, p.buf, p.sk));
 
       viewPeople();
       figures.begin();

@@ -287,6 +287,7 @@ export function SettingsDialog(props: {
                 <p className="cp-settings-dlg__note">This device can't draw the 3D ground, so the game plays in the 2D view.</p>
               )}
               <p className="cp-settings-dlg__hint">Auto picks the detail your device can keep smooth. 2D is the lightest, for older phones.</p>
+              <Toggle label="Fan cam" note="The crowd's picture after fours, sixes, wickets and milestones." on={p.fanCam} onChange={set("fanCam")} />
             </>
           )}
           {tab === "controls" && (

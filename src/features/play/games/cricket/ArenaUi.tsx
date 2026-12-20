@@ -525,6 +525,8 @@ export interface Milestone {
   kind: "batter" | "team";
   /** Your side's, or theirs (when you bowl, the crowd still cheers their man). */
   ours: boolean;
+  /** The batter, for a batter's milestone. */
+  name?: string;
 }
 
 const CONFETTI = ["#f5c518", "#ef4444", "#22c55e", "#3b82f6", "#ffffff", "#f97316", "#a855f7"];

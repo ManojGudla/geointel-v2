@@ -56,6 +56,7 @@ import { LiveScorecard, ScorecardTable, WinCelebration } from "./ArenaScorecard"
 import { SettingsDialog, StadiumLoader } from "./ArenaSetup";
 import { ALL_UNLOCKED, AchievementToast, RecordsDialog } from "./ArenaRecords";
 import { LONGEST_KEY, endsWithSecretKey, unlockEverything } from "../../secretKey";
+import { CHEER_RANK, FAN_CAM_MS, FanCam, type Cheer, type CheerKind } from "./ArenaFans";
 import { addAppearance, addInnings, addMatch, ballAchievements, loadRecords, matchAchievements, playerOfMatch, saveRecords, unlock, type AchievementId, type Records } from "./records";
 import { PITCH_LABEL, WEATHER_LABEL, prefs as currentPrefs, saveConditions, savedConditions, setPrefs as storePrefs, settleConditions, type Conditions, type CricketPrefs } from "./prefs";
 import { clearMatch, loadMatch, saveMatch, type SavedMatch } from "./savedMatch";
@@ -768,6 +769,12 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   const recordOnCardRef = useRef<(r: ShotResult | null, kind: "legal" | "wide" | "no-ball", after: MatchState, runsBefore?: number) => void>(() => undefined);
   /** A milestone on screen: the banner, the crowd, the batter's raised bat. */
   const celebrateRef = useRef<(m: Milestone) => void>(() => undefined);
+  // The fan cam: one picture at a time; a milestone beats the boundary that brought it up.
+  const [cheer, setCheer] = useState<Cheer | null>(null);
+  const cheerHeld = useRef<{ rank: number; at: number } | null>(null);
+  const cheerTimer = useRef<number | null>(null);
+  const cheerSeq = useRef(0);
+  const fanCamRef = useRef<(kind: CheerKind, side: "batting" | "fielding", more?: { batter?: string; placard?: string }) => void>(() => undefined);
   /** The scorecard as it was before the last ball, for a review that overturns it. */
   const cardBeforeBall = useRef<{ slot: number; card: Scorecard } | null>(null);
 
@@ -924,6 +931,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           line: `${now.name} ${now.runs}* (${now.balls} balls, ${now.fours} fours, ${now.sixes} sixes)`,
           kind: "batter",
           ours,
+          name: now.name,
         });
       } else if (sideMark) {
         celebrateRef.current({ big: `${sideMark} UP`, line: `${side} ${after.runs}/${after.wickets} in ${formatOvers(after.ballsBowled)} overs`, kind: "team", ours });
@@ -1009,6 +1017,12 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       big: L.noBall && typeof r.outcome === "number" && r.outcome < 4 ? "NO BALL" : big,
       tone: L.noBall && tone === "dot" ? "wide" : tone,
     });
+
+    // The fan cam: the batting side's fans for a four or a six off the bat, the fielding side's for a wicket
+    // (not for an LBW you can still review). A milestone on the same ball has already taken it.
+    if ((r.outcome === 6 || r.outcome === 4) && !r.extra) fanCamRef.current(r.outcome === 6 ? "six" : "four", "batting");
+    else if (r.outcome === "out" && !(r.howOut === "lbw" && userBatsRef.current)) fanCamRef.current("wicket", "fielding");
+    if (r.outcome === "out") L.excite = Math.max(L.excite, 0.85);
 
     if (r.outcome === "out") {
       buzz([70, 50, 70]);
@@ -1204,14 +1218,38 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   celebrateRef.current = (m: Milestone) => {
     if (milestoneTimer.current) window.clearTimeout(milestoneTimer.current);
     setMilestone(m);
-    if (m.kind === "batter") celebrateAt.current = performance.now();
+    live.current.excite = 1;
+    if (m.kind === "batter") {
+      celebrateAt.current = performance.now();
+      const mark = m.big.startsWith("FIFTY") ? "50" : m.big.startsWith("HUNDRED") ? "100" : m.big.startsWith("150") ? "150" : "200";
+      fanCamRef.current(mark === "50" ? "fifty" : "hundred", "batting", { batter: m.name, placard: mark });
+    }
     sfx("crowd-roar");
     if (m.kind === "batter") window.setTimeout(() => sfx("boundary-music"), 250);
     milestoneTimer.current = window.setTimeout(() => setMilestone(null), m.kind === "batter" ? 3600 : 2600);
   };
   useEffect(() => () => {
     if (milestoneTimer.current) window.clearTimeout(milestoneTimer.current);
+    if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
   }, []);
+
+  fanCamRef.current = (kind, side, more) => {
+    if (!currentPrefs().fanCam) return;
+    const now = performance.now();
+    const held = cheerHeld.current;
+    if (held && now - held.at < 800 && held.rank > CHEER_RANK[kind]) return;
+    const batting = userBatsRef.current ? team : opponent;
+    const fielding = userBatsRef.current ? opponent : team;
+    cheerSeq.current += 1;
+    cheerHeld.current = { rank: CHEER_RANK[kind], at: now };
+    setCheer({ kind, team: side === "batting" ? batting : fielding, batter: more?.batter, placard: more?.placard, id: cheerSeq.current });
+    if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
+    cheerTimer.current = window.setTimeout(() => setCheer(null), FAN_CAM_MS);
+  };
+  // The next ball: the picture goes back to the middle.
+  useEffect(() => {
+    if (phase === "runup" || stage !== "play") setCheer(null);
+  }, [phase, stage]);
 
   /*
     The secret (asked 19 December 2026: "if the player was out, to get him
@@ -2116,6 +2154,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             <span className="cp-replay__dot" /> REPLAY
           </div>
         )}
+
+        {cheer && !inningsBreak && stage === "play" && <FanCam key={cheer.id} cheer={cheer} />}
 
         {splash && !replaying && !inningsBreak && meterAt === null && (phase === "result" || phase === "done") && (
           <div className={`cp-splash cp-splash--${splash.tone}`} role="status">
