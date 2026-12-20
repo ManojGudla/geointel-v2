@@ -27,6 +27,7 @@ import {
   type Texture,
 } from "three";
 import { PITCH_LENGTH } from "../broadcast";
+import type { Pitch, Weather } from "../prefs";
 import { UP } from "./math3d";
 import {
   CROWD_GRID,
@@ -264,6 +265,8 @@ export interface Stadium {
   setBoards(mode: BoardMode): void;
   /** A night match: a dark sky with a few stars, the floodlights glaring, the stands dimmer than the field. */
   setNight(on: boolean): void;
+  /** The day's pitch (its colour: straw, a green top, dry dust) and sky (clear, overcast, hazy). */
+  setConditions(pitch: Pitch, weather: Weather): void;
   /** Repaints the crowd with blocks of each side's supporters. */
   setCrowdColours(colours: readonly string[]): void;
   /** Moves the LED boards' text along and the crowd's clock on; excite 0..1 is how loud the crowd is. */
@@ -368,7 +371,8 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
   const pitchGeo = new PlaneGeometry(PITCH_TEX.halfWidth * 2, PITCH_TEX.zTo - PITCH_TEX.zFrom);
   pitchGeo.rotateX(-Math.PI / 2);
   pitchGeo.translate(0, 0.008, (PITCH_TEX.zFrom + PITCH_TEX.zTo) / 2);
-  add(pitchGeo, keep(new MeshStandardMaterial({ map: pitchTex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), false, true);
+  const pitchMat = keep(new MeshStandardMaterial({ map: pitchTex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  add(pitchGeo, pitchMat, false, true);
 
   // Creases at both ends (the 2D view's lines, in metres).
   const crease: Array<[number, number, number, number, number]> = [];
@@ -524,16 +528,41 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
 
   let boardMode: BoardMode = "normal";
   let crowdTime = 0;
+  // The sky's colours: by day they follow the weather; at night it is dark whatever the weather.
+  let night = false;
+  let weather: Weather = "clear";
+  const DAY_SKY: Record<Weather, readonly [string, string, string]> = {
+    clear: ["#4f9be0", "#cfe6f6", "#b9cfdc"],
+    cloudy: ["#7f8b98", "#c3cad1", "#aeb6be"],
+    hazy: ["#93abc0", "#ecdcc2", "#e0cdb0"],
+  };
+  const NIGHT_SKY: Record<Weather, readonly [string, string, string]> = {
+    clear: ["#03060f", "#1a2540", "#2b3550"],
+    cloudy: ["#0c1018", "#262c38", "#333a48"],
+    hazy: ["#090b14", "#2a2a3a", "#3a3746"],
+  };
+  const paintSky = () => {
+    const u = skyMaterial.uniforms;
+    const [z, h, hz] = (night ? NIGHT_SKY : DAY_SKY)[weather];
+    (u.zenith!.value as Color).set(z);
+    (u.horizon!.value as Color).set(h);
+    (u.haze!.value as Color).set(hz);
+  };
   return {
     group,
     sky,
     skyMaterial,
+    setConditions(pitch, w) {
+      weather = w;
+      paintSky();
+      // Multiplies the pitch's own picture: grass on it, or dry and pale.
+      pitchMat.color.set(pitch === "green" ? "#c4dc9c" : pitch === "dusty" ? "#f6dfb6" : "#ffffff");
+    },
     setNight(on) {
       const u = skyMaterial.uniforms;
       u.night!.value = on ? 1 : 0;
-      (u.zenith!.value as Color).set(on ? "#03060f" : "#4f9be0");
-      (u.horizon!.value as Color).set(on ? "#1a2540" : "#cfe6f6");
-      (u.haze!.value as Color).set(on ? "#2b3550" : "#b9cfdc");
+      night = on;
+      paintSky();
       // Under lights the stands are darker than the field, as on television.
       for (const m of [crowdMaterial, upperMat]) m.uniforms.lightLevel!.value = on ? 0.6 : 1;
       headMat.emissiveIntensity = on ? 3.2 : 0.5;

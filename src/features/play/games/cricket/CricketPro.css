@@ -3465,3 +3465,15 @@
   filter: grayscale(1);
   opacity: 0.55;
 }
+
+/* The powerplay on the score bar: the first 30% of the innings, two men out. */
+.cp-tv__pp {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f5c518;
+  color: #111827;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}

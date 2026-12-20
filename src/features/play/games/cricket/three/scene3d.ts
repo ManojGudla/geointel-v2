@@ -37,6 +37,7 @@ import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
 import { Bat, People, lookFromKit, type Look } from "./people3d";
 import { Humans, loadHumanModel } from "./humans3d";
+import type { Pitch, Weather } from "../prefs";
 import {
   FIELD_GAME,
   SLIP_GAME,
@@ -125,6 +126,8 @@ export interface Cricket3D {
   resize(W: number, H: number, dpr: number): void;
   /** A night match under the floodlights, or back to a bright afternoon. */
   setNight(on: boolean): void;
+  /** The day's pitch and sky: the pitch's colour, and an overcast or hazy light. */
+  setConditions(c: { pitch: Pitch; weather: Weather }): void;
   /**
    * Graphics: "auto" starts high and steps down if the device can't keep up;
    * "high" stays high (sharpest picture, soft shadows); "low" is the lightest
@@ -692,6 +695,28 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     /* compiling early is only an optimisation */
   }
 
+  /*
+    The light: day or night, and the day's sky (20 December 2026: "weather
+    and stadium variations"). Overcast is flatter, cooler and softer, with
+    weaker shadows; a haze warms the sun a little. Under lights the weather
+    hardly shows.
+  */
+  let nightOn = false;
+  let weatherNow: Weather = "clear";
+  const light = () => {
+    const on = nightOn;
+    const cloudy = weatherNow === "cloudy";
+    const hazy = weatherNow === "hazy";
+    // Under lights: a cooler, deeper picture than the afternoon, blue in the shade, the field still bright.
+    hemi.color.set(on ? "#4a5c9a" : cloudy ? "#e2e8ee" : hazy ? "#f2e7d8" : "#dcecff");
+    hemi.groundColor.set(on ? "#14240f" : "#5b7a3a");
+    hemi.intensity = on ? 0.45 : cloudy ? 1.55 : 1.25;
+    sun.color.set(on ? "#eef3ff" : cloudy ? "#f1f2f2" : hazy ? "#ffe6c2" : "#fff3df");
+    sun.intensity = on ? 2.0 : cloudy ? 1.5 : hazy ? 2.3 : 2.7;
+    for (const f of fills) f.intensity = on ? 0.55 : 0;
+    renderer.toneMappingExposure = on ? 0.92 : cloudy ? 0.97 : 1.0;
+  };
+
   const api: Cricket3D = {
     get lost() {
       return lost;
@@ -710,15 +735,15 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       // Sunglasses off under the lights: the looks dress again on the next frame.
       looks.night = on;
       keyDir = on ? FLOOD_DIR : SUN_DIR;
-      // Under lights: a cooler, deeper picture than the afternoon, blue in the shade, the field still bright.
-      hemi.color.set(on ? "#4a5c9a" : "#dcecff");
-      hemi.groundColor.set(on ? "#14240f" : "#5b7a3a");
-      hemi.intensity = on ? 0.45 : 1.25;
-      sun.color.set(on ? "#eef3ff" : "#fff3df");
-      sun.intensity = on ? 2.0 : 2.7;
-      for (const f of fills) f.intensity = on ? 0.55 : 0;
-      renderer.toneMappingExposure = on ? 0.92 : 1.0;
+      nightOn = on;
+      light();
       stadium.setNight(on);
+    },
+
+    setConditions(c) {
+      weatherNow = c.weather;
+      light();
+      stadium.setConditions(c.pitch, c.weather);
     },
 
     resize(w, h, ratio) {

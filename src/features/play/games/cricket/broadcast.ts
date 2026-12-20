@@ -235,15 +235,15 @@ function drawField(ctx: CanvasRenderingContext2D, c: Cam) {
   ctx.setLineDash([]);
 }
 
-function drawPitch(ctx: CanvasRenderingContext2D, c: Cam) {
+function drawPitch(ctx: CanvasRenderingContext2D, c: Cam, colours: readonly [string, string, string] = ["#d4bc8a", "#e6d3a6", "#d8c190"]) {
   const half = 1.52;
   const a = project(c, 0, 0, -1.8);
   const b = project(c, 0, 0, PITCH_LENGTH + 1.8);
-  const g = a && b ? ctx.createLinearGradient(0, a.y, 0, b.y) : "#d9c38f";
+  const g = a && b ? ctx.createLinearGradient(0, a.y, 0, b.y) : colours[1];
   if (typeof g !== "string") {
-    g.addColorStop(0, "#d4bc8a");
-    g.addColorStop(0.5, "#e6d3a6");
-    g.addColorStop(1, "#d8c190");
+    g.addColorStop(0, colours[0]);
+    g.addColorStop(0.5, colours[1]);
+    g.addColorStop(1, colours[2]);
   }
   quad(
     ctx,
@@ -412,8 +412,10 @@ export interface BallDraw {
 }
 
 export interface SceneFrame {
-  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs). 3D only. */
+  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs); in 2D the non-striker's applause. */
   batterCelebrate?: number;
+  /** The pitch's colours, near end to far (a green top, a dusty one); the usual straw without. 2D only. */
+  pitchColours?: readonly [string, string, string];
   t: number;
   /** 0..1 through the bowler's run-up; above 1 is the follow-through. */
   runup: number;
@@ -478,7 +480,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
   const FIELDING_KIT = f.kits?.fielding ?? FIELDING;
   drawStadium(ctx, c, f.t, f.excite);
   drawField(ctx, c);
-  drawPitch(ctx, c);
+  drawPitch(ctx, c, f.pitchColours);
   const wicket = f.umpire === "out" || f.stumpsBrokenFor !== null;
 
   // Fielders deeper than the batter first.

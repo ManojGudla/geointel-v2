@@ -58,6 +58,7 @@ import { ALL_UNLOCKED, AchievementToast, RecordsDialog } from "./ArenaRecords";
 import { LONGEST_KEY, endsWithSecretKey, unlockEverything } from "../../secretKey";
 import { CHEER_RANK, FAN_CAM_MS, FanCam, type Cheer, type CheerKind } from "./ArenaFans";
 import { ballCall } from "./calls";
+import { PITCH_COLOURS, WEATHER_WASH, conditionedDelivery, inPowerplay, powerplayJustEnded, withPowerplay } from "./conditions";
 import { addAppearance, addInnings, addMatch, ballAchievements, loadRecords, matchAchievements, playerOfMatch, saveRecords, unlock, type AchievementId, type Records } from "./records";
 import { PITCH_LABEL, WEATHER_LABEL, prefs as currentPrefs, saveConditions, savedConditions, setPrefs as storePrefs, settleConditions, type Conditions, type CricketPrefs } from "./prefs";
 import { clearMatch, loadMatch, saveMatch, type SavedMatch } from "./savedMatch";
@@ -487,6 +488,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     setConditionsPick(c);
   };
   const [matchConditions, setMatchConditions] = useState(() => settleConditions(savedConditions(), Date.now()));
+  const conditionsRef = useRef(matchConditions);
+  conditionsRef.current = matchConditions;
   const soundOn = usePlayStore((st) => st.soundEnabled);
   const setSoundOn = usePlayStore((st) => st.setSoundEnabled);
   /*
@@ -830,6 +833,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       wide = isWide(delivery, rng);
       noBall = !wide && isNoBall(delivery, rng);
     }
+    // The pitch and the sky: a green top quickens the seamers, a dusty one turns for the spinners...
+    delivery = conditionedDelivery(delivery, conditionsRef.current);
     const traj = computeTrajectory(delivery, lineAim, rng);
     const freeHit = Boolean(current.freeHit);
     let noShot = resolveShot(null, delivery, null, traj.pitch.x, rng);
@@ -992,7 +997,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       else {
         // The commentator's words for the ball first ("Driven through the covers!"), then the score.
         const call = ballCall(r, L.delivery, next.history.length);
-        setCallOut(call ? `${call} ${r.outcome === "out" ? line.replace(/^Wicket! /, "") : line}` : line);
+        const said = call ? `${call} ${r.outcome === "out" ? line.replace(/^Wicket! /, "") : line}` : line;
+        setCallOut(powerplayJustEnded(current, next) && !isOver(next) ? `${said} That's the end of the powerplay: ${next.runs}/${next.wickets}.` : said);
       }
     }
 
@@ -1081,6 +1087,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const outright = wicketsVerdict(L.traj) === "hitting" && L.traj.impact.y < 0.25;
       r = outright ? { ...r, howOut: "bowled", detail: "Beaten. Bowled" } : { ...r, howOut: "lbw", detail: "Struck on the pad. LBW" };
     }
+    // The powerplay: only two men out, so the gaps on the rope are open.
+    const before = stateRef.current;
+    if (before && inPowerplay(before)) r = withPowerplay(r);
     // The rest of the ball: byes, leg-byes, a stumping, a run-out going for the extra run.
     r = runningAndKeeping(r, L.delivery, L.traj.pitch.x, rngRef.current);
     if (L.noBall) r = protectFromDismissal(r, "no-ball");
@@ -1369,6 +1378,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   }, []);
   // The floodlights and the picture quality: on the 3D view as soon as there is one, and whenever they change.
   useEffect(() => {
+    if (view3d === "on") view3dRef.current?.setConditions(matchConditions);
+  }, [matchConditions, view3d]);
+  useEffect(() => {
     if (view3d === "on") view3dRef.current?.setNight(night);
   }, [night, view3d]);
   useEffect(() => {
@@ -1611,7 +1623,14 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
       if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight) {
         if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null });
-        else drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current);
+        else {
+          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current);
+          const wash = WEATHER_WASH[conditionsRef.current.weather];
+          if (wash) {
+            ctx.fillStyle = wash;
+            ctx.fillRect(0, 0, W, H);
+          }
+        }
       } else {
         const cam = makeCamera(W, H);
         // For the 3D batter: the stroke as a whole (0 top of the backlift, 0.5 on the ball, 1 finished).
@@ -1663,9 +1682,17 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           stroke,
           leave,
           batterCelebrate: celebrateLevel(celebrateAt.current, now),
+          pitchColours: PITCH_COLOURS[conditionsRef.current.pitch],
         };
         if (view) view.renderBroadcast(frame);
-        else drawBroadcast(ctx, cam, frame);
+        else {
+          drawBroadcast(ctx, cam, frame);
+          const wash = WEATHER_WASH[conditionsRef.current.weather];
+          if (wash) {
+            ctx.fillStyle = wash;
+            ctx.fillRect(0, 0, W, H);
+          }
+        }
         // Kept for the replay. (The ball's tail is the live array: copied.)
         if (view && R.state === "recording" && (L.phase === "delivery" || L.phase === "after") && R.frames.length < 900) {
           R.frames.push({ at: now, frame: { ...frame, trail: frame.trail ? frame.trail.map((b) => ({ ...b })) : undefined } });
@@ -2048,6 +2075,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
               {state.runs}/{state.wickets}
             </strong>
             <span className="cp-tv__ov">{formatOvers(state.ballsBowled)}</span>
+            {inPowerplay(state) && (
+              <span className="cp-tv__pp" title="Powerplay: only two fielders outside the circle">
+                PP
+              </span>
+            )}
           </div>
           <div className="cp-tv__chase">
             {setting ? (
@@ -2061,7 +2093,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
                 <span>
                   Need <b>{chase.runsNeeded}</b> off <b>{chase.ballsLeft}</b>
                 </span>
-                {Number.isFinite(chase.requiredRate) && chase.ballsLeft > 0 ? <small className="cp-tv__rrr">RRR {chase.requiredRate.toFixed(1)}</small> : null}
+                {Number.isFinite(chase.requiredRate) && chase.ballsLeft > 0 ? (
+                  <small className="cp-tv__rrr">
+                    RRR {chase.requiredRate.toFixed(1)} · CRR {runRate(state.runs, state.ballsBowled).toFixed(1)}
+                  </small>
+                ) : null}
               </>
             )}
           </div>
