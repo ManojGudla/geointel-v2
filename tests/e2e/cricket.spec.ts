@@ -146,7 +146,9 @@ test.describe("cricket: Cricket Arena", () => {
         const bowl = page.getByRole("button", { name: "BOWL" });
         if (await accept.isVisible()) await accept.click();
         else if (await start.isVisible()) await start.click();
-        else if ((await bowl.isVisible()) && (await bowl.isEnabled())) {
+        // isEnabled waits for the button if it has just gone (the match ended between the two checks):
+        // a short wait, then round again, where the result is found.
+        else if ((await bowl.isVisible()) && (await bowl.isEnabled({ timeout: 1_000 }).catch(() => false))) {
           await bowl.click();
           // The needle crosses the middle a quarter of the way round (2 s a round trip).
           await page.waitForTimeout(500);
