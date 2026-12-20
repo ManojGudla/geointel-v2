@@ -1,5 +1,5 @@
 import type { Rng } from "../../lib/random";
-import { CONTACT_WINDOWS as WINDOWS, contactFor, type Aim, type BallResult, type Contact, type Delivery, type Length, type MatchState, type Outcome } from "./timing";
+import { CONTACT_WINDOWS as WINDOWS, contactFor, type Aim, type BallResult, type BowlerType, type Contact, type Delivery, type Length, type MatchState, type Outcome } from "./timing";
 
 /**
  * Shot selection for the broadcast-view cricket game.
@@ -111,9 +111,11 @@ export interface ShotResult extends BallResult {
   shotName: string;
 }
 
-export function shotName(shot: Shot, length: Length): string {
+export function shotName(shot: Shot, length: Length, bowler?: BowlerType): string {
   const loft = shot.kind === "loft";
   if (shot.kind === "defend") return "Forward defence";
+  // To the spinner, on a length or full, to leg: down on one knee (20 December 2026: "shot types ... sweep").
+  if (bowler === "spin" && shot.dir === "leg" && (length === "good" || length === "full")) return loft ? "Slog sweep" : "Sweep";
   if (shot.dir === "off") {
     if (length === "short" || length === "bouncer") return loft ? "Upper cut" : "Square cut";
     return loft ? "Lofted cover drive" : "Cover drive";
@@ -187,7 +189,7 @@ export function resolveShot(offsetMs: number | null, delivery: Delivery, shot: S
   // How early (-1) or late (1) the bat met the ball, against the "good" window: it places the shot.
   const lateness = offsetMs / Math.max(1, WINDOWS.good * delivery.forgiveness);
   if (!suited && !options.anyDirection) contact = DOWNGRADE[contact];
-  const name = shotName(shot, delivery.length);
+  const name = shotName(shot, delivery.length, delivery.bowler);
   const timing = contact === "perfect" || contact === "great" ? "" : offsetMs < 0 ? " (early)" : " (late)";
   const r = (outcome: Outcome, detail: string, landing: ShotResult["landing"], howOut?: HowOut): ShotResult => ({
     ...base,

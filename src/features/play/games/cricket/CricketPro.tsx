@@ -57,6 +57,7 @@ import { SettingsDialog, StadiumLoader } from "./ArenaSetup";
 import { ALL_UNLOCKED, AchievementToast, RecordsDialog } from "./ArenaRecords";
 import { LONGEST_KEY, endsWithSecretKey, unlockEverything } from "../../secretKey";
 import { CHEER_RANK, FAN_CAM_MS, FanCam, type Cheer, type CheerKind } from "./ArenaFans";
+import { ballCall } from "./calls";
 import { addAppearance, addInnings, addMatch, ballAchievements, loadRecords, matchAchievements, playerOfMatch, saveRecords, unlock, type AchievementId, type Records } from "./records";
 import { PITCH_LABEL, WEATHER_LABEL, prefs as currentPrefs, saveConditions, savedConditions, setPrefs as storePrefs, settleConditions, type Conditions, type CricketPrefs } from "./prefs";
 import { clearMatch, loadMatch, saveMatch, type SavedMatch } from "./savedMatch";
@@ -94,6 +95,20 @@ export function celebrateLevel(start: number | null, now: number): number {
  */
 export function secondLifeState(before: MatchState): MatchState {
   return { ...before, history: [...before.history] };
+}
+
+/**
+ * The moments worth a replay in 3D (20 December 2026: "dynamic camera angles
+ * for important moments"): a four, a six, and a wicket the camera saw, side-on
+ * and slowed down. Not a run-out (the running has its own pictures), and not
+ * an LBW against you that you can still review (the review has its own).
+ */
+export function replayWorthy(r: ShotResult | null | undefined, userBats: boolean): boolean {
+  if (!r) return false;
+  if (r.outcome === 4 || r.outcome === 6) return !r.extra;
+  if (r.outcome !== "out") return false;
+  if (r.howOut === "run-out") return false;
+  return !(r.howOut === "lbw" && userBats);
 }
 
 /**
@@ -974,7 +989,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       const line = commentary(current, next, r, rng, userBatsRef.current ? "you" : "they");
       // Byes, a run-out, a stumping: say what happened first (byes are not the batter's four).
       if (specialBig(r)) setCallOut(r.extra ? `${r.detail}.${next.runs >= next.target ? " And that wins it!" : ""}` : `${r.detail}! ${line.replace(/^Wicket! /, "")}`);
-      else setCallOut(line);
+      else {
+        // The commentator's words for the ball first ("Driven through the covers!"), then the score.
+        const call = ballCall(r, L.delivery, next.history.length);
+        setCallOut(call ? `${call} ${r.outcome === "out" ? line.replace(/^Wicket! /, "") : line}` : line);
+      }
     }
 
     // LBW shouts can be reviewed (when you bat); a clean bowled cannot.
@@ -1206,8 +1225,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     if (phase !== "result" || shout || !userBats || stage !== "play" || paused || pauseWanted) return;
     const L = live.current;
     const R = replayRef.current;
-    const boundary = !!L.result && (L.result.outcome === 4 || L.result.outcome === 6);
-    const replayMs = view3dRef.current && boundary && R.state === "recording" && R.frames.length > 8 ? replayLength(R) : 0;
+    const worth = replayWorthy(L.result, userBats);
+    const replayMs = view3dRef.current && worth && R.state === "recording" && R.frames.length > 8 ? replayLength(R) : 0;
     autoNext.current = window.setTimeout(() => bowl(), NEXT_BALL_MS + replayMs + (milestone ? 2600 : 0));
     return () => {
       if (autoNext.current) window.clearTimeout(autoNext.current);
@@ -1572,7 +1591,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
       // The replay of a four or a six: the recorded frames again, side-on and slowed down.
       const R = replayRef.current;
-      if (view && R.state === "recording" && L.phase === "result" && r && (r.outcome === 4 || r.outcome === 6) && R.frames.length > 8 && now - L.phaseAt >= REPLAY_LEAD_MS) {
+      if (view && R.state === "recording" && L.phase === "result" && replayWorthy(r, userBatsRef.current) && R.frames.length > 8 && now - L.phaseAt >= REPLAY_LEAD_MS) {
         R.state = "playing";
         R.startAt = now;
         setReplaying(true);
@@ -1688,6 +1707,10 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   };
   /** The secret's second life: the match as it was before the ball, which is then bowled again. */
   const replayTheBall = (base: MatchState) => {
+    if (replayRef.current.state === "playing") {
+      replayRef.current.state = "done";
+      setReplaying(false);
+    }
     const back = secondLifeState(base);
     stateRef.current = back;
     setState(back);
