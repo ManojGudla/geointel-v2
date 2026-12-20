@@ -79,6 +79,29 @@ export function celebrateLevel(start: number | null, now: number): number {
   if (t < 0 || t > 3.5) return 0;
   return t < 0.45 ? t / 0.45 : t < 3 ? 1 : 1 - (t - 3) / 0.5;
 }
+/**
+ * Whether a pause asked for during a ball can start now: only when the ball is
+ * dead both in React's copy of the phase and in the game's own (`live`), which
+ * is ahead of it. Reading React's copy alone, the panel could open as the next
+ * ball began, and that ball was then bowled behind "Paused" with no way to play
+ * it (seen in the browser tests on a slow phone screen, 20 December 2026: a
+ * wicket fell while paused).
+ */
+export function pauseCanStart(shownPhase: string, livePhase: string): boolean {
+  const dead = (p: string) => p === "result" || p === "idle";
+  return dead(shownPhase) && dead(livePhase);
+}
+
+/**
+ * Whether the umpire's LBW card (Review / Accept) is on the screen. Not while
+ * the match is paused: the card and the pause panel share the middle of the
+ * pitch, and the card, drawn later, sat on top of "Resume", so a pause after
+ * an LBW appeal could not be resumed from its own button (found by the browser
+ * tests, 20 December 2026). The appeal waits and comes back on Resume.
+ */
+export function reviewCardShown(s: { shout: unknown; replaying: unknown; paused: boolean }): boolean {
+  return s.shout != null && s.replaying == null && !s.paused;
+}
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 const RUNUP_MS = 1500;
 /** Pause before the next ball bowls itself. A tap bowls it sooner. */
@@ -1124,9 +1147,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     const stop = startMenuMusic();
     return stop;
   }, [stage]);
-  // A pause asked for during a delivery happens when the ball is dead.
+  // A pause asked for during a delivery happens when the ball is dead (see pauseCanStart).
   useEffect(() => {
-    if (pauseWanted && (phase === "result" || phase === "idle")) {
+    if (pauseWanted && pauseCanStart(phase, live.current.phase)) {
       setPauseWanted(false);
       setPaused(true);
     }
@@ -2027,7 +2050,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           </div>
         )}
 
-        {shout && !playing && (
+        {shout && reviewCardShown({ shout, replaying: playing, paused }) && (
           <div className="cp-drs" role="alert" onPointerDown={(e) => e.stopPropagation()}>
             <p className="cp-drs__head">{shout.onField === "out" ? "Given OUT, LBW" : "Appeal turned down"}</p>
             <p className="cp-drs__note">

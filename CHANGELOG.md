@@ -1,5 +1,35 @@
 # Changelog
 
+## v3.7.42
+
+An engineering audit of the whole site, 20 December 2026: two Cricket Arena
+pause bugs, the browser tests on the phone screen, form errors, the admin
+key check, and the setup docs.
+
+### Fixed
+- **A pause is a pause.** In Cricket Arena, pausing just as the next ball
+  began opened the Paused panel, but that ball was still bowled behind it,
+  with no way to play it. The pause now waits until the ball is really
+  dead.
+- **Resume can always be pressed.** An LBW appeal's Review / Accept card
+  could sit on top of the Paused panel's Resume button. The card now hides
+  while the match is paused, and the appeal comes back on Resume.
+- **More time for the phone-screen cricket test.** On the CI runner, which
+  draws the 3D stadium without a graphics card, it ran out of its two
+  minutes. It now has four; no check was removed or loosened.
+- **No more server errors from odd form fields.** Feedback, team
+  applications and the AI Copilot answered 500 when a field arrived as a
+  number, list or object. They now give the normal "check this field"
+  answer (400).
+- **The admin key check no longer leaks the key's length** through how
+  long it takes to answer.
+
+### Changed
+- Two advisories in development tools fixed (ws, semver). The critical
+  maplibre-gl advisory stays until a major upgrade: it can't be reached in
+  this code, and a test now makes sure of that.
+- Setup docs: every AI model setting, the TomTom key and the admin key.
+
 ## v3.7.41
 
 Cricket Arena, the evening of 19 December 2026: three ways to play, 2 to

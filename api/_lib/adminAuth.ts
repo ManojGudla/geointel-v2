@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { ApiRequest } from "./http.js";
 
 const ADMIN_HEADER = "x-geointel-admin-key";
@@ -64,11 +64,11 @@ export function isAdminRequest(req: ApiRequest): boolean {
   const provided = providedAdminKey(req);
   if (!provided) return false;
 
-  const a = Buffer.from(provided, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  // timingSafeEqual throws on mismatched lengths - different key lengths
-  // are already conclusively "not a match," so short-circuiting here is
-  // safe (it leaks length, not content, and length isn't the secret).
-  if (a.length !== b.length) return false;
+  // Both sides hashed first (audit, 20 December 2026): the digests are always
+  // 32 bytes, so the comparison takes the same time whatever was sent, and a
+  // guess of the wrong length no longer answers faster than one of the right
+  // length (the old early return told an attacker how long the key is).
+  const a = createHash("sha256").update(provided, "utf8").digest();
+  const b = createHash("sha256").update(expected, "utf8").digest();
   return timingSafeEqual(a, b);
 }

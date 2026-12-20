@@ -88,7 +88,9 @@ Copy `.env.example` to `.env.local`, then:
 
 1. **Supabase.** Create a free project, run each file in `supabase/migrations/` against it in order (SQL Editor, paste and run). Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from Project Settings, API. Use the service-role key, never the anon key, and never put either in client code.
 2. **Seed the knowledge base.** `npm run seed:kb` inserts the documentation articles Ask maNOWj cites from (`supabase/seed/kb-documents.json`). Safe to re-run, it skips what is already there.
-3. **OpenRouter.** Create a free API key and set `OPENROUTER_API_KEY`. `OPENROUTER_MODEL` defaults to `openrouter/free`, which is a router that picks whichever free model is available for each request rather than a model in its own right. The client re-rolls once when a model returns empty content, which reasoning models sometimes do when they spend their whole budget thinking.
+3. **AI providers.** `GROQ_API_KEY` and `GEMINI_API_KEY` are optional fast providers, asked first when set (`GROQ_MODEL` and `GEMINI_MODEL` choose a different model). Then OpenRouter: create a free API key and set `OPENROUTER_API_KEY`. `OPENROUTER_MODEL` defaults to `openrouter/free`, which is a router that picks whichever free model is available for each request rather than a model in its own right. The client re-rolls once when a model returns empty content, which reasoning models sometimes do when they spend their whole budget thinking.
+4. **Live traffic (optional).** Set `TOMTOM_API_KEY` (a free key from developer.tomtom.com) for live traffic colours, incidents and road closures. Without it the traffic layer says live traffic isn't available rather than showing anything made up.
+5. **Admin.** Set `GEOINTEL_ADMIN_KEY` to a long random string (20 characters or more) for the `/admin` dashboard. Without it every admin request is refused.
 
 ## Architecture
 

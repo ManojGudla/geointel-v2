@@ -34,9 +34,10 @@ async function throughTheToss(page: Page, choice: "🏏 Bat first" | "🎯 Bowl 
 }
 
 test.describe("cricket: Cricket Arena", () => {
-  test("opens on its menu, fits a screen, and plays in your team's colours", async ({ page }) => {
+  test("opens on its menu, fits a screen, and plays in your team's colours", async ({ page }, testInfo) => {
     // The 3D stadium on a software-drawn phone screen is slow to start: room for the first ball and a pause.
-    test.setTimeout(120_000);
+    // On main's CI (19 December 2026) the phone run reached the pause at about two minutes, twice: four minutes there.
+    test.setTimeout(testInfo.project.name === "phone" ? 240_000 : 120_000);
     await openArena(page);
 
     const viewport = page.viewportSize()!;
