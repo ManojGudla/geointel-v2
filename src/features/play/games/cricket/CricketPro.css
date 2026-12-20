@@ -2056,3 +2056,294 @@
     top: 54px;
   }
 }
+
+/* ── 20 December 2026: the live scorecard, roles and who bowls ───────────── */
+
+/* Scorecard, under Pause: who's in, who's next, the bowling and both squads. */
+.cp-cardbtn {
+  position: absolute;
+  top: 54px;
+  right: 102px;
+  display: grid;
+  grid-auto-flow: column;
+  place-items: center;
+  gap: 6px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  background: rgba(10, 14, 40, 0.7);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cp-cardbtn:hover,
+.cp-cardbtn:focus-visible {
+  border-color: #f5c518;
+}
+
+.cp-pausing {
+  top: 98px;
+}
+
+@media (max-width: 560px) {
+  .cp-cardbtn {
+    width: 38px;
+    padding: 0;
+  }
+  .cp-cardbtn .cp-pause__word {
+    display: none;
+  }
+}
+
+/* The live card: over the paused match, the scorecard or the squads. */
+.cp-live {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 0 auto;
+  max-width: 760px;
+  padding: 12px;
+  border: 1px solid rgba(245, 197, 24, 0.35);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(12, 20, 58, 0.97), rgba(6, 10, 30, 0.97));
+  color: #ffffff;
+  animation: cp-live-in 220ms ease-out both;
+}
+
+@keyframes cp-live-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+.cp-live__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-live__line {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-live__views {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cp-live__views button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.cp-live__views button.is-on {
+  background: #f5c518;
+  color: #111827;
+}
+
+.cp-live__body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  border-radius: 12px;
+}
+
+.cp-live .cp-card {
+  margin-top: 0;
+}
+
+.cp-live__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+}
+
+.cp-live__actions .cp-start {
+  min-height: 46px;
+  font-size: 17px;
+}
+
+/* Roles: BAT, WK, AR, BOWL. */
+.cp-role {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-decoration: none;
+  vertical-align: 1px;
+}
+
+.cp-role--bat {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+.cp-role--wk {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cp-role--ar {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.cp-role--bowl {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.cp-card__table tbody tr.is-striker th,
+.cp-card__table tbody tr.is-striker td {
+  background: rgba(245, 197, 24, 0.14);
+}
+
+.cp-card__table tbody tr.is-in th {
+  color: var(--color-text);
+}
+
+.cp-card__line {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+.cp-card__line b {
+  margin-right: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cp-card__next {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(30, 42, 120, 0.08);
+}
+
+.cp-card__role-word {
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.cp-card__fow {
+  line-height: 1.5;
+}
+
+/* The squads: both elevens side by side, one column on a phone. */
+.cp-squads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.cp-squads__side {
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface-raised, var(--color-surface));
+  color: var(--color-text);
+}
+
+.cp-squads__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cp-squads__list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.cp-squads__num {
+  flex: none;
+  width: 24px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  text-align: right;
+}
+
+.cp-squads__name {
+  font-weight: 800;
+}
+
+.cp-squads__list small {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* Bowling: who has the ball, and his own style marked on the picker. */
+.cp-bowlby {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.cp-bowlby__style {
+  opacity: 0.8;
+}
+
+.cp-bowlpick button.is-own {
+  box-shadow: inset 0 -3px 0 #f5c518;
+}
+
+.cp-start--ghost {
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 15px;
+  animation: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-live {
+    animation: none;
+  }
+}

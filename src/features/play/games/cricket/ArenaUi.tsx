@@ -319,13 +319,38 @@ const BOWLER_SHORT: Record<BowlerType, string> = { pace: "Pace", medium: "Medium
  * accuracy needle and a second press lets the ball go. Keys: ← → line,
  * ↑ ↓ length, 1 2 3 the bowler, Space twice to bowl.
  */
-export function BowlingControls(props: { plan: BowlPlan; onPlan: (p: BowlPlan) => void; meterAt: number | null; onBowl: () => void; busy: boolean; lastAccuracy: number | null }) {
+export function BowlingControls(props: {
+  plan: BowlPlan;
+  onPlan: (p: BowlPlan) => void;
+  meterAt: number | null;
+  onBowl: () => void;
+  busy: boolean;
+  lastAccuracy: number | null;
+  /** Who is bowling this over, and his own style (each over starts on it). */
+  bowler?: { name: string; style?: BowlerType } | null;
+}) {
   const { plan, meterAt, busy } = props;
+  const own = props.bowler?.style;
   return (
     <div className="cp-controls cp-controls--bowl" onPointerDown={(e) => e.stopPropagation()}>
+      {props.bowler && (
+        <p className="cp-bowlby">
+          Bowling: <b>{props.bowler.name}</b>
+          {own ? <span className="cp-bowlby__style"> · {BOWLER_LABEL[own]}</span> : null}
+        </p>
+      )}
       <div className="cp-bowlpick" role="radiogroup" aria-label="Bowler">
         {(["pace", "medium", "spin"] as BowlerType[]).map((b, i) => (
-          <button key={b} type="button" role="radio" aria-checked={plan.bowler === b} title={BOWLER_LABEL[b]} className={plan.bowler === b ? "is-on" : ""} disabled={busy} onClick={() => props.onPlan({ ...plan, bowler: b })}>
+          <button
+            key={b}
+            type="button"
+            role="radio"
+            aria-checked={plan.bowler === b}
+            title={own === b ? `${BOWLER_LABEL[b]}: his own style` : BOWLER_LABEL[b]}
+            className={`${plan.bowler === b ? "is-on" : ""}${own === b ? " is-own" : ""}`}
+            disabled={busy}
+            onClick={() => props.onPlan({ ...plan, bowler: b })}
+          >
             <small>{i + 1}</small> {BOWLER_SHORT[b]}
           </button>
         ))}
@@ -405,7 +430,7 @@ export function InningsBreak(props: { line: string; detail: string; action: stri
 }
 
 /** Paused, between balls: back to the match, the guide, a fresh start, or the other games. */
-export function PausePanel(props: { line: string; onResume: () => void; onGuide: () => void; onRestart: () => void; onQuit: () => void }) {
+export function PausePanel(props: { line: string; onResume: () => void; onGuide: () => void; onRestart: () => void; onQuit: () => void; onScorecard?: () => void }) {
   return (
     <div className="cp-prompt cp-prompt--start cp-arena" role="dialog" aria-label="Paused" onPointerDown={(e) => e.stopPropagation()}>
       <p className="cp-arena__title">Paused</p>
@@ -413,6 +438,11 @@ export function PausePanel(props: { line: string; onResume: () => void; onGuide:
       <button type="button" className="cp-start" onClick={props.onResume}>
         ▶ Resume
       </button>
+      {props.onScorecard && (
+        <button type="button" className="cp-start cp-start--ghost" onClick={props.onScorecard}>
+          📋 Scorecard and squads
+        </button>
+      )}
       <div className="cp-arena__choices cp-arena__choices--small">
         <button type="button" className="cp-arena__link" onClick={props.onGuide}>
           How to play

@@ -84,9 +84,35 @@ export function battingFirst(toss: Toss): Side {
 
 // ── Scorecards ────────────────────────────────────────────────────────────
 
+/**
+ * What a player is in his side (20 December 2026: "check the score card and
+ * next batsman or bowler or allrounder"). Every eleven is built the same way,
+ * as a T20 side is: five batters and the keeper, who opens and keeps wicket
+ * in the 3D field (the second man), then two all-rounders and three bowlers.
+ */
+export type Role = "bat" | "wk" | "ar" | "bowl";
+export const ROLE_LABEL: Record<Role, string> = { bat: "Batter", wk: "Wicket-keeper", ar: "All-rounder", bowl: "Bowler" };
+export const ROLE_SHORT: Record<Role, string> = { bat: "BAT", wk: "WK", ar: "AR", bowl: "BOWL" };
+const ROLE_BY_PLACE: readonly Role[] = ["bat", "wk", "bat", "bat", "bat", "bat", "ar", "ar", "bowl", "bowl", "bowl"];
+/** The role of the man at this place in the order (0 = the first opener). */
+export function roleAt(place: number): Role {
+  return ROLE_BY_PLACE[place] ?? "bowl";
+}
+/**
+ * How each of the five who bowl bowls, by his place: the last two are the
+ * quicks who open the bowling, the ninth a leg-spinner, the eighth a
+ * medium-pacer and the seventh an off-spinning all-rounder.
+ */
+const STYLE_BY_PLACE: Partial<Record<number, BowlerType>> = { 10: "pace", 9: "pace", 8: "spin", 7: "medium", 6: "spin" };
+export function styleAt(place: number): BowlerType {
+  return STYLE_BY_PLACE[place] ?? "medium";
+}
+
 export interface Player {
   name: string;
   number: number;
+  /** Absent on scorecards saved before 20 December 2026. */
+  role?: Role;
 }
 
 export interface BatterCard extends Player {
@@ -104,6 +130,26 @@ export interface BowlerCard extends Player {
   runs: number;
   wickets: number;
   maidens: number;
+  /** Fast, medium or spin: what every ball of his overs is. Absent on older saved scorecards. */
+  style?: BowlerType;
+}
+
+/** A wicket as it fell: "1-23 (Rao, 3.2 ov)". */
+export interface FallOfWicket {
+  wicket: number;
+  /** The side's score when it fell. */
+  runs: number;
+  /** Legal balls bowled when it fell. */
+  balls: number;
+  batter: string;
+}
+
+/** The innings' extras by kind. */
+export interface ExtrasBy {
+  wides: number;
+  noBalls: number;
+  byes: number;
+  legByes: number;
 }
 
 export interface Scorecard {
@@ -120,6 +166,11 @@ export interface Scorecard {
   lastOverBowler: number;
   /** Runs conceded in the current over so far, for maidens. */
   overRuns: number;
+  /** The wickets in the order they fell (absent on older saved scorecards). */
+  fow?: FallOfWicket[];
+  /** The stand between the two batters in now: runs, and balls faced since the last wicket. */
+  partnership?: { runs: number; balls: number };
+  extrasBy?: ExtrasBy;
 }
 
 /**
@@ -130,17 +181,50 @@ export interface Scorecard {
 export function newScorecard(battingXI: readonly Player[], bowlingXI: readonly Player[]): Scorecard {
   // The bowlers are the tail, as in a real side: numbers 11, 10, 9, 8 and 7 in the order. (The
   // second player keeps wicket in the 3D field, and the top order are batters who seldom bowl.)
-  const bowlers = [10, 9, 8, 7, 6].map((i) => bowlingXI[i]).filter((p): p is Player => !!p);
+  const places = [10, 9, 8, 7, 6].filter((i) => !!bowlingXI[i]);
   return {
-    batters: battingXI.map((p) => ({ ...p, runs: 0, balls: 0, fours: 0, sixes: 0 })),
+    batters: battingXI.map((p, i) => ({ ...p, role: roleAt(i), runs: 0, balls: 0, fours: 0, sixes: 0 })),
     striker: 0,
     nonStriker: 1,
     nextIn: 2,
-    bowlers: bowlers.map((p) => ({ ...p, balls: 0, runs: 0, wickets: 0, maidens: 0 })),
+    bowlers: places.map((i) => ({ ...bowlingXI[i]!, role: roleAt(i), style: styleAt(i), balls: 0, runs: 0, wickets: 0, maidens: 0 })),
     bowler: 0,
     lastOverBowler: -1,
     overRuns: 0,
+    fow: [],
+    partnership: { runs: 0, balls: 0 },
+    extrasBy: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
   };
+}
+
+/** The innings total the card adds up to: the batters' runs and the extras. Older saved cards have no extras by kind. */
+export function cardTotal(card: Scorecard): number {
+  const x = card.extrasBy;
+  return card.batters.reduce((n, b) => n + b.runs, 0) + (x ? x.wides + x.noBalls + x.byes + x.legByes : 0);
+}
+
+/** The man in next, or null when nobody is left. */
+export function nextBatter(card: Scorecard): BatterCard | null {
+  return card.batters[card.nextIn] ?? null;
+}
+
+/** Everyone still to bat, in order. */
+export function yetToBat(card: Scorecard): BatterCard[] {
+  return card.batters.slice(card.nextIn).filter((b, k) => {
+    const i = card.nextIn + k;
+    return i !== card.striker && i !== card.nonStriker && !b.out && b.balls === 0;
+  });
+}
+
+/**
+ * Who the captain would give the next over to, as things stand: never the man
+ * bowling this one. The figures can still change before the over ends, so the
+ * screen says "likely".
+ */
+export function nextOverBowler(card: Scorecard, format: Format): BowlerCard | null {
+  if (card.bowlers.length < 2) return null;
+  const i = chooseBowler({ ...card, lastOverBowler: card.bowler }, format);
+  return i === card.bowler ? null : (card.bowlers[i] ?? null);
 }
 
 export interface BallEvent {
@@ -204,7 +288,24 @@ export function recordBall(card: Scorecard, e: BallEvent, ballsBowledAfter: numb
     if (striker >= 0) [striker, nonStriker] = [nonStriker, striker];
     lastOverBowler = card.bowler;
   }
-  return { batters, striker, nonStriker, nextIn, bowlers, bowler, lastOverBowler, overRuns };
+  // Extras by kind, the stand, and the fall of wickets (an older saved card starts them here).
+  const x = { ...(card.extrasBy ?? { wides: 0, noBalls: 0, byes: 0, legByes: 0 }) };
+  if (e.kind === "wide") x.wides++;
+  if (e.kind === "no-ball") x.noBalls++;
+  if (e.extra === "bye") x.byes += e.runs;
+  if (e.extra === "leg-bye") x.legByes += e.runs;
+  const p0 = card.partnership ?? { runs: 0, balls: 0 };
+  let partnership = { runs: p0.runs + batRuns + extras + (e.extra ? e.runs : 0), balls: p0.balls + (e.kind === "wide" ? 0 : 1) };
+  let fow = card.fow ?? [];
+  const next: Scorecard = { batters, striker, nonStriker, nextIn, bowlers, bowler, lastOverBowler, overRuns, extrasBy: x, partnership, fow };
+  if (e.wicket) {
+    // Whoever was given out on this ball (after a run-out the batters may have crossed).
+    const fell = batters.find((b, i) => b.out && !card.batters[i]?.out);
+    fow = [...fow, { wicket: fow.length + 1, runs: cardTotal(next), balls: ballsBowledAfter, batter: fell?.name ?? "" }];
+    partnership = { runs: 0, balls: 0 };
+    return { ...next, fow, partnership };
+  }
+  return next;
 }
 
 /**

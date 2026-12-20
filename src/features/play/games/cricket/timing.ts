@@ -259,10 +259,16 @@ const LENGTH_FORGIVENESS: Record<Length, number> = {
   bouncer: 1.3,
 };
 
-export function nextDelivery(difficulty: Difficulty, rng: Rng): Delivery {
+/**
+ * The computer's next ball. `style` is the bowler's own (Cricket Arena, 20
+ * December 2026: a spinner bowls spin all over, not pace one ball and spin the
+ * next). The random pick is still drawn without one, so a seeded game deals
+ * the same lengths and speeds as before.
+ */
+export function nextDelivery(difficulty: Difficulty, rng: Rng, style?: BowlerType): Delivery {
   const length = rng.pick(LENGTHS);
-  const bowler = rng.pick(["pace", "medium", "spin"] as BowlerType[]);
-  return makeDelivery(difficulty, bowler, length, rng);
+  const picked = rng.pick(["pace", "medium", "spin"] as BowlerType[]);
+  return makeDelivery(difficulty, style ?? picked, length, rng);
 }
 
 /** A ball of a given type and length at this difficulty's pace (Cricket Arena: the ball you choose to bowl). */
@@ -547,10 +553,11 @@ const COUNTER_LENGTHS: Record<Aim, Length[]> = {
 export function nextPlannedDelivery(
   difficulty: Difficulty,
   state: MatchState,
-  rng: Rng
+  rng: Rng,
+  style?: BowlerType
 ): { delivery: Delivery; note: string } {
   const plan = bowlerPlan(state.history);
-  const base = nextDelivery(difficulty, rng);
+  const base = nextDelivery(difficulty, rng, style);
 
   // In the last over the bowling tightens: quicker, and aimed at the stumps.
   const { death } = chaseState(state);
