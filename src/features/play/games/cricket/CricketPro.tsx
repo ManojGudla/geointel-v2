@@ -60,7 +60,7 @@ import { CHEER_RANK, FAN_CAM_MS, FanCam, type Cheer, type CheerKind } from "./Ar
 import { ballCall } from "./calls";
 import { PITCH_COLOURS, WEATHER_WASH, conditionedDelivery, inPowerplay, powerplayJustEnded, withPowerplay } from "./conditions";
 import { addAppearance, addInnings, addMatch, ballAchievements, loadRecords, matchAchievements, playerOfMatch, saveRecords, unlock, type AchievementId, type Records } from "./records";
-import { PITCH_LABEL, WEATHER_LABEL, prefs as currentPrefs, saveConditions, savedConditions, setPrefs as storePrefs, settleConditions, type Conditions, type CricketPrefs } from "./prefs";
+import { GROUND_LABEL, PITCH_LABEL, WEATHER_LABEL, prefs as currentPrefs, saveConditions, savedConditions, setPrefs as storePrefs, settleConditions, type Conditions, type CricketPrefs } from "./prefs";
 import { clearMatch, loadMatch, saveMatch, type SavedMatch } from "./savedMatch";
 import { squadPrints } from "./squad";
 import { runningAndKeeping, specialBig } from "./running";
@@ -686,7 +686,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     setDifficulty(m.difficulty);
     setTeamCode(m.teamCode);
     setMatchSeed(m.matchSeed);
-    if (m.conditions) setMatchConditions(m.conditions);
+    if (m.conditions) setMatchConditions({ ...m.conditions, ground: m.conditions.ground ?? settleConditions({ pitch: m.conditions.pitch, weather: m.conditions.weather }, m.matchSeed).ground });
     setToss(m.toss);
     setFirstInnings(m.firstInnings);
     cardsRef.current = m.cards.map((c) => c ?? undefined);
@@ -1626,7 +1626,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight) {
         if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null });
         else {
-          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current);
+          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current, conditionsRef.current.ground);
           const wash = WEATHER_WASH[conditionsRef.current.weather];
           if (wash) {
             ctx.fillStyle = wash;
@@ -1685,6 +1685,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           leave,
           batterCelebrate: celebrateLevel(celebrateAt.current, now),
           pitchColours: PITCH_COLOURS[conditionsRef.current.pitch],
+          ground: conditionsRef.current.ground,
           bowlerStyle: d?.bowler,
         };
         if (view) view.renderBroadcast(frame);
@@ -2256,7 +2257,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             onDifficulty={pickDifficulty}
             onTeam={pickTeam}
             onOpponent={changeOpponent}
-            conditions={`${night ? "🌙 Night" : "☀️ Day"} · ${conditionsPick.pitch === "random" ? "any pitch" : `${PITCH_LABEL[conditionsPick.pitch].toLowerCase()} pitch`} · ${
+            conditions={`${!conditionsPick.ground || conditionsPick.ground === "random" ? "Any stadium" : GROUND_LABEL[conditionsPick.ground]} · ${night ? "🌙 Night" : "☀️ Day"} · ${conditionsPick.pitch === "random" ? "any pitch" : `${PITCH_LABEL[conditionsPick.pitch].toLowerCase()} pitch`} · ${
               conditionsPick.weather === "random" ? "any sky" : `${WEATHER_LABEL[conditionsPick.weather].toLowerCase()} sky`
             }`}
             onSettings={() => setSettingsOpen(true)}
@@ -2379,6 +2380,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
             <p className="cp-prompt__vs">
               {team.name} v {opponent.name}
             </p>
+            <p className="cp-prompt__ground">at {GROUND_LABEL[matchConditions.ground]}</p>
             <button type="button" className="cp-start" onClick={() => bowl()}>
               ▶ Start batting
             </button>

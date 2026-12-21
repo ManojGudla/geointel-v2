@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useDialog } from "@/hooks/useDialog";
 import { LEAGUE_TEAMS, NATIONAL_TEAMS, type Team } from "./teams";
-import { PITCHES, PITCH_LABEL, PITCH_NOTE, WEATHERS, WEATHER_LABEL, WEATHER_NOTE, type Conditions, type CricketPrefs } from "./prefs";
+import { GROUNDS, GROUND_LABEL, GROUND_NOTE, PITCHES, PITCH_LABEL, PITCH_NOTE, WEATHERS, WEATHER_LABEL, WEATHER_NOTE, type Conditions, type CricketPrefs } from "./prefs";
 
 /**
  * The pieces of Cricket Arena's match setup (20 December 2026: "improve team
@@ -250,7 +250,14 @@ export function SettingsDialog(props: {
             <>
               {props.inMatch && <p className="cp-settings-dlg__note">These are for your next match; this one keeps the conditions it started with.</p>}
               <Segmented
-                label="Ground"
+                label="Stadium"
+                value={props.conditions.ground ?? "random"}
+                options={[["random", "Any"], ...GROUNDS.map((x) => [x, GROUND_LABEL[x]] as const)]}
+                onChange={(v) => props.onConditions({ ...props.conditions, ground: v })}
+              />
+              <p className="cp-settings-dlg__hint">{!props.conditions.ground || props.conditions.ground === "random" ? "A different stadium each match." : GROUND_NOTE[props.conditions.ground]}</p>
+              <Segmented
+                label="Time"
                 value={props.night ? "night" : "day"}
                 options={[
                   ["day", "☀️ Day"],

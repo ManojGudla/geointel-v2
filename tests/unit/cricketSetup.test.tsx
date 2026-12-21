@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { DEFAULT_PREFS, PITCHES, WEATHERS, prefs, savedConditions, saveConditions, setPrefs, settleConditions } from "@/features/play/games/cricket/prefs";
+import { DEFAULT_PREFS, GROUNDS, PITCHES, WEATHERS, prefs, savedConditions, saveConditions, setPrefs, settleConditions } from "@/features/play/games/cricket/prefs";
 import { StadiumLoader, TeamCrest, TeamPicker } from "@/features/play/games/cricket/ArenaSetup";
 import { RecordsDialog, AchievementToast } from "@/features/play/games/cricket/ArenaRecords";
 import {
@@ -52,26 +52,32 @@ describe("Cricket Arena settings", () => {
   });
 
   it("conditions: kept as chosen; 'any' is settled by the match's seed, the same each time", () => {
-    expect(savedConditions()).toEqual({ pitch: "random", weather: "random" });
-    saveConditions({ pitch: "dusty", weather: "random" });
-    expect(savedConditions()).toEqual({ pitch: "dusty", weather: "random" });
-    localStorage.setItem("manowj.cricket.conditions.v1", JSON.stringify({ pitch: "lava", weather: 3 }));
-    expect(savedConditions()).toEqual({ pitch: "random", weather: "random" });
+    // Nothing saved: any pitch, any sky, any stadium.
+    expect(savedConditions()).toEqual({ pitch: "random", weather: "random", ground: "random" });
+    saveConditions({ pitch: "dusty", weather: "random", ground: "fort" });
+    expect(savedConditions()).toEqual({ pitch: "dusty", weather: "random", ground: "fort" });
+    // Settings saved before the stadiums (20 December 2026) have no ground: any stadium.
+    localStorage.setItem("manowj.cricket.conditions.v1", JSON.stringify({ pitch: "green", weather: "clear" }));
+    expect(savedConditions()).toEqual({ pitch: "green", weather: "clear", ground: "random" });
+    localStorage.setItem("manowj.cricket.conditions.v1", JSON.stringify({ pitch: "lava", weather: 3, ground: "moon" }));
+    expect(savedConditions()).toEqual({ pitch: "random", weather: "random", ground: "random" });
     localStorage.setItem("manowj.cricket.conditions.v1", "{not json");
-    expect(savedConditions()).toEqual({ pitch: "random", weather: "random" });
-    expect(settleConditions({ pitch: "green", weather: "hazy" }, 12345)).toEqual({ pitch: "green", weather: "hazy" });
-    const a = settleConditions({ pitch: "random", weather: "random" }, 777);
-    expect(settleConditions({ pitch: "random", weather: "random" }, 777)).toEqual(a);
+    expect(savedConditions()).toEqual({ pitch: "random", weather: "random", ground: "random" });
+    expect(settleConditions({ pitch: "green", weather: "hazy", ground: "oval" }, 12345)).toEqual({ pitch: "green", weather: "hazy", ground: "oval" });
+    const a = settleConditions({ pitch: "random", weather: "random", ground: "random" }, 777);
+    expect(settleConditions({ pitch: "random", weather: "random", ground: "random" }, 777)).toEqual(a);
     expect(PITCHES).toContain(a.pitch);
     expect(WEATHERS).toContain(a.weather);
-    // Over many matches every pitch and every sky comes up.
+    expect(GROUNDS).toContain(a.ground);
+    // Over many matches every pitch, every sky and every stadium comes up.
     const seen = new Set<string>();
-    for (let seed = 0; seed < 60; seed++) {
+    for (let seed = 0; seed < 120; seed++) {
       const c = settleConditions({ pitch: "random", weather: "random" }, seed);
       seen.add(c.pitch);
       seen.add(c.weather);
+      seen.add(c.ground);
     }
-    expect(seen.size).toBe(PITCHES.length + WEATHERS.length);
+    expect(seen.size).toBe(PITCHES.length + WEATHERS.length + GROUNDS.length);
   });
 });
 

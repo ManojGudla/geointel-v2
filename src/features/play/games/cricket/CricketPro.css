@@ -3471,3 +3471,13 @@
   font-weight: 900;
   letter-spacing: 0.06em;
 }
+
+/* Where the match is played, under the two sides' names. */
+.cp-prompt__ground {
+  margin: -2px 0 2px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}

@@ -141,6 +141,10 @@ describe("the Cricket Arena screens", () => {
     expect(onNight).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "Dusty" }));
     expect(onConditions).toHaveBeenCalledWith({ pitch: "dusty", weather: "random" });
+    // The stadium (21 December 2026): any, or one of three of our own.
+    expect([...screen.getByRole("group", { name: "Stadium" }).querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Any", "Pearl Bowl", "Harbour Oval", "Fort Ground"]);
+    fireEvent.click(screen.getByRole("button", { name: "Harbour Oval" }));
+    expect(onConditions).toHaveBeenCalledWith({ pitch: "random", weather: "random", ground: "oval" });
     fireEvent.click(screen.getByRole("tab", { name: "Graphics" }));
     fireEvent.click(screen.getByRole("button", { name: "2D" }));
     expect(onPicture).toHaveBeenCalledWith("2d");

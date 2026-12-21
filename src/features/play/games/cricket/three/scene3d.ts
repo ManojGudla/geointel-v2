@@ -37,7 +37,7 @@ import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
 import { Bat, People, lookFromKit, type Look } from "./people3d";
 import { Humans, loadHumanModel } from "./humans3d";
-import type { Pitch, Weather } from "../prefs";
+import type { Ground, Pitch, Weather } from "../prefs";
 import {
   FIELD_GAME,
   SLIP_GAME,
@@ -127,7 +127,7 @@ export interface Cricket3D {
   /** A night match under the floodlights, or back to a bright afternoon. */
   setNight(on: boolean): void;
   /** The day's pitch and sky: the pitch's colour, and an overcast or hazy light. */
-  setConditions(c: { pitch: Pitch; weather: Weather }): void;
+  setConditions(c: { pitch: Pitch; weather: Weather; ground?: Ground }): void;
   /**
    * Graphics: "auto" starts high and steps down if the device can't keep up;
    * "high" stays high (sharpest picture, soft shadows); "low" is the lightest
@@ -744,6 +744,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       weatherNow = c.weather;
       light();
       stadium.setConditions(c.pitch, c.weather);
+      stadium.setGround(c.ground ?? "bowl");
     },
 
     resize(w, h, ratio) {

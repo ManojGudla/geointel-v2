@@ -117,9 +117,17 @@ function line3(ctx: CanvasRenderingContext2D, c: Cam, a: [number, number, number
  * Stadium
  * ------------------------------------------------------------------ */
 
-function drawStadium(ctx: CanvasRenderingContext2D, c: Cam, t: number, excite: number) {
+/** Each stadium's stands in 2D: their colours, top and bottom, and how far up they reach. */
+const STANDS_2D: Record<"bowl" | "oval" | "fort", { top: string; bottom: string; height: number }> = {
+  bowl: { top: "#3b4566", bottom: "#59617f", height: 0.3 },
+  oval: { top: "#b8ab8c", bottom: "#d6cbb0", height: 0.16 },
+  fort: { top: "#6e3a28", bottom: "#9a5a3e", height: 0.26 },
+};
+
+function drawStadium(ctx: CanvasRenderingContext2D, c: Cam, t: number, excite: number, ground: "bowl" | "oval" | "fort" = "bowl") {
   const { W, H } = c;
   const horizon = project(c, 0, 0, FIELD_CENTRE_Z - BOUNDARY_R - 6)?.y ?? H * 0.3;
+  const look = STANDS_2D[ground];
 
   // A bright afternoon, like a day match on television.
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
@@ -128,11 +136,11 @@ function drawStadium(ctx: CanvasRenderingContext2D, c: Cam, t: number, excite: n
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, horizon + 2);
 
-  // Stands: a dark tiered bowl from the horizon up, with the crowd as dots.
-  const top = Math.max(0, horizon - H * 0.3);
+  // Stands: a tiered bowl from the horizon up, with the crowd as dots (low and open at the Oval).
+  const top = Math.max(0, horizon - H * look.height);
   const stand = ctx.createLinearGradient(0, top, 0, horizon);
-  stand.addColorStop(0, "#3b4566");
-  stand.addColorStop(1, "#59617f");
+  stand.addColorStop(0, look.top);
+  stand.addColorStop(1, look.bottom);
   ctx.fillStyle = stand;
   ctx.fillRect(0, top, W, horizon - top);
   // Tier lines.
@@ -419,6 +427,8 @@ export interface SceneFrame {
   pitchColours?: readonly [string, string, string];
   /** The bowler's type: his run-up and delivery stride (a quick without). */
   bowlerStyle?: BowlerType;
+  /** The stadium: the stands' colours and the sky over them in 2D (the big bowl without). */
+  ground?: "bowl" | "oval" | "fort";
   t: number;
   /** 0..1 through the bowler's run-up; above 1 is the follow-through. */
   runup: number;
@@ -481,7 +491,7 @@ export function cheeringHop(t: number, seed: number): number {
 export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFrame) {
   const BATTING_KIT = f.kits?.batting ?? BATTING;
   const FIELDING_KIT = f.kits?.fielding ?? FIELDING;
-  drawStadium(ctx, c, f.t, f.excite);
+  drawStadium(ctx, c, f.t, f.excite, f.ground);
   drawField(ctx, c);
   drawPitch(ctx, c, f.pitchColours);
   const wicket = f.umpire === "out" || f.stumpsBrokenFor !== null;
@@ -767,8 +777,25 @@ const AERIAL_FIELDERS: Array<[number, number]> = [
   [0.3, -2],
 ];
 
-export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, fl: Flight, excite: number, kits?: SceneFrame["kits"]) {
-  ctx.fillStyle = "#3b4566";
+/** Each stadium from above: the stands' colour round the field, and how many rows of crowd (fewer at the open Oval). */
+const AERIAL_2D: Record<"bowl" | "oval" | "fort", { stands: string; rows: number }> = {
+  bowl: { stands: "#3b4566", rows: 4 },
+  oval: { stands: "#8f8466", rows: 2 },
+  fort: { stands: "#6e3a28", rows: 3 },
+};
+
+export function drawAerial(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t: number,
+  fl: Flight,
+  excite: number,
+  kits?: SceneFrame["kits"],
+  ground: "bowl" | "oval" | "fort" = "bowl",
+) {
+  const look = AERIAL_2D[ground];
+  ctx.fillStyle = look.stands;
   ctx.fillRect(0, 0, W, H);
   // Sits a little high so the scoreboard strip at the bottom never hides the ball.
   const k = (Math.min(W, H * 0.92) * 0.4) / BOUNDARY_R;
@@ -780,7 +807,7 @@ export function drawAerial(ctx: CanvasRenderingContext2D, W: number, H: number, 
   // Crowd ring.
   for (let i = 0; i < 360; i += 1.2) {
     const a = (i * Math.PI) / 180;
-    for (let j = 0; j < 4; j++) {
+    for (let j = 0; j < look.rows; j++) {
       const rr = (BOUNDARY_R + 6 + j * 4) * k;
       const h = hash(i * 13 + j);
       if (h < 0.3) continue;
