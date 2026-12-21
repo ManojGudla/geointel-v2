@@ -280,7 +280,8 @@ function ballAt(t: Trajectory, p: number, bowler: Delivery["bowler"], wide: bool
   if (p <= f) {
     const u = p / f;
     const loop = bowler === "spin" ? 1.25 : bowler === "medium" ? 0.45 : 0.25;
-    const swing = bowler === "pace" ? t.deviation * 9 : 0;
+    // The bend in the air: the day's swing when the path has one (the quicks' drift on an older path).
+    const swing = t.swing ?? (bowler === "pace" ? t.deviation * 9 : 0);
     return {
       x: lerp(RELEASE.x, pitchX, u) + swing * u * (1 - u),
       y: lerp(RELEASE.y, 0.036, u) + loop * u * (1 - u),
@@ -835,7 +836,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     }
     // The pitch and the sky: a green top quickens the seamers, a dusty one turns for the spinners...
     delivery = conditionedDelivery(delivery, conditionsRef.current);
-    const traj = computeTrajectory(delivery, lineAim, rng);
+    // The pitch and sky move the ball too: bounce, seam, turn and swing (the review reads the same path).
+    const traj = computeTrajectory(delivery, lineAim, rng, conditionsRef.current);
     const freeHit = Boolean(current.freeHit);
     let noShot = resolveShot(null, delivery, null, traj.pitch.x, rng);
     if (noShot.outcome === "out") {
@@ -996,7 +998,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       if (specialBig(r)) setCallOut(r.extra ? `${r.detail}.${next.runs >= next.target ? " And that wins it!" : ""}` : `${r.detail}! ${line.replace(/^Wicket! /, "")}`);
       else {
         // The commentator's words for the ball first ("Driven through the covers!"), then the score.
-        const call = ballCall(r, L.delivery, next.history.length);
+        const call = ballCall(r, { ...L.delivery, movement: L.traj?.deviation }, next.history.length);
         const said = call ? `${call} ${r.outcome === "out" ? line.replace(/^Wicket! /, "") : line}` : line;
         setCallOut(powerplayJustEnded(current, next) && !isOver(next) ? `${said} That's the end of the powerplay: ${next.runs}/${next.wickets}.` : said);
       }
