@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BOUNCE, CLOUD_SWING, MOVEMENT, computeTrajectory, reviewLbw, type DayPitch } from "@/features/play/games/cricket/drs";
+import { APPROACH, bowlerRoot } from "@/features/play/games/cricket/three/poses3d";
 import { BIG_SEAM, BIG_TURN, ballCall } from "@/features/play/games/cricket/calls";
 import type { ShotResult } from "@/features/play/games/cricket/shots";
 import type { Delivery } from "@/features/play/games/cricket/timing";
@@ -71,5 +72,21 @@ describe("the commentator sees the movement", () => {
     expect(ballCall(miss, { ...SPIN, movement: -(BIG_TURN + 0.01) }, 0)).toBe("Big turn! It spins past the outside edge.");
     // A little movement: the usual words.
     expect(ballCall(miss, { ...SPIN, movement: 0.01 }, 0)).toBe("Turns past the outside edge!");
+  });
+});
+
+describe("each type of bowler runs in his own way", () => {
+  it("a quick from far back, a medium-pacer closer, a spinner a few steps; all release from the same spot", () => {
+    const start = (s: "pace" | "medium" | "spin") => bowlerRoot(0, undefined, s).z;
+    const release = (s: "pace" | "medium" | "spin") => bowlerRoot(1, undefined, s);
+    expect(start("pace")).toBeGreaterThan(start("medium"));
+    expect(start("medium")).toBeGreaterThan(start("spin"));
+    for (const k of ["x", "y", "z"] as const) expect(release("spin")[k]).toBeCloseTo(release("pace")[k], 9);
+    // Fewer strides, and a smaller leap, the slower he bowls.
+    expect(APPROACH.spin.strides).toBeLessThan(APPROACH.medium.strides);
+    expect(APPROACH.medium.strides).toBeLessThan(APPROACH.pace.strides);
+    expect(APPROACH.spin.leap).toBeLessThan(APPROACH.pace.leap);
+    // Without a type, a quick's run as before.
+    expect(bowlerRoot(0).z).toBe(start("pace"));
   });
 });

@@ -832,7 +832,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       }
       batterPose({ backlift: f.backlift ?? 0, stroke, leave: f.leave ?? 0, look: ballT ?? BOWLER_HEAD, celebrate: f.batterCelebrate ?? 0, t }, striker.buf, striker.sk, strikerBat);
       nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat, f.batterCelebrate ?? 0, t);
-      bowlerPose({ r: bowlerR, walkBack, celebrate, t }, bowler.buf, bowler.sk, ballInHand);
+      bowlerPose({ r: bowlerR, walkBack, celebrate, t, style: f.bowlerStyle }, bowler.buf, bowler.sk, ballInHand);
       const bend = rIn > 0.5 && rIn < 1.6 ? smooth(span(rIn, 0.55, 0.92)) * (1 - smooth(span(rIn, 1.15, 1.6))) : 0;
       umpirePose(UMP_BASE, bend, signal, (now - signalAt) / 1000, t, umpire.buf, umpire.sk);
       const toKeeper = ballT && ballT.z < 1.2 ? ballT : null;

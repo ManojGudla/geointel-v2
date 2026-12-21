@@ -1685,6 +1685,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           leave,
           batterCelebrate: celebrateLevel(celebrateAt.current, now),
           pitchColours: PITCH_COLOURS[conditionsRef.current.pitch],
+          bowlerStyle: d?.bowler,
         };
         if (view) view.renderBroadcast(frame);
         else {

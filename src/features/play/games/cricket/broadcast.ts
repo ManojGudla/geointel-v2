@@ -1,3 +1,4 @@
+import type { BowlerType } from "./timing";
 import type { BackPrint } from "./squad";
 import type { Shot } from "./shots";
 import { BATTING, FIELDING, STAND, UMPIRE, drawHuman, runPose, type Kit, type Pose } from "./human";
@@ -416,6 +417,8 @@ export interface SceneFrame {
   batterCelebrate?: number;
   /** The pitch's colours, near end to far (a green top, a dusty one); the usual straw without. 2D only. */
   pitchColours?: readonly [string, string, string];
+  /** The bowler's type: his run-up and delivery stride (a quick without). */
+  bowlerStyle?: BowlerType;
   t: number;
   /** 0..1 through the bowler's run-up; above 1 is the follow-through. */
   runup: number;
@@ -548,17 +551,21 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
   const ump = project(c, -0.95, 0, PITCH_LENGTH + 2.4);
   if (ump) drawHuman(ctx, ump.x, ump.y, ump.s, UMPIRE, umpirePose(f.umpire, f.t));
 
-  // The bowler: runs in from behind the camera, delivers, follows through.
+  // The bowler: runs in from behind the camera, delivers, follows through. A quick runs from
+  // far back; a medium-pacer from closer; a spinner walks in a few steps.
   const r = f.runup;
   if (r > 0 && r < 1.9) {
-    const runZ = r <= 1 ? 33 - r * 12.4 : PITCH_LENGTH + 0.6 - (r - 1) * 2.4;
+    const style = f.bowlerStyle ?? "pace";
+    const share = style === "spin" ? 0.32 : style === "medium" ? 0.66 : 1;
+    const strides = style === "spin" ? 13 : style === "medium" ? 23 : 30;
+    const runZ = r <= 1 ? 33 - 12.4 * (1 - share) - r * 12.4 * share : PITCH_LENGTH + 0.6 - (r - 1) * 2.4;
     const runX = r <= 1 ? 0.55 - r * 0.25 : 0.3 + (r - 1) * 0.9;
     const p = project(c, runX, 0, runZ);
     if (p) {
       const kit = { ...FIELDING_KIT, number: "11" };
       let pose: Pose;
       if (r <= 0.82) {
-        pose = runPose(r * 30, -1, 0.7 + r * 0.4);
+        pose = runPose(r * strides, -1, (0.7 + r * 0.4) * (style === "spin" ? 0.55 : style === "medium" ? 0.82 : 1));
       } else if (r <= 1.05) {
         // Gather, leap and deliver: front arm high, bowling arm over the top.
         const k = Math.min(1, (r - 0.82) / 0.23);
