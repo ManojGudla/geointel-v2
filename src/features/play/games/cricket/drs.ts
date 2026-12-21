@@ -108,6 +108,33 @@ const DEVIATION: Record<BowlerType, number> = {
   spin: 0.052,
 };
 
+/*
+  The day's pitch and sky in the ball's path (21 December 2026: "accurate
+  ball trajectory and bounce physics"). A green top bounces more and seams
+  for the quicks; a dusty one keeps lower and turns for the spinners; a flat
+  one does little. Under cloud the seamers swing it in the air. The same
+  random numbers are drawn as before, so a seeded ball pitches in the same
+  place; only how much it bounces and moves changes, and the review reads
+  the same path the batter saw.
+*/
+export interface DayPitch {
+  pitch: "flat" | "green" | "dusty";
+  weather: "clear" | "cloudy" | "hazy";
+}
+
+/** How high it climbs off the pitch, against an ordinary one. */
+export const BOUNCE: Record<DayPitch["pitch"], number> = { flat: 1, green: 1.15, dusty: 0.88 };
+
+/** How much it moves off the pitch, by the bowler's type. */
+export const MOVEMENT: Record<DayPitch["pitch"], Record<BowlerType, number>> = {
+  flat: { pace: 0.7, medium: 0.7, spin: 0.75 },
+  green: { pace: 1.9, medium: 1.6, spin: 0.8 },
+  dusty: { pace: 0.85, medium: 0.9, spin: 1.55 },
+};
+
+/** Sideways bend in the air under cloud, metres at mid-flight. */
+export const CLOUD_SWING: Record<BowlerType, number> = { pace: 0.12, medium: 0.18, spin: 0 };
+
 export interface Trajectory {
   /** Where it bounced. */
   pitch: { x: number; z: number };
@@ -117,6 +144,8 @@ export interface Trajectory {
   stumps: { x: number; y: number };
   /** Sideways movement off the pitch, in metres per metre. Signed. */
   deviation: number;
+  /** Sideways bend in the air before it pitches, metres at mid-flight (drawn only: it pitches where `pitch` says). */
+  swing?: number;
   length: Length;
 }
 
@@ -128,16 +157,21 @@ export interface Trajectory {
  * review can be recomputed from the stored Trajectory without ever touching
  * the rng again.
  */
-export function computeTrajectory(delivery: Delivery, aim: Aim, rng: Rng): Trajectory {
+export function computeTrajectory(delivery: Delivery, aim: Aim, rng: Rng, day?: DayPitch): Trajectory {
   const pitchZ = PITCH_Z[delivery.length];
-  const rise = RISE[delivery.length];
+  const rise = RISE[delivery.length] * (day ? BOUNCE[day.pitch] : 1);
 
   // A little scatter on the line, so the same call does not land on the same
   // spot every time and the pitching decision stays worth looking at.
-  const pitchX = AIM_X[aim] + (rng.next() - 0.5) * 0.1;
+  const scatter = (rng.next() - 0.5) * 0.1;
+  const pitchX = AIM_X[aim] + scatter;
 
   // Signed, so it can beat either edge.
-  const deviation = (rng.next() - 0.5) * 2 * DEVIATION[delivery.bowler];
+  const base = (rng.next() - 0.5) * 2 * DEVIATION[delivery.bowler];
+  const deviation = base * (day ? MOVEMENT[day.pitch][delivery.bowler] : 1);
+  // In the air: the quicks' usual drift, and under cloud the seamers swing it, one way or the other.
+  const drift = delivery.bowler === "pace" ? base * 9 : 0;
+  const swing = day ? drift + (day.weather === "cloudy" ? (scatter >= 0 ? 1 : -1) * CLOUD_SWING[delivery.bowler] : 0) : undefined;
 
   // Distance the ball travels between bouncing and reaching the pads. A
   // yorker pitches behind the pad line, so there is no such distance: it
@@ -157,7 +191,7 @@ export function computeTrajectory(delivery: Delivery, aim: Aim, rng: Rng): Traje
     y: rise * pitchZ,
   };
 
-  return { pitch: { x: pitchX, z: pitchZ }, impact, stumps, deviation, length: delivery.length };
+  return { pitch: { x: pitchX, z: pitchZ }, impact, stumps, deviation, ...(swing === undefined ? {} : { swing }), length: delivery.length };
 }
 
 /* ------------------------------------------------------------------ *

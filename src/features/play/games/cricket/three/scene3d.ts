@@ -37,7 +37,7 @@ import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
 import { Bat, People, lookFromKit, type Look } from "./people3d";
 import { Humans, loadHumanModel } from "./humans3d";
-import type { Pitch, Weather } from "../prefs";
+import type { Ground, Pitch, Weather } from "../prefs";
 import {
   FIELD_GAME,
   SLIP_GAME,
@@ -127,7 +127,7 @@ export interface Cricket3D {
   /** A night match under the floodlights, or back to a bright afternoon. */
   setNight(on: boolean): void;
   /** The day's pitch and sky: the pitch's colour, and an overcast or hazy light. */
-  setConditions(c: { pitch: Pitch; weather: Weather }): void;
+  setConditions(c: { pitch: Pitch; weather: Weather; ground?: Ground }): void;
   /**
    * Graphics: "auto" starts high and steps down if the device can't keep up;
    * "high" stays high (sharpest picture, soft shadows); "low" is the lightest
@@ -744,6 +744,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       weatherNow = c.weather;
       light();
       stadium.setConditions(c.pitch, c.weather);
+      stadium.setGround(c.ground ?? "bowl");
     },
 
     resize(w, h, ratio) {
@@ -832,7 +833,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       }
       batterPose({ backlift: f.backlift ?? 0, stroke, leave: f.leave ?? 0, look: ballT ?? BOWLER_HEAD, celebrate: f.batterCelebrate ?? 0, t }, striker.buf, striker.sk, strikerBat);
       nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat, f.batterCelebrate ?? 0, t);
-      bowlerPose({ r: bowlerR, walkBack, celebrate, t }, bowler.buf, bowler.sk, ballInHand);
+      bowlerPose({ r: bowlerR, walkBack, celebrate, t, style: f.bowlerStyle }, bowler.buf, bowler.sk, ballInHand);
       const bend = rIn > 0.5 && rIn < 1.6 ? smooth(span(rIn, 0.55, 0.92)) * (1 - smooth(span(rIn, 1.15, 1.6))) : 0;
       umpirePose(UMP_BASE, bend, signal, (now - signalAt) / 1000, t, umpire.buf, umpire.sk);
       const toKeeper = ballT && ballT.z < 1.2 ? ballT : null;

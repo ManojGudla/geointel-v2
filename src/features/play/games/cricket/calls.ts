@@ -17,7 +17,13 @@ export interface BallFacts {
   bowler: BowlerType;
   length: Length;
   speedKph: number;
+  /** How much it moved off the pitch, metres per metre (the path's deviation, either way). */
+  movement?: number;
 }
+
+/** Movement off the pitch big enough for the commentator to remark on: seam for the quicks, turn for the spinners. */
+export const BIG_SEAM = 0.02;
+export const BIG_TURN = 0.06;
 
 function one(list: readonly string[], n: number): string {
   return list[Math.abs(n) % list.length]!;
@@ -93,6 +99,9 @@ export function ballCall(r: ShotResult, d: BallFacts, n: number): string | null 
     return one(["Left alone outside off.", "Shoulders arms."], n);
   }
   if (r.contact === "miss") {
+    const moved = Math.abs(d.movement ?? 0);
+    if (d.bowler === "spin" && moved >= BIG_TURN) return one(["Big turn! It spins past the outside edge.", "That's turned square! Beaten."], n);
+    if (d.bowler !== "spin" && moved >= BIG_SEAM) return one(["Seamed away, past the outside edge!", "Nipped back off the seam, and beaten!"], n);
     if (d.bowler === "spin") return one(["Turns past the outside edge!", "Beaten by the turn!"], n);
     if (d.bowler === "pace" && d.speedKph >= 140) return `${Math.round(d.speedKph)} km/h, and he's beaten for pace!`;
     if (d.length === "yorker") return "Yorker, and he's beaten!";

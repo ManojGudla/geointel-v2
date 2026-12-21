@@ -27,7 +27,7 @@ import {
   type Texture,
 } from "three";
 import { PITCH_LENGTH } from "../broadcast";
-import type { Pitch, Weather } from "../prefs";
+import type { Ground, Pitch, Weather } from "../prefs";
 import { UP } from "./math3d";
 import {
   CROWD_GRID,
@@ -267,6 +267,8 @@ export interface Stadium {
   setNight(on: boolean): void;
   /** The day's pitch (its colour: straw, a green top, dry dust) and sky (clear, overcast, hazy). */
   setConditions(pitch: Pitch, weather: Weather): void;
+  /** The stadium: the big two-tier bowl, the open sandstone Oval by the sea, or the old terracotta Fort Ground. */
+  setGround(ground: Ground): void;
   /** Repaints the crowd with blocks of each side's supporters. */
   setCrowdColours(colours: readonly string[]): void;
   /** Moves the LED boards' text along and the crowd's clock on; excite 0..1 is how loud the crowd is. */
@@ -456,21 +458,41 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
   };
   ring(lathe(new Vector2(STAND_FRONT_R, 0), LOWER[0], SEG), concrete);
   ring(lathe(LOWER[0], LOWER[1], SEG), crowdMaterial);
-  ring(lathe(LOWER[1], UPPER[0], SEG), keep(new MeshStandardMaterial({ color: "#1b2136", roughness: 0.8, side: DoubleSide })));
+  const bandMat = keep(new MeshStandardMaterial({ color: "#1b2136", roughness: 0.8, side: DoubleSide }));
+  ring(lathe(LOWER[1], UPPER[0], SEG), bandMat);
   // The upper tier has more seats per row: more tiles round, the same rows up.
   const upperMat = crowdMaterial.clone();
   keep(upperMat);
   upperMat.uniforms.tiles = { value: new Vector2(19, 2.2) };
   upperMat.uniforms.map = crowdMaterial.uniforms.map!;
-  ring(lathe(UPPER[0], UPPER[1], SEG), upperMat);
-  ring(lathe(UPPER[1], new Vector2(UPPER[1].x, ROOF_Y - 2), SEG), concrete);
+  const upperTier = ring(lathe(UPPER[0], UPPER[1], SEG), upperMat);
+  const upperWall = ring(lathe(UPPER[1], new Vector2(UPPER[1].x, ROOF_Y - 2), SEG), concrete);
   // Roof canopy over the upper tier.
   // The underside is lit mostly by light bounced off the grass: a little glow keeps it grey, not olive.
-  ring(
-    lathe(new Vector2(86, ROOF_Y), new Vector2(UPPER[1].x + 1.5, ROOF_Y - 2), SEG),
-    keep(new MeshStandardMaterial({ color: "#8a909c", emissive: new Color("#3a3f4a"), roughness: 0.7, side: DoubleSide }))
-  );
-  ring(lathe(new Vector2(86, ROOF_Y - 0.9), new Vector2(86, ROOF_Y), SEG), keep(new MeshStandardMaterial({ color: "#e9edf3", roughness: 0.5, side: DoubleSide })));
+  const canopyMat = keep(new MeshStandardMaterial({ color: "#8a909c", emissive: new Color("#3a3f4a"), roughness: 0.7, side: DoubleSide }));
+  const canopy = ring(lathe(new Vector2(86, ROOF_Y), new Vector2(UPPER[1].x + 1.5, ROOF_Y - 2), SEG), canopyMat);
+  const roofEdgeMat = keep(new MeshStandardMaterial({ color: "#e9edf3", roughness: 0.5, side: DoubleSide }));
+  const roofEdge = ring(lathe(new Vector2(86, ROOF_Y - 0.9), new Vector2(86, ROOF_Y), SEG), roofEdgeMat);
+  /*
+    The three stadiums (21 December 2026: "weather and stadium variations"),
+    our own designs. The Pearl Bowl is the big two-tier ground under a roof.
+    The Harbour Oval is open, one sandstone tier with the sky over it. The
+    Fort Ground is old: terracotta stands under a cream roof with a gold edge.
+  */
+  const GROUND_LOOK: Record<Ground, { concrete: string; band: string; canopy: string; canopyGlow: string; edge: string; upper: boolean }> = {
+    bowl: { concrete: "#2a3352", band: "#1b2136", canopy: "#8a909c", canopyGlow: "#3a3f4a", edge: "#e9edf3", upper: true },
+    oval: { concrete: "#cdbf9e", band: "#b09f7c", canopy: "#8a909c", canopyGlow: "#3a3f4a", edge: "#e9edf3", upper: false },
+    fort: { concrete: "#7a3e2a", band: "#55291c", canopy: "#efe4cc", canopyGlow: "#5a4c38", edge: "#c9a24a", upper: true },
+  };
+  const setGround = (ground: Ground) => {
+    const look = GROUND_LOOK[ground];
+    concrete.color.set(look.concrete);
+    bandMat.color.set(look.band);
+    canopyMat.color.set(look.canopy);
+    canopyMat.emissive.set(look.canopyGlow);
+    roofEdgeMat.color.set(look.edge);
+    for (const m of [upperTier, upperWall, canopy, roofEdge]) m.visible = look.upper;
+  };
 
   // Sightscreens at both ends, standing on posts just behind the boards:
   // black, so a white ball shows against them.
@@ -552,6 +574,7 @@ export function buildStadium(anisotropy: number, teamColours: readonly string[])
     group,
     sky,
     skyMaterial,
+    setGround,
     setConditions(pitch, w) {
       weather = w;
       paintSky();

@@ -79,9 +79,21 @@ export const WEATHER_NOTE: Record<Weather, string> = {
   hazy: "A warm haze over the ground: the light is softer.",
 };
 
+/** The stadium (21 December 2026: "weather and stadium variations"). Our own grounds, no real ones. */
+export type Ground = "bowl" | "oval" | "fort";
+export const GROUNDS: readonly Ground[] = ["bowl", "oval", "fort"];
+export const GROUND_LABEL: Record<Ground, string> = { bowl: "Pearl Bowl", oval: "Harbour Oval", fort: "Fort Ground" };
+export const GROUND_NOTE: Record<Ground, string> = {
+  bowl: "A big two-tier bowl under a roof, with floodlights at four corners.",
+  oval: "An open ground by the sea: one sandstone tier, then the sky.",
+  fort: "An old ground: terracotta stands under a cream roof.",
+};
+
 export interface Conditions {
   pitch: Pitch | "random";
   weather: Weather | "random";
+  /** Older saved settings have none: any stadium. */
+  ground?: Ground | "random";
 }
 
 const CONDITIONS_KEY = "manowj.cricket.conditions.v1";
@@ -91,9 +103,10 @@ export function savedConditions(): Conditions {
     const v = JSON.parse(localStorage.getItem(CONDITIONS_KEY) ?? "null") as Partial<Conditions> | null;
     const pitch = v && (v.pitch === "random" || PITCHES.includes(v.pitch as Pitch)) ? (v.pitch as Conditions["pitch"]) : "random";
     const weather = v && (v.weather === "random" || WEATHERS.includes(v.weather as Weather)) ? (v.weather as Conditions["weather"]) : "random";
-    return { pitch, weather };
+    const ground = v && GROUNDS.includes(v.ground as Ground) ? (v.ground as Ground) : "random";
+    return { pitch, weather, ground };
   } catch {
-    return { pitch: "random", weather: "random" };
+    return { pitch: "random", weather: "random", ground: "random" };
   }
 }
 
@@ -106,10 +119,11 @@ export function saveConditions(c: Conditions): void {
 }
 
 /** The day's actual conditions: a "random" choice settled by the match's seed, so a resumed match keeps them. */
-export function settleConditions(c: Conditions, seed: number): { pitch: Pitch; weather: Weather } {
+export function settleConditions(c: Conditions, seed: number): { pitch: Pitch; weather: Weather; ground: Ground } {
   const n = Math.abs(Math.floor(seed));
   return {
     pitch: c.pitch === "random" ? PITCHES[n % PITCHES.length]! : c.pitch,
     weather: c.weather === "random" ? WEATHERS[Math.floor(n / 7) % WEATHERS.length]! : c.weather,
+    ground: !c.ground || c.ground === "random" ? GROUNDS[Math.floor(n / 23) % GROUNDS.length]! : c.ground,
   };
 }

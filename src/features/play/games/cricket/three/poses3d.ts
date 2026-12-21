@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import type { Shot } from "../shots";
+import type { BowlerType } from "../timing";
 import { BODY, poseLimbs, poseTrunk, strideFeet, strideHands, type BodySpec, type Skeleton } from "./body3d";
 import { UP, catmullRom, clamp, clamp01, g2t, lerp, nlerp, smooth, span, yawDelta, yawDir, yawToward } from "./math3d";
 
@@ -368,10 +369,25 @@ const RUN_FROM = new Vector3(-0.62, 0, 33);
 const RELEASE_ROOT = new Vector3(RELEASE_T.x - 0.32, 0, RELEASE_T.z + 0.05);
 
 /** Where the bowler is during the run-up (r 0..1) and follow-through (1..1.9). */
-export function bowlerRoot(r: number, out: Vector3 = new Vector3()): Vector3 {
+/**
+ * Each type of bowler's approach (21 December 2026: "realistic bowling
+ * animations"): a quick's long run from 13 m, a medium-pacer's shorter one,
+ * a spinner's few walking steps. How far back he starts, how many strides
+ * he takes, and how high he leaps into the delivery stride.
+ */
+export const APPROACH: Record<BowlerType, { share: number; strides: number; pace: number; leap: number }> = {
+  pace: { share: 1, strides: 30, pace: 1, leap: 0.24 },
+  medium: { share: 0.66, strides: 23, pace: 0.82, leap: 0.15 },
+  spin: { share: 0.32, strides: 13, pace: 0.55, leap: 0.05 },
+};
+
+export function bowlerRoot(r: number, out: Vector3 = new Vector3(), style: BowlerType = "pace"): Vector3 {
   if (r <= 1) {
     const k = clamp01(r);
-    return out.set(lerp(RUN_FROM.x, RELEASE_ROOT.x, smooth(k)), 0, lerp(RUN_FROM.z, RELEASE_ROOT.z, k));
+    const share = APPROACH[style].share;
+    const fromX = lerp(RELEASE_ROOT.x, RUN_FROM.x, share);
+    const fromZ = lerp(RELEASE_ROOT.z, RUN_FROM.z, share);
+    return out.set(lerp(fromX, RELEASE_ROOT.x, smooth(k)), 0, lerp(fromZ, RELEASE_ROOT.z, k));
   }
   const k = clamp01((r - 1) / 0.9);
   const ease = 1 - (1 - k) * (1 - k);
@@ -386,6 +402,8 @@ export interface BowlerInput {
   /** A wicket: arms up. */
   celebrate: number;
   t: number;
+  /** His type: how long his run-up is and how he gets into the delivery stride (a quick without). */
+  style?: BowlerType;
 }
 
 const _arm = new Vector3();
@@ -418,7 +436,9 @@ function cheerHop(c: number, t: number, seed: number): number {
  */
 export function bowlerPose(input: BowlerInput, buf: SpecBuf, sk: Skeleton, ballOut: Vector3): void {
   const r = input.r;
-  const root = r < 1.9 ? bowlerRoot(r, _v1) : bowlerRoot(1.9, _v1);
+  const style = input.style ?? "pace";
+  const run = APPROACH[style];
+  const root = r < 1.9 ? bowlerRoot(r, _v1, style) : bowlerRoot(1.9, _v1, style);
   let yaw = Math.PI; // facing the batter
   if (r >= 1.9 && input.walkBack > 0) {
     // Walking back to the mark, facing back up the ground.
@@ -436,9 +456,9 @@ export function bowlerPose(input: BowlerInput, buf: SpecBuf, sk: Skeleton, ballO
   spec.look = null;
 
   if (r < 0.8) {
-    // The run-up: a stride from the distance covered, building speed.
-    const speed = 0.55 + 0.45 * r;
-    const phase = r * 30;
+    // The run-up: a stride from the distance covered, building speed (a spinner walks in).
+    const speed = (0.55 + 0.45 * r) * run.pace;
+    const phase = r * run.strides;
     const { bob } = strideFeet(root, yaw, phase, speed, s, buf.lFoot, buf.rFoot);
     spec.lift = bob;
     spec.lFoot = buf.lFoot;
@@ -460,15 +480,17 @@ export function bowlerPose(input: BowlerInput, buf: SpecBuf, sk: Skeleton, ballO
     // Gather and bound (0.8-0.9), then land and deliver (0.9-1.0).
     const bound = span(r, 0.8, 0.9);
     const land = span(r, 0.9, 1.0);
-    spec.lift = Math.sin(Math.PI * bound) * 0.24 * (r < 0.9 ? 1 : 0);
+    spec.lift = Math.sin(Math.PI * bound) * run.leap * (r < 0.9 ? 1 : 0);
     spec.leanFwd = lerp(0.18, -0.08, bound) + 0.32 * smooth(land);
     spec.leanSide = 0.24 * smooth(span(r, 0.88, 1.0));
     spec.twist = lerp(0, -0.55, smooth(bound)) + 0.75 * smooth(land);
     // Feet: tucked in the bound, then a long stride with the front foot braced at the crease.
     buf.lFoot.copy(root).addScaledVector(_r, -0.12 * s).addScaledVector(_f, lerp(0.1, 0.62, smooth(land)) * s);
-    buf.lFoot.y = BODY.ankle * s + (r < 0.9 ? 0.2 * Math.sin(Math.PI * bound) + spec.lift : 0.1 * (1 - smooth(land)));
+    // The tuck in the bound goes with the leap: a quick gets well off the ground, a spinner barely.
+    const tuck = run.leap / APPROACH.pace.leap;
+    buf.lFoot.y = BODY.ankle * s + (r < 0.9 ? 0.2 * tuck * Math.sin(Math.PI * bound) + spec.lift : 0.1 * (1 - smooth(land)));
     buf.rFoot.copy(root).addScaledVector(_r, 0.12 * s).addScaledVector(_f, lerp(-0.1, -0.5, smooth(land)) * s);
-    buf.rFoot.y = BODY.ankle * s + (r < 0.9 ? 0.32 * Math.sin(Math.PI * bound) + spec.lift : 0.04);
+    buf.rFoot.y = BODY.ankle * s + (r < 0.9 ? 0.32 * tuck * Math.sin(Math.PI * bound) + spec.lift : 0.04);
     spec.lFoot = buf.lFoot;
     spec.rFoot = buf.rFoot;
     spec.lToeYaw = yaw;
