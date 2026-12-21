@@ -1,5 +1,45 @@
 # Changelog
 
+## v3.7.44
+
+Cricket Arena, 21 December 2026: the pitch and the sky move the ball, each
+kind of bowler runs in his own way, and three stadiums of our own.
+
+### Added
+- **Three stadiums**, in Settings (Match tab): Any (a different one each
+  match), Pearl Bowl, Harbour Oval or Fort Ground. All three are our own
+  designs. Pearl Bowl is the big two-tier bowl of dark concrete; Harbour
+  Oval has low, open, sandy stands with no upper tier; Fort Ground has
+  red-brick stands under a cream canopy. The 3D stadium, the 2D stands and
+  the 2D view from above change with it, and the menu and the start of the
+  match name it.
+- **The ball moves off the pitch and in the air.** A green pitch bounces
+  higher and seams about twice as much for the quicks; a dusty one keeps
+  lower and turns more for the spinners; under cloud the seamers swing it.
+  The ball still pitches where it would have, and the review (DRS, the
+  Decision Review System) reads the same path the batter saw.
+- **Each kind of bowler runs in his own way**: a quick from far back with
+  long strides and a big leap, a medium-pacer from about two thirds as far,
+  a spinner a few steps. All three let the ball go from the same spot, so
+  the timing of every shot is unchanged.
+- **The commentary calls the movement** when it beats the bat: "Seamed
+  away, past the outside edge!", "Big turn! It spins past the outside
+  edge."
+
+### Changed
+- The day-or-night setting is now labelled "Time", under the new Stadium
+  choice.
+- A match saved before today gets a stadium from its own seed when it is
+  resumed.
+
+### Fixed
+- **Steadier checks on main.** The checks failed after the last three
+  merges, each time on a Cricket Arena browser test: GitHub's machines draw
+  the 3D stadium with no graphics card, and in real time it sometimes ran
+  past the tests' limits. The match tests now play in the 2D view, with
+  every assertion as before, and the 3D stadium has its own test (it loads,
+  and one ball is bowled and played out) on phone and desktop.
+
 ## v3.7.43
 
 Cricket Arena, the night of 20 December 2026: the secret life replays the
