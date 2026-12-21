@@ -11,9 +11,25 @@ import { skipNotices, stubApi } from "./fixtures";
   (overs, level, team), the toss, an innings each way and the result.
 */
 
-async function openArena(page: Page) {
+/**
+ * The game's picture for a test. The match tests play in the simple 2D view:
+ * the same game (the same match engine, menus, scorecards, pause and
+ * buttons), without depending on how fast a machine with no graphics card
+ * draws the 3D stadium. In the 3D view these tests timed out on main's CI
+ * three merges running, 19 to 21 December 2026 (the first ball late, the
+ * pause late, an innings past two and a half minutes), while passing on the
+ * same code in its pull request. The 3D stadium has its own test, last.
+ */
+async function openArena(page: Page, view: "2d" | "3d" = "2d") {
   await stubApi(page);
   await skipNotices(page);
+  await page.addInitScript((picture) => {
+    try {
+      localStorage.setItem("manowj.cricket.graphics.v1", picture);
+    } catch {
+      /* storage blocked: the game picks its own picture */
+    }
+  }, view);
   await page.goto("/");
   await page.getByRole("button", { name: "More options" }).click();
   await page.getByRole("menuitem", { name: /maNOWj PLAY/i }).click();
@@ -35,8 +51,7 @@ async function throughTheToss(page: Page, choice: "🏏 Bat first" | "🎯 Bowl 
 
 test.describe("cricket: Cricket Arena", () => {
   test("opens on its menu, fits a screen, and plays in your team's colours", async ({ page }, testInfo) => {
-    // The 3D stadium on a software-drawn phone screen is slow to start: room for the first ball and a pause.
-    // On main's CI (19 December 2026) the phone run reached the pause at about two minutes, twice: four minutes there.
+    // Room for a slow CI machine on the phone screen: the first ball, a pause and three seconds of it.
     test.setTimeout(testInfo.project.name === "phone" ? 240_000 : 120_000);
     await openArena(page);
 
@@ -173,5 +188,25 @@ test.describe("cricket: Cricket Arena", () => {
     await expect(card.getByRole("tab")).toHaveCount(2);
     await expect(card.locator(".cp-card__table--bowl tbody tr").first()).toBeVisible();
     await expect(summary.getByRole("button", { name: "Play again" })).toBeVisible();
+  });
+
+  test("the 3D stadium loads, and bowls a ball that is played out", async ({ page }, testInfo) => {
+    // Drawn with no graphics card on CI, so slowly: long waits, and one ball.
+    test.setTimeout(testInfo.project.name === "phone" ? 300_000 : 180_000);
+    await openArena(page, "3d");
+    // The stadium's loading screen goes once the 3D ground and the players are ready.
+    await expect(page.locator(".cp-loader")).toBeHidden({ timeout: 150_000 });
+    // A quick start: batting, no target, so no toss.
+    await page.getByRole("radio", { name: /Batting/ }).click();
+    await page.getByRole("button", { name: "No target" }).click();
+    await page.getByRole("button", { name: "▶ Play: set a score" }).click();
+    // In the match, the 3D view is on: its button offers the simple 2D view instead.
+    await expect(page.getByRole("button", { name: /^3D view is on/ })).toBeVisible();
+    await page.getByRole("button", { name: "▶ Start batting" }).click();
+    // The ball is on its way, drawn in 3D...
+    await expect(page.locator(".cp-bowler")).toBeVisible({ timeout: 60_000 });
+    // ...and played out to its end: left alone or hit, its result comes up.
+    await expect(page.locator(".cp-splash")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("button", { name: /^3D view is on/ })).toBeVisible();
   });
 });
