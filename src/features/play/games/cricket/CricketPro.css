@@ -2090,6 +2090,16 @@
   top: 98px;
 }
 
+/* The timing meter sits under the Scorecard button too (it covered the button), and under
+   "Pausing after this ball…" when that shows. */
+.cp-meter {
+  top: 98px;
+}
+
+.cp-pausing ~ .cp-meter {
+  top: 130px;
+}
+
 @media (max-width: 640px) {
   .cp-cardbtn {
     width: 38px;

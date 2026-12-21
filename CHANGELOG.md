@@ -33,6 +33,10 @@ kind of bowler runs in his own way, and three stadiums of our own.
   resumed.
 
 ### Fixed
+- **The timing meter no longer covers the Scorecard button.** After a
+  shot, the early, perfect or late meter sat on top of the Scorecard button
+  at the top right. It now sits under it (and under "Pausing after this
+  ball…" when that shows), on phones and computers.
 - **Steadier checks on main.** The checks failed after the last three
   merges, each time on a Cricket Arena browser test: GitHub's machines draw
   the 3D stadium with no graphics card, and in real time it sometimes ran
