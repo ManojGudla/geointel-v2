@@ -1,5 +1,73 @@
 # Changelog
 
+## v3.7.43
+
+Cricket Arena, the night of 20 December 2026: the secret life replays the
+ball, a live scorecard with who's next, a new match setup screen, settings,
+records and achievements, fans' and players' celebrations, the powerplay,
+pitches and weather that play differently, commentary in cricket's words and
+wicket replays. And nothing locked, with a secret key for the badges.
+
+### Added
+- **The secret life replays the ball.** When the secret brings your batter
+  back, that ball never happened: the score, the over, his balls faced and
+  the bowler's figures go back to before it, and it is bowled again.
+- **A live scorecard during the match** (the Scorecard button, or C): who is
+  batting and on strike, the partnership, who is in next and his role
+  (batter, keeper, all-rounder, bowler), who is yet to bat, the fall of
+  wickets, extras by kind, each bowler's style and who is likely to bowl
+  next, and both squads.
+- **Every eleven has roles and the bowlers have styles**: five batters and
+  the keeper, two all-rounders, three bowlers; two quicks open, then spin
+  and medium pace. The computer bowls each over in that bowler's style.
+- **A new setup screen**: one panel with no scrollbar of its own, wider, in
+  two columns on a computer; a prominent Resume card for a half-played
+  match; "Start a new match?" before a new match replaces a saved one;
+  smooth changes between Batting, Bowling and Both; team crests and colours
+  for the eight league sides and ten countries (our own designs, no real
+  badges); another opponent at a tap.
+- **Settings**: the ground (day or night), the pitch and the weather; the
+  site's sound, effects, crowd, menu music and spoken commentary; the
+  picture (Auto, High, Low, 2D) and the fan cam; the timing bar, vibration
+  and key hints.
+- **A stadium loading screen** with the share loaded, and the simple 2D view
+  one tap away if it takes more than eight seconds.
+- **Records**: the last 30 matches with the scores, the margin and the
+  player of the match; career figures for your side's players; and 12
+  achievements, each announced as it is won (a hat-trick is one bowler's
+  three wickets in a row, across his overs, as in the Laws).
+- **Player of the match** on the result screen.
+- **The fan cam**: after a four, a six, a wicket or a batter's milestone, a
+  small picture of that side's fans in their colours, with placards and
+  flags. The crowd in the stands now cheers wickets and milestones too.
+- **Player celebrations**: after a wicket the fielders, the keeper and the
+  slip stand up with their arms in the air; the non-striker applauds his
+  partner's fifty, hundred or winning hit. In 3D and in 2D.
+- **The powerplay**: the first 30% of each innings (6 overs of 20), shown as
+  PP on the score bar and called when it ends. Only two fielders out, so a
+  well-struck two becomes a four and a deep catch square of the wicket
+  lands safe.
+- **Pitches and weather that play differently and look it**: flat is easier
+  for everyone; a green top quickens and seams the quicks; a dusty pitch
+  turns for the spinners; overcast skies swing it for the medium-pacers.
+  The pitch's colour and the sky and light change with them.
+- **Commentary in cricket's words**: "Driven through the covers!", "Through
+  the gate! Bowled him.", "Beaten by the turn!", "146 km/h, and he's beaten
+  for pace!". And the sweep and slog sweep against spin.
+- **Wicket replays**: wickets now get the side-on, slowed-down replay that
+  fours and sixes had (3D).
+- **The current run rate beside the required one** in a chase.
+
+### Changed
+- **Nothing is locked.** Every game, team, mode, length of match, level,
+  ground and setting has always been open from the first visit. The
+  achievement badges no longer show padlocks: one not won yet shows its
+  icon faded and "Not yet: ...". A secret key (given to the site's owner;
+  not written anywhere in the code) marks every achievement won, in the
+  PLAY profile and in Cricket Arena.
+- Escape now closes a dialog open inside a game first, instead of leaving
+  the game; the new dialogs keep keyboard focus inside them.
+
 ## v3.7.42
 
 An engineering audit of the whole site, 20 December 2026: two Cricket Arena

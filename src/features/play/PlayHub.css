@@ -1044,11 +1044,87 @@
   font-size: 11px;
 }
 
-.play-achievements li.locked {
-  /* Dimmed, but still legible - a locked achievement is a goal, and a goal
-     you can't read is not a goal. Opacity stops at a level that keeps the
-     text above the contrast floor. */
+.play-achievements li.todo {
+  /* Dimmed, but still legible - an achievement not won yet is a goal, and a
+     goal you can't read is not a goal. Opacity stops at a level that keeps
+     the text above the contrast floor. No padlock: nothing is locked. */
   opacity: 0.72;
+}
+
+.play-achievements li.todo .play-achievements__icon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* The secret key (see secretKey.ts): a link, then a small box. */
+.play-secret__open {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-xs, 12px);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.play-secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.play-secret__label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.play-secret__input {
+  width: 12em;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.play-secret__go {
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: #f5c518;
+  color: #111827;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.play-secret__note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.play-secret__note.is-ok {
+  color: #15803d;
 }
 
 .play-achievements li.unlocked {

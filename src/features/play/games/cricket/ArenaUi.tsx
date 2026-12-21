@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { FORMATS, MAX_OVERS, MIN_OVERS, clampOvers, figures, wicketsFor, type ArenaMode, type Coin, type Format, type Scorecard, type Toss, type TossChoice } from "./arena";
 import { BOWLER_LABEL, LENGTH_LABEL, LENGTHS, type Aim, type BowlerType, type Difficulty, type Length } from "./timing";
-import { LEAGUE_NAME, LEAGUE_TEAMS, NATIONAL_TEAMS } from "./teams";
+import type { Team } from "./teams";
+import { ConfirmNewMatch, TeamCrest, TeamPicker } from "./ArenaSetup";
 
 /**
  * Cricket Arena's screens around the ball-by-ball game (CricketPro.tsx): the
@@ -38,8 +39,8 @@ export interface ResumeOffer {
 }
 
 export function ArenaMenu(props: {
-  team: TeamLike;
-  opponent: TeamLike;
+  team: Team;
+  opponent: Team;
   mode: ArenaMode;
   onMode: (m: ArenaMode) => void;
   /** Batting only: chase a target the computer set, or set a score with none. */
@@ -54,160 +55,165 @@ export function ArenaMenu(props: {
   onFormat: (f: Format) => void;
   onDifficulty: (d: Difficulty) => void;
   onTeam: (code: string) => void;
-  night: boolean;
-  onNight: (night: boolean) => void;
-  /** The picture: the 3D view's quality, or the simple 2D view. */
-  picture: "auto" | "high" | "low" | "2d";
-  /** False when the device has no 3D: only 2D is offered. */
-  pictureOk: boolean;
-  onPicture: (p: "auto" | "high" | "low" | "2d") => void;
+  /** Another side to play. */
+  onOpponent: () => void;
+  /** "☀️ Day · Flat pitch · Clear", with the settings that change it. */
+  conditions: string;
+  onSettings: () => void;
+  onRecords: () => void;
   /** A match left half-played, to pick up where it stopped. */
   resume?: ResumeOffer | null;
   onPlay: () => void;
   onGuide: () => void;
 }) {
   const { team, opponent, format, mode } = props;
-  const [settings, setSettings] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const overs = clampOvers(format);
   const play =
-    mode === "match" ? "▶ Play: toss the coin" : mode === "bowl" ? "▶ Play: bowl" : props.chase ? "▶ Play: chase the target" : "▶ Play: set a score";
+    mode === "match" ? "Play: toss the coin" : mode === "bowl" ? "Play: bowl" : props.chase ? "Play: chase the target" : "Play: set a score";
+  const start = () => (props.resume ? setConfirming(true) : props.onPlay());
   return (
-    <div className="cp-prompt cp-prompt--start cp-arena" onPointerDown={(e) => e.stopPropagation()}>
-      <p className="cp-arena__title">
-        CRICKET <span>ARENA</span>
-      </p>
-      <p className="cp-prompt__vs">
-        {team.name} v {opponent.name}
-      </p>
+    <div className="cp-setup" role="region" aria-label="Cricket Arena: match setup" onPointerDown={(e) => e.stopPropagation()}>
+      <header className="cp-setup__head">
+        <p className="cp-arena__title">
+          CRICKET <span>ARENA</span>
+        </p>
+        <div className="cp-matchup" aria-label={`${team.name} v ${opponent.name}`}>
+          <span className="cp-matchup__side">
+            <TeamCrest team={team} size={34} />
+            <span className="cp-matchup__name">{team.name}</span>
+          </span>
+          <span className="cp-matchup__v" aria-hidden="true">
+            v
+          </span>
+          <span className="cp-matchup__side">
+            <TeamCrest team={opponent} size={34} />
+            <span className="cp-matchup__name">{opponent.name}</span>
+          </span>
+          <button type="button" className="cp-matchup__swap" onClick={props.onOpponent} aria-label={`Play someone else instead of ${opponent.name}`} title="Another opponent">
+            ↻
+          </button>
+        </div>
+      </header>
+
       {props.resume && (
-        <div className="cp-resume">
+        <div className="cp-resume" role="group" aria-label="Match in progress">
+          <span className="cp-resume__badge">Match in progress</span>
+          <span className="cp-resume__line">{props.resume.line}</span>
           <button type="button" className="cp-start cp-start--resume" onClick={props.resume.onResume}>
             ▶ Resume match
           </button>
-          <span className="cp-resume__line">{props.resume.line}</span>
           <button type="button" className="cp-arena__link" onClick={props.resume.onDiscard}>
-            Start a new one
+            Discard it
           </button>
         </div>
       )}
-      <div className="cp-modes" role="radiogroup" aria-label="How to play">
-        {MODE_CHOICES.map(([m, label, note]) => (
-          <button key={m} type="button" role="radio" aria-checked={mode === m} className={`cp-mode${mode === m ? " is-on" : ""}`} onClick={() => props.onMode(m)}>
-            <b>{label}</b>
-            <small>{note}</small>
-          </button>
-        ))}
-      </div>
-      {mode === "bat" && (
-        <div className="cp-arena__row" role="group" aria-label="Target">
-          <span className="cp-arena__label">Target</span>
-          <div className="play-segmented play-segmented--small">
-            <button type="button" className={props.chase ? "active" : ""} aria-pressed={props.chase} onClick={() => props.onChase(true)}>
-              With a target
-            </button>
-            <button type="button" className={!props.chase ? "active" : ""} aria-pressed={!props.chase} onClick={() => props.onChase(false)}>
-              No target
-            </button>
-          </div>
-        </div>
-      )}
-      <div className="cp-arena__row" role="group" aria-label="Match format">
-        <span className="cp-arena__label">Overs</span>
-        <div className="cp-overs">
-          <button type="button" className="cp-overs__step" aria-label="One over fewer" disabled={overs <= MIN_OVERS} onClick={() => props.onFormat(overs - 1)}>
-            −
-          </button>
-          <output className="cp-overs__value" aria-live="polite" aria-label={`${overs} overs`}>
-            {overs}
-          </output>
-          <button type="button" className="cp-overs__step" aria-label="One over more" disabled={overs >= MAX_OVERS} onClick={() => props.onFormat(overs + 1)}>
-            +
-          </button>
-          <span className="cp-overs__quick">
-            {FORMATS.map((f) => (
-              <button key={f} type="button" className={overs === f ? "is-on" : ""} aria-pressed={overs === f} onClick={() => props.onFormat(f)}>
-                {f}
+
+      <div className="cp-setup__grid">
+        <section className="cp-setup__col" aria-label="How to play">
+          <div className="cp-modes" role="radiogroup" aria-label="How to play">
+            {MODE_CHOICES.map(([m, label, note]) => (
+              <button key={m} type="button" role="radio" aria-checked={mode === m} className={`cp-mode${mode === m ? " is-on" : ""}`} onClick={() => props.onMode(m)}>
+                <b>{label}</b>
+                <small>{note}</small>
               </button>
             ))}
-          </span>
-        </div>
-      </div>
-      <div className="cp-arena__row" role="group" aria-label="Difficulty">
-        <span className="cp-arena__label">Level</span>
-        <div className="play-segmented play-segmented--small">
-          {props.difficulties.map((d) => (
-            <button key={d} type="button" className={props.difficulty === d ? "active" : ""} aria-pressed={props.difficulty === d} onClick={() => props.onDifficulty(d)}>
-              {props.difficultyLabel[d]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <label className="cp-pick__team">
-        <span>Your team</span>
-        <select value={team.code} onChange={(e) => props.onTeam(e.target.value)} aria-label="Your team">
-          <optgroup label={LEAGUE_NAME}>
-            {LEAGUE_TEAMS.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Countries">
-            {NATIONAL_TEAMS.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.name}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </label>
-      <p className="cp-prompt__note">
-        {mode === "bat" && !props.chase ? `Par for ${overs} overs on ${props.difficultyLabel[props.difficulty]}: ${props.par}. ` : ""}
-        {wicketsFor(overs)} wickets. {DIFFICULTY_NOTE[props.difficulty]}
-      </p>
-      <button type="button" className="cp-start" onClick={props.onPlay}>
-        {play}
-      </button>
-      <div className="cp-arena__choices cp-arena__choices--small">
-        <button type="button" className="cp-arena__link" aria-expanded={settings} onClick={() => setSettings(!settings)}>
-          ⚙ Settings
-        </button>
-        <button type="button" className="cp-arena__link" onClick={props.onGuide}>
-          How to play
-        </button>
-      </div>
-      {settings && (
-        <div className="cp-settings">
-          <div className="cp-arena__row" role="group" aria-label="Stadium">
-            <span className="cp-arena__label">Ground</span>
+          </div>
+          {/* Opens and closes smoothly as the mode changes (20 December 2026: "smooth transitions"). */}
+          <div className={`cp-reveal${mode === "bat" ? " is-open" : ""}`} aria-hidden={mode !== "bat"}>
+            <div className="cp-reveal__inner">
+              <div className="cp-arena__row" role="group" aria-label="Target">
+                <span className="cp-arena__label">Target</span>
+                <div className="play-segmented play-segmented--small">
+                  <button type="button" tabIndex={mode === "bat" ? 0 : -1} className={props.chase ? "active" : ""} aria-pressed={props.chase} onClick={() => props.onChase(true)}>
+                    With a target
+                  </button>
+                  <button type="button" tabIndex={mode === "bat" ? 0 : -1} className={!props.chase ? "active" : ""} aria-pressed={!props.chase} onClick={() => props.onChase(false)}>
+                    No target
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="cp-arena__row" role="group" aria-label="Match format">
+            <span className="cp-arena__label">Overs</span>
+            <div className="cp-overs">
+              <button type="button" className="cp-overs__step" aria-label="One over fewer" disabled={overs <= MIN_OVERS} onClick={() => props.onFormat(overs - 1)}>
+                −
+              </button>
+              <output className="cp-overs__value" aria-live="polite" aria-label={`${overs} overs`}>
+                {overs}
+              </output>
+              <button type="button" className="cp-overs__step" aria-label="One over more" disabled={overs >= MAX_OVERS} onClick={() => props.onFormat(overs + 1)}>
+                +
+              </button>
+              <span className="cp-overs__quick">
+                {FORMATS.map((f) => (
+                  <button key={f} type="button" className={overs === f ? "is-on" : ""} aria-pressed={overs === f} onClick={() => props.onFormat(f)}>
+                    {f}
+                  </button>
+                ))}
+              </span>
+            </div>
+          </div>
+          <div className="cp-arena__row" role="group" aria-label="Difficulty">
+            <span className="cp-arena__label">Level</span>
             <div className="play-segmented play-segmented--small">
-              {([false, true] as const).map((n) => (
-                <button key={String(n)} type="button" className={props.night === n ? "active" : ""} aria-pressed={props.night === n} onClick={() => props.onNight(n)}>
-                  {n ? "🌙 Night, under lights" : "☀️ Day"}
+              {props.difficulties.map((d) => (
+                <button key={d} type="button" className={props.difficulty === d ? "active" : ""} aria-pressed={props.difficulty === d} onClick={() => props.onDifficulty(d)}>
+                  {props.difficultyLabel[d]}
                 </button>
               ))}
             </div>
           </div>
-          {props.pictureOk && (
-            <div className="cp-arena__row" role="group" aria-label="Picture quality">
-              <span className="cp-arena__label">Picture</span>
-              <div className="play-segmented play-segmented--small">
-                {(
-                  [
-                    ["auto", "Auto"],
-                    ["high", "High"],
-                    ["low", "Low"],
-                    ["2d", "2D"],
-                  ] as const
-                ).map(([q, label]) => (
-                  <button key={q} type="button" className={props.picture === q ? "active" : ""} aria-pressed={props.picture === q} onClick={() => props.onPicture(q)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+          <p className="cp-prompt__note">
+            {mode === "bat" && !props.chase ? `Par for ${overs} overs on ${props.difficultyLabel[props.difficulty]}: ${props.par}. ` : ""}
+            {wicketsFor(overs)} wickets. {DIFFICULTY_NOTE[props.difficulty]}
+          </p>
+        </section>
+
+        <section className="cp-setup__col" aria-label="Your team and the conditions">
+          <TeamPicker team={team} onTeam={props.onTeam} />
+          <button type="button" className="cp-conditions" onClick={props.onSettings} title="Change the ground, the pitch and the weather">
+            <span className="cp-conditions__label">Conditions</span>
+            <span className="cp-conditions__value">{props.conditions}</span>
+            <span className="cp-conditions__edit" aria-hidden="true">
+              Change
+            </span>
+          </button>
+          <button type="button" className="cp-start cp-setup__play" onClick={start}>
+            <span key={play} className="cp-setup__playword">
+              ▶ {props.resume ? `New match: ${play.replace(/^Play: /, "")}` : play}
+            </span>
+          </button>
+          <div className="cp-arena__choices cp-arena__choices--small">
+            <button type="button" className="cp-arena__link" onClick={props.onSettings}>
+              ⚙ Settings
+            </button>
+            <button type="button" className="cp-arena__link" onClick={props.onRecords}>
+              🏆 Records
+            </button>
+            <button type="button" className="cp-arena__link" onClick={props.onGuide}>
+              How to play
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {confirming && props.resume && (
+        <ConfirmNewMatch
+          line={props.resume.line}
+          onResume={() => {
+            setConfirming(false);
+            props.resume?.onResume();
+          }}
+          onNew={() => {
+            setConfirming(false);
+            props.resume?.onDiscard();
+            props.onPlay();
+          }}
+          onCancel={() => setConfirming(false)}
+        />
       )}
     </div>
   );
@@ -319,13 +325,38 @@ const BOWLER_SHORT: Record<BowlerType, string> = { pace: "Pace", medium: "Medium
  * accuracy needle and a second press lets the ball go. Keys: ← → line,
  * ↑ ↓ length, 1 2 3 the bowler, Space twice to bowl.
  */
-export function BowlingControls(props: { plan: BowlPlan; onPlan: (p: BowlPlan) => void; meterAt: number | null; onBowl: () => void; busy: boolean; lastAccuracy: number | null }) {
+export function BowlingControls(props: {
+  plan: BowlPlan;
+  onPlan: (p: BowlPlan) => void;
+  meterAt: number | null;
+  onBowl: () => void;
+  busy: boolean;
+  lastAccuracy: number | null;
+  /** Who is bowling this over, and his own style (each over starts on it). */
+  bowler?: { name: string; style?: BowlerType } | null;
+}) {
   const { plan, meterAt, busy } = props;
+  const own = props.bowler?.style;
   return (
     <div className="cp-controls cp-controls--bowl" onPointerDown={(e) => e.stopPropagation()}>
+      {props.bowler && (
+        <p className="cp-bowlby">
+          Bowling: <b>{props.bowler.name}</b>
+          {own ? <span className="cp-bowlby__style"> · {BOWLER_LABEL[own]}</span> : null}
+        </p>
+      )}
       <div className="cp-bowlpick" role="radiogroup" aria-label="Bowler">
         {(["pace", "medium", "spin"] as BowlerType[]).map((b, i) => (
-          <button key={b} type="button" role="radio" aria-checked={plan.bowler === b} title={BOWLER_LABEL[b]} className={plan.bowler === b ? "is-on" : ""} disabled={busy} onClick={() => props.onPlan({ ...plan, bowler: b })}>
+          <button
+            key={b}
+            type="button"
+            role="radio"
+            aria-checked={plan.bowler === b}
+            title={own === b ? `${BOWLER_LABEL[b]}: his own style` : BOWLER_LABEL[b]}
+            className={`${plan.bowler === b ? "is-on" : ""}${own === b ? " is-own" : ""}`}
+            disabled={busy}
+            onClick={() => props.onPlan({ ...plan, bowler: b })}
+          >
             <small>{i + 1}</small> {BOWLER_SHORT[b]}
           </button>
         ))}
@@ -405,7 +436,7 @@ export function InningsBreak(props: { line: string; detail: string; action: stri
 }
 
 /** Paused, between balls: back to the match, the guide, a fresh start, or the other games. */
-export function PausePanel(props: { line: string; onResume: () => void; onGuide: () => void; onRestart: () => void; onQuit: () => void }) {
+export function PausePanel(props: { line: string; onResume: () => void; onGuide: () => void; onRestart: () => void; onQuit: () => void; onScorecard?: () => void; onSettings?: () => void }) {
   return (
     <div className="cp-prompt cp-prompt--start cp-arena" role="dialog" aria-label="Paused" onPointerDown={(e) => e.stopPropagation()}>
       <p className="cp-arena__title">Paused</p>
@@ -413,7 +444,17 @@ export function PausePanel(props: { line: string; onResume: () => void; onGuide:
       <button type="button" className="cp-start" onClick={props.onResume}>
         ▶ Resume
       </button>
+      {props.onScorecard && (
+        <button type="button" className="cp-start cp-start--ghost" onClick={props.onScorecard}>
+          📋 Scorecard and squads
+        </button>
+      )}
       <div className="cp-arena__choices cp-arena__choices--small">
+        {props.onSettings && (
+          <button type="button" className="cp-arena__link" onClick={props.onSettings}>
+            ⚙ Settings
+          </button>
+        )}
         <button type="button" className="cp-arena__link" onClick={props.onGuide}>
           How to play
         </button>
@@ -484,6 +525,8 @@ export interface Milestone {
   kind: "batter" | "team";
   /** Your side's, or theirs (when you bowl, the crowd still cheers their man). */
   ours: boolean;
+  /** The batter, for a batter's milestone. */
+  name?: string;
 }
 
 const CONFETTI = ["#f5c518", "#ef4444", "#22c55e", "#3b82f6", "#ffffff", "#f97316", "#a855f7"];

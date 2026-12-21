@@ -28,8 +28,10 @@ describe("the full scorecard", () => {
     expect(card.textContent).toContain("b M11");
     expect(card.textContent).toContain("H3*");
     expect(card.textContent).toContain("not out");
-    // 11 total, 10 off the bat: one extra (the wide).
-    expect(card.querySelector(".cp-card__extras td")!.textContent).toBe("1");
+    // 11 total, 10 off the bat: one extra (the wide), and since 20 December 2026 what kind it was.
+    expect(card.querySelector(".cp-card__extras td")!.textContent).toBe("1 (w 1, nb 0, b 0, lb 0)");
+    // The fall of wickets: H1 out at 5 (the four and the wide), off the second ball.
+    expect(card.querySelector(".cp-card__fow")!.textContent).toBe("Fall of wickets 1-5 (H1, 0.2 ov)");
     // H2 is in (the other end, yet to face): listed, not out. The rest didn't bat.
     expect(card.textContent).toContain("H2*");
     expect(card.textContent).toContain("Did not bat: H4, H5");

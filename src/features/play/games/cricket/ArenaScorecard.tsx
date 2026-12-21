@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { figures, type InningsSummary, type Scorecard } from "./arena";
-import { formatOvers } from "./timing";
+import { figures, nextBatter, nextOverBowler, ROLE_LABEL, ROLE_SHORT, yetToBat, type Format, type InningsSummary, type Player, type Role, type Scorecard } from "./arena";
+import { BOWLER_LABEL, formatOvers, type BowlerType } from "./timing";
 
 /**
  * Cricket Arena's full scorecard and the winner's celebration (19 December
@@ -38,15 +38,45 @@ export function extrasOf(card: Scorecard | undefined, total: number): number {
   return Math.max(0, total - card.batters.reduce((n, b) => n + b.runs, 0));
 }
 
-export function ScorecardTable({ innings, initial = 0 }: { innings: readonly InningsCard[]; initial?: number }) {
+/** A small badge for what a player is: BAT, WK, AR or BOWL. */
+export function RoleBadge({ role }: { role?: Role }) {
+  if (!role) return null;
+  return (
+    <abbr className={`cp-role cp-role--${role}`} title={ROLE_LABEL[role]}>
+      {ROLE_SHORT[role]}
+    </abbr>
+  );
+}
+
+/** "1-23 (RAO, 3.2 ov), 2-40 (NAIDU, 5.4 ov)". */
+export function fallOfWicketsLine(card: Scorecard | undefined): string {
+  const fow = card?.fow ?? [];
+  return fow.map((f) => `${f.wicket}-${f.runs} (${f.batter}, ${formatOvers(f.balls)} ov)`).join(", ");
+}
+
+/** "5 (w 2, nb 1, b 2, lb 0)", or the plain number for a card saved before extras were kept by kind. */
+export function extrasLine(card: Scorecard | undefined, total: number): string {
+  const n = extrasOf(card, total);
+  const x = card?.extrasBy;
+  return x ? `${n} (w ${x.wides}, nb ${x.noBalls}, b ${x.byes}, lb ${x.legByes})` : String(n);
+}
+
+export function ScorecardTable({ innings, initial = 0, live }: { innings: readonly InningsCard[]; initial?: number; live?: { format: Format } }) {
   const [tab, setTab] = useState(Math.min(initial, innings.length - 1));
   const shown = innings[tab];
   if (!shown) return null;
   const { card, summary } = shown;
+  // Live means the innings shown is the one being played (the last tab).
+  const inPlay = !!live && tab === innings.length - 1;
   const batted = card ? card.batters.filter((b, i) => b.balls > 0 || b.out || i === card.striker || i === card.nonStriker) : [];
-  const didNotBat = card ? card.batters.filter((b) => !batted.includes(b)).map((b) => b.name) : [];
-  const bowled = card ? card.bowlers.filter((b) => b.balls > 0 || b.runs > 0) : [];
-  const extras = extrasOf(card, summary.runs);
+  const toCome = card && inPlay ? yetToBat(card) : [];
+  const didNotBat = card ? card.batters.filter((b) => !batted.includes(b)) : [];
+  const bowled = card ? card.bowlers.filter((b, i) => b.balls > 0 || b.runs > 0 || (inPlay && i === card.bowler)) : [];
+  const fow = fallOfWicketsLine(card);
+  const next = card && inPlay ? nextBatter(card) : null;
+  const nextOver = card && inPlay && live ? nextOverBowler(card, live.format) : null;
+  const stand = card && inPlay ? card.partnership : undefined;
+  const atCrease = card && inPlay ? [card.batters[card.striker], card.batters[card.nonStriker]].filter((b): b is NonNullable<typeof b> => !!b && !b.out) : [];
   return (
     <section className="cp-card" aria-label="Scorecard">
       {innings.length > 1 && (
@@ -76,12 +106,14 @@ export function ScorecardTable({ innings, initial = 0 }: { innings: readonly Inn
           </tr>
         </thead>
         <tbody>
-          {batted.map((b) => (
-            <tr key={b.number}>
+          {batted.map((b) => {
+            const striking = inPlay && card && card.batters[card.striker] === b;
+            return (
+            <tr key={b.number} className={striking ? "is-striker" : inPlay && !b.out ? "is-in" : undefined}>
               <th scope="row">
                 {b.name}
-                {!b.out && "*"}
-                <small>{b.out ?? "not out"}</small>
+                {!b.out && "*"} <RoleBadge role={b.role} />
+                <small>{b.out ?? (inPlay ? (striking ? "batting, on strike" : "batting") : "not out")}</small>
               </th>
               <td>
                 <b>{b.runs}</b>
@@ -91,10 +123,11 @@ export function ScorecardTable({ innings, initial = 0 }: { innings: readonly Inn
               <td>{b.sixes}</td>
               <td>{strikeRate(b.runs, b.balls)}</td>
             </tr>
-          ))}
+            );
+          })}
           <tr className="cp-card__extras">
             <th scope="row">Extras</th>
-            <td colSpan={5}>{extras}</td>
+            <td colSpan={5}>{extrasLine(card, summary.runs)}</td>
           </tr>
           <tr className="cp-card__total">
             <th scope="row">Total</th>
@@ -107,7 +140,35 @@ export function ScorecardTable({ innings, initial = 0 }: { innings: readonly Inn
           </tr>
         </tbody>
       </table>
-      {didNotBat.length > 0 && <p className="cp-card__dnb">Did not bat: {didNotBat.join(", ")}</p>}
+      {stand && atCrease.length === 2 && (
+        <p className="cp-card__line">
+          <b>Partnership</b> {stand.runs} off {stand.balls} ball{stand.balls === 1 ? "" : "s"} ({atCrease.map((b) => b.name).join(" and ")})
+        </p>
+      )}
+      {next && (
+        <p className="cp-card__line cp-card__next">
+          <b>Next in</b> {next.name} <RoleBadge role={next.role} />
+          {next.role ? <span className="cp-card__role-word">{ROLE_LABEL[next.role].toLowerCase()}</span> : null}
+        </p>
+      )}
+      {inPlay
+        ? toCome.length > 1 && (
+            <p className="cp-card__dnb">
+              Yet to bat:{" "}
+              {toCome.slice(1).map((b, k) => (
+                <span key={b.number} className="cp-card__dnb-name">
+                  {k > 0 ? ", " : ""}
+                  {b.name} <RoleBadge role={b.role} />
+                </span>
+              ))}
+            </p>
+          )
+        : didNotBat.length > 0 && <p className="cp-card__dnb">Did not bat: {didNotBat.map((b) => b.name).join(", ")}</p>}
+      {fow && (
+        <p className="cp-card__line cp-card__fow">
+          <b>Fall of wickets</b> {fow}
+        </p>
+      )}
       <table className="cp-card__table cp-card__table--bowl">
         <thead>
           <tr>
@@ -122,9 +183,13 @@ export function ScorecardTable({ innings, initial = 0 }: { innings: readonly Inn
         <tbody>
           {bowled.map((b) => {
             const [o, m, r, w] = figures(b).split("-");
+            const now = inPlay && card && card.bowlers[card.bowler] === b;
             return (
-              <tr key={b.number}>
-                <th scope="row">{b.name}</th>
+              <tr key={b.number} className={now ? "is-striker" : undefined}>
+                <th scope="row">
+                  {b.name} <RoleBadge role={b.role} />
+                  {(b.style || now) && <small>{[b.style ? BOWLER_LABEL[b.style] : "", now ? "bowling now" : ""].filter(Boolean).join(" · ")}</small>}
+                </th>
                 <td>{o}</td>
                 <td>{m}</td>
                 <td>{r}</td>
@@ -137,7 +202,87 @@ export function ScorecardTable({ innings, initial = 0 }: { innings: readonly Inn
           })}
         </tbody>
       </table>
+      {nextOver && (
+        <p className="cp-card__line cp-card__next">
+          <b>Likely next over</b> {nextOver.name} <RoleBadge role={nextOver.role} />
+          {nextOver.style ? <span className="cp-card__role-word">{BOWLER_LABEL[nextOver.style].toLowerCase()}</span> : null}
+        </p>
+      )}
     </section>
+  );
+}
+
+/** Both elevens, in batting order, with what each man does: the Squads tab of the live scorecard. */
+export function SquadLists({ sides }: { sides: ReadonlyArray<{ team: string; code: string; players: readonly Player[]; bowlers?: ReadonlyArray<{ name: string; style?: BowlerType }> }> }) {
+  return (
+    <div className="cp-squads">
+      {sides.map((side) => (
+        <section key={side.code} className="cp-squads__side" aria-label={`${side.team} eleven`}>
+          <p className="cp-card__head">
+            <b>{side.team}</b>
+            <span>XI</span>
+          </p>
+          <ol className="cp-squads__list">
+            {side.players.map((pl) => {
+              const bowls = side.bowlers?.find((b) => b.name === pl.name);
+              return (
+                <li key={pl.number}>
+                  <span className="cp-squads__num">{pl.number}</span>
+                  <span className="cp-squads__name">{pl.name}</span>
+                  <RoleBadge role={pl.role} />
+                  {bowls?.style ? <small>{BOWLER_LABEL[bowls.style]}</small> : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The scorecard during the match (20 December 2026: "while match is going
+ * player check the score card and next batman or bowler or allrounder"):
+ * opened from the Scorecard button, with the match paused. The innings so far
+ * with who's batting and on strike, the stand, who's in next and what he
+ * does, the fall of wickets, the bowling with who's on and who likely bowls
+ * next, and both elevens with their roles.
+ */
+export function LiveScorecard(props: {
+  line: string;
+  innings: readonly InningsCard[];
+  format: Format;
+  squads: ReadonlyArray<{ team: string; code: string; players: readonly Player[]; bowlers?: ReadonlyArray<{ name: string; style?: BowlerType }> }>;
+  onResume: () => void;
+  onBack: () => void;
+}) {
+  const [view, setView] = useState<"card" | "squads">("card");
+  return (
+    <div className="cp-live" role="dialog" aria-label="Scorecard" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="cp-live__top">
+        <p className="cp-live__line">{props.line}</p>
+        <div className="cp-live__views" role="tablist" aria-label="Show">
+          <button type="button" role="tab" aria-selected={view === "card"} className={view === "card" ? "is-on" : ""} onClick={() => setView("card")}>
+            Scorecard
+          </button>
+          <button type="button" role="tab" aria-selected={view === "squads"} className={view === "squads" ? "is-on" : ""} onClick={() => setView("squads")}>
+            Squads
+          </button>
+        </div>
+      </div>
+      <div className="cp-live__body">
+        {view === "card" ? <ScorecardTable innings={props.innings} initial={props.innings.length - 1} live={{ format: props.format }} /> : <SquadLists sides={props.squads} />}
+      </div>
+      <div className="cp-live__actions">
+        <button type="button" className="cp-start" onClick={props.onResume}>
+          ▶ Resume
+        </button>
+        <button type="button" className="cp-arena__link" onClick={props.onBack}>
+          Pause menu
+        </button>
+      </div>
+    </div>
   );
 }
 

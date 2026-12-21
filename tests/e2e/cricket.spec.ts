@@ -46,12 +46,19 @@ test.describe("cricket: Cricket Arena", () => {
     await expect(page.locator(".cp-arena__title")).toHaveText(/CRICKET\s*ARENA/);
     // Three ways to play: batting, bowling, or both after the toss.
     await expect(page.getByRole("radiogroup", { name: "How to play" }).getByRole("radio")).toHaveCount(3);
-    // Every control is on the screen without scrolling.
-    for (const name of [/^▶ Play/, /^DEFEND$/, /^STROKE$/, /^LOFT$/]) {
-      const box = (await page.getByRole("button", { name }).first().boundingBox())!;
-      expect(box.y, String(name)).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height, String(name)).toBeLessThanOrEqual(viewport.height);
-    }
+    /** These buttons are on the screen without scrolling, with the game window scrolled to its top. */
+    const onScreen = async (names: RegExp[]) => {
+      await page.locator(".play__body").evaluate((el) => el.scrollTo(0, 0));
+      for (const name of names) {
+        const box = (await page.getByRole("button", { name }).first().boundingBox())!;
+        expect(box.y, String(name)).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, String(name)).toBeLessThanOrEqual(viewport.height);
+      }
+    };
+    // The setup fits: Play is on the screen, and the panel has no scrollbar of its own (20 December 2026).
+    await onScreen([/^▶ Play/]);
+    const setup = page.getByRole("region", { name: "Cricket Arena: match setup" });
+    expect(await setup.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 
     // On a phone the header is one line; the game's description is one tap away.
     if (viewport.width <= 640) {
@@ -67,12 +74,17 @@ test.describe("cricket: Cricket Arena", () => {
     await expect(page.getByRole("button", { name: "Easy" })).toHaveAttribute("aria-pressed", "true");
     // No scoreboard until the toss has decided who bats.
     await expect(page.locator(".cp-tv")).toBeHidden();
-    await page.getByLabel("Your team").selectOption("AUS");
-    await expect(page.locator(".cp-arena .cp-prompt__vs")).toContainText("Australia v");
+    // Teams: the league sides by their crests, and the countries.
+    const teams = page.getByRole("group", { name: "Your team" });
+    await expect(teams.getByRole("button", { name: "Hyderabad Pearls" })).toHaveAttribute("aria-pressed", "true");
+    await teams.getByRole("tab", { name: "Countries" }).click();
+    await teams.getByRole("button", { name: "Australia", exact: true }).click();
+    const matchup = page.locator(".cp-matchup");
+    await expect(matchup).toHaveAttribute("aria-label", /^Australia v /);
     // Changing the overs keeps the side you were about to play.
-    const vs = await page.locator(".cp-arena .cp-prompt__vs").textContent();
+    const vs = await matchup.getAttribute("aria-label");
     await page.getByRole("group", { name: "Match format" }).getByRole("button", { name: "5", exact: true }).click();
-    await expect(page.locator(".cp-arena .cp-prompt__vs")).toHaveText(vs!);
+    await expect(matchup).toHaveAttribute("aria-label", vs!);
 
     await throughTheToss(page, "🏏 Bat first");
     const start = page.getByRole("button", { name: "▶ Start batting" });
@@ -81,11 +93,14 @@ test.describe("cricket: Cricket Arena", () => {
     if (await start.isVisible()) {
       // You bat: your colours on the scoreboard, and the ball is bowled at you.
       await expect(page.locator(".cp-tv__team")).toHaveText("AUS");
+      // Every shot button is on the screen without scrolling (17 December 2026).
+      await onScreen([/^DEFEND$/, /^STROKE$/, /^LOFT$/]);
       await start.click();
       await expect(start).toBeHidden();
     } else {
       // They bat first: your team bowls. BOWL starts the needle, RELEASE lets the ball go.
       await expect(page.locator(".cp-tv__team")).not.toHaveText("AUS");
+      await onScreen([/^BOWL$/]);
       await bowl.click();
       await page.getByRole("button", { name: "RELEASE" }).click();
     }
@@ -131,7 +146,9 @@ test.describe("cricket: Cricket Arena", () => {
         const bowl = page.getByRole("button", { name: "BOWL" });
         if (await accept.isVisible()) await accept.click();
         else if (await start.isVisible()) await start.click();
-        else if ((await bowl.isVisible()) && (await bowl.isEnabled())) {
+        // isEnabled waits for the button if it has just gone (the match ended between the two checks):
+        // a short wait, then round again, where the result is found.
+        else if ((await bowl.isVisible()) && (await bowl.isEnabled({ timeout: 1_000 }).catch(() => false))) {
           await bowl.click();
           // The needle crosses the middle a quarter of the way round (2 s a round trip).
           await page.waitForTimeout(500);

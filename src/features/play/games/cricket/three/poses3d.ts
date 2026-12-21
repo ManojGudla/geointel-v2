@@ -393,6 +393,25 @@ const _f = new Vector3();
 const _r = new Vector3();
 
 /**
+ * Both arms up, punching the air (0..1 how far into it): the fielders, the
+ * keeper and the slip after a wicket (20 December 2026: "player
+ * celebrations"). Lerps the hands already placed toward the cheer.
+ */
+function cheerHands(sk: Skeleton, buf: SpecBuf, c: number, t: number, seed: number): void {
+  if (c <= 0) return;
+  const pump = Math.sin(t * 9 + seed * 1.9) * 0.07;
+  buf.lHand.lerp(_arm.copy(sk.lShoulder).addScaledVector(UP, 0.58 + pump).addScaledVector(sk.shoulderRight, -0.14), c);
+  buf.rHand.lerp(_arm.copy(sk.rShoulder).addScaledVector(UP, 0.58 - pump).addScaledVector(sk.shoulderRight, 0.14), c);
+}
+
+/** A little jump now and then while celebrating, metres off the ground. */
+function cheerHop(c: number, t: number, seed: number): number {
+  if (c <= 0) return 0;
+  const h = Math.max(0, Math.sin(t * 6.5 + seed * 2.3));
+  return h * h * 0.15 * c;
+}
+
+/**
  * Run in, gather, bound, the windmill of the bowling arm over the top to
  * release the ball at exactly RELEASE_T at r = 1, then the follow-through off
  * the pitch. Writes where the ball is while he still holds it into ballOut.
@@ -560,15 +579,18 @@ export interface FielderInput {
   t: number;
   /** Stable per-fielder number for small differences. */
   seed: number;
+  /** 0..1: celebrating a wicket, arms up. */
+  celebrate?: number;
 }
 
-/** A fielder: walks in as the bowler runs in, crouches ready at the delivery, watches the ball. */
+/** A fielder: walks in as the bowler runs in, crouches ready at the delivery, watches the ball; arms up for a wicket. */
 export function fielderPose(input: FielderInput, buf: SpecBuf, sk: Skeleton): void {
   const yaw0 = yawToward(input.base, BATTER_LOOK);
   const towards = _v1.subVectors(BATTER_LOOK, input.base).setY(0).normalize();
   const root = _v2.copy(input.base).addScaledVector(towards, 2.2 * input.walkIn);
   const spec = reset(buf, root, yaw0);
-  const moving = input.walkIn > 0.02 && input.walkIn < 0.98 && input.ready < 0.5;
+  const c = smooth(clamp01(input.celebrate ?? 0));
+  const moving = input.walkIn > 0.02 && input.walkIn < 0.98 && input.ready < 0.5 && c < 0.1;
   if (moving) {
     const phase = input.walked * 2.6;
     const { bob } = strideFeet(root, yaw0, phase, 0.12, 1, buf.lFoot, buf.rFoot);
@@ -586,8 +608,16 @@ export function fielderPose(input: FielderInput, buf: SpecBuf, sk: Skeleton): vo
     spec.lToeYaw = yaw0 - 0.2;
     spec.rToeYaw = yaw0 + 0.2;
   }
-  spec.crouch = 0.08 + 0.3 * input.ready;
-  spec.leanFwd = 0.06 + 0.32 * input.ready;
+  spec.crouch = lerp(0.08 + 0.3 * input.ready, 0.02, c);
+  spec.leanFwd = lerp(0.06 + 0.32 * input.ready, -0.04, c);
+  if (c > 0) {
+    spec.lift = cheerHop(c, input.t, input.seed);
+    // In the air, the feet go with him.
+    if (spec.lift > 0.005) {
+      spec.lFoot = undefined;
+      spec.rFoot = undefined;
+    }
+  }
   if (input.look) {
     buf.look.copy(input.look);
     spec.look = buf.look;
@@ -607,6 +637,7 @@ export function fielderPose(input: FielderInput, buf: SpecBuf, sk: Skeleton): vo
         .addScaledVector(sk.shoulderRight, side * -0.04);
     }
   }
+  cheerHands(sk, buf, c, input.t, input.seed);
   spec.lHand = buf.lHand;
   spec.rHand = buf.rHand;
   poseLimbs(spec, sk);
@@ -619,14 +650,18 @@ export interface KeeperInput {
   /** The ball when it is coming to him, else null. */
   ball: Vector3 | null;
   look: Vector3 | null;
+  /** 0..1: up on his feet, gloves in the air, for a wicket. */
+  celebrate?: number;
+  t?: number;
 }
 
 /** The wicketkeeper: squats behind the stumps, rises with the ball and takes it in his gloves. */
 export function keeperPose(input: KeeperInput, buf: SpecBuf, sk: Skeleton): void {
   const spec = reset(buf, input.base, 0);
   const r = _r.crossVectors(yawDir(0, _f), UP).normalize();
-  spec.crouch = lerp(0.92, 0.42, input.rise);
-  spec.leanFwd = lerp(0.42, 0.28, input.rise);
+  const c = smooth(clamp01(input.celebrate ?? 0));
+  spec.crouch = lerp(lerp(0.92, 0.42, input.rise), 0.04, c);
+  spec.leanFwd = lerp(lerp(0.42, 0.28, input.rise), 0, c);
   buf.lFoot.copy(input.base).addScaledVector(r, -0.27).setY(BODY.ankle);
   buf.rFoot.copy(input.base).addScaledVector(r, 0.27).setY(BODY.ankle);
   spec.lFoot = buf.lFoot;
@@ -647,18 +682,20 @@ export function keeperPose(input: KeeperInput, buf: SpecBuf, sk: Skeleton): void
   }
   buf.lHand.copy(ready).addScaledVector(r, -0.07);
   buf.rHand.copy(ready).addScaledVector(r, 0.07);
+  cheerHands(sk, buf, c, input.t ?? 0, 7);
   spec.lHand = buf.lHand;
   spec.rHand = buf.rHand;
   poseLimbs(spec, sk);
 }
 
-/** A slip fielder: crouched, hands cupped low and ready. */
-export function slipPose(base: Vector3, ready: number, look: Vector3 | null, buf: SpecBuf, sk: Skeleton): void {
+/** A slip fielder: crouched, hands cupped low and ready; up with his arms raised for a wicket. */
+export function slipPose(base: Vector3, ready: number, look: Vector3 | null, buf: SpecBuf, sk: Skeleton, celebrate = 0, t = 0): void {
   const yaw = lerp(0, yawToward(base, BATTER_LOOK), 0.3);
   const spec = reset(buf, base, yaw);
   const r = _r.crossVectors(yawDir(yaw, _f), UP).normalize();
-  spec.crouch = lerp(0.42, 0.55, ready);
-  spec.leanFwd = lerp(0.42, 0.55, ready);
+  const c = smooth(clamp01(celebrate));
+  spec.crouch = lerp(lerp(0.42, 0.55, ready), 0.03, c);
+  spec.leanFwd = lerp(lerp(0.42, 0.55, ready), 0, c);
   buf.lFoot.copy(base).addScaledVector(r, -0.24).setY(BODY.ankle);
   buf.rFoot.copy(base).addScaledVector(r, 0.24).setY(BODY.ankle);
   spec.lFoot = buf.lFoot;
@@ -671,6 +708,7 @@ export function slipPose(base: Vector3, ready: number, look: Vector3 | null, buf
   const cup = _v1.copy(sk.chest).addScaledVector(sk.chestFwd, 0.32).addScaledVector(UP, -0.5);
   buf.lHand.copy(cup).addScaledVector(r, -0.08);
   buf.rHand.copy(cup).addScaledVector(r, 0.08);
+  cheerHands(sk, buf, c, t, 9);
   spec.lHand = buf.lHand;
   spec.rHand = buf.rHand;
   poseLimbs(spec, sk);
@@ -726,7 +764,12 @@ export function umpirePose(base: Vector3, bend: number, signal: UmpireSignal, si
 }
 
 /** The non-striker: backs up as the bowler runs in, bat in the right hand. Returns the bat. */
-export function nonStrikerPose(base: Vector3, backUp: number, walked: number, buf: SpecBuf, sk: Skeleton, bat: BatPose): void {
+/**
+ * The non-striker: backs up as the ball is bowled, walks back between balls.
+ * `clap` (0..1): his partner has reached a fifty or a hundred, or hit the
+ * winning runs, and he applauds him, bat raised, glove patting the handle.
+ */
+export function nonStrikerPose(base: Vector3, backUp: number, walked: number, buf: SpecBuf, sk: Skeleton, bat: BatPose, clap = 0, t = 0): void {
   const yaw = Math.PI;
   const root = _v1.copy(base).setZ(base.z - 1.5 * backUp);
   const spec = reset(buf, root, yaw);
@@ -742,12 +785,20 @@ export function nonStrikerPose(base: Vector3, backUp: number, walked: number, bu
   // The bat carried, toe trailing on the ground ahead and to his right.
   buf.rHand.copy(sk.rShoulder).addScaledVector(UP, -0.55).addScaledVector(sk.chestFwd, 0.12);
   buf.lHand.copy(sk.lShoulder).addScaledVector(UP, -0.55).addScaledVector(sk.chestFwd, 0.04);
+  const c = smooth(clamp01(clap));
+  if (c > 0) {
+    // Bat up in front of him in the right hand; the left glove pats the handle.
+    const pat = Math.max(0, Math.sin(t * 12)) * 0.07;
+    buf.rHand.lerp(_arm.copy(sk.rShoulder).addScaledVector(UP, 0.08).addScaledVector(sk.chestFwd, 0.3), c);
+    buf.lHand.lerp(_arm.copy(sk.chest).addScaledVector(UP, 0.1).addScaledVector(sk.chestFwd, 0.3 + pat).addScaledVector(sk.shoulderRight, 0.08), c);
+  }
   spec.lHand = buf.lHand;
   spec.rHand = buf.rHand;
   poseLimbs(spec, sk);
   bat.grip.copy(sk.rHand);
   _v2.copy(sk.rHand).addScaledVector(sk.chestFwd, 0.42).addScaledVector(sk.shoulderRight, 0.12).setY(0.02);
   bat.dir.subVectors(_v2, bat.grip).normalize();
+  if (c > 0) bat.dir.lerp(_v2.copy(UP).addScaledVector(sk.chestFwd, 0.25).normalize(), c).normalize();
   bat.face.copy(sk.chestFwd).addScaledVector(bat.dir, -sk.chestFwd.dot(bat.dir)).normalize();
 }
 

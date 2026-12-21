@@ -37,6 +37,7 @@ import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
 import { Bat, People, lookFromKit, type Look } from "./people3d";
 import { Humans, loadHumanModel } from "./humans3d";
+import type { Pitch, Weather } from "../prefs";
 import {
   FIELD_GAME,
   SLIP_GAME,
@@ -125,6 +126,8 @@ export interface Cricket3D {
   resize(W: number, H: number, dpr: number): void;
   /** A night match under the floodlights, or back to a bright afternoon. */
   setNight(on: boolean): void;
+  /** The day's pitch and sky: the pitch's colour, and an overcast or hazy light. */
+  setConditions(c: { pitch: Pitch; weather: Weather }): void;
   /**
    * Graphics: "auto" starts high and steps down if the device can't keep up;
    * "high" stays high (sharpest picture, soft shadows); "low" is the lightest
@@ -553,6 +556,7 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   let delivered = false;
   let postAt = -1;
   let wicketAt = -1;
+  let replayWicketAt = -1;
   let walkIn = 0;
   let walked = 0;
   let nsBack = 0;
@@ -691,6 +695,28 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
     /* compiling early is only an optimisation */
   }
 
+  /*
+    The light: day or night, and the day's sky (20 December 2026: "weather
+    and stadium variations"). Overcast is flatter, cooler and softer, with
+    weaker shadows; a haze warms the sun a little. Under lights the weather
+    hardly shows.
+  */
+  let nightOn = false;
+  let weatherNow: Weather = "clear";
+  const light = () => {
+    const on = nightOn;
+    const cloudy = weatherNow === "cloudy";
+    const hazy = weatherNow === "hazy";
+    // Under lights: a cooler, deeper picture than the afternoon, blue in the shade, the field still bright.
+    hemi.color.set(on ? "#4a5c9a" : cloudy ? "#e2e8ee" : hazy ? "#f2e7d8" : "#dcecff");
+    hemi.groundColor.set(on ? "#14240f" : "#5b7a3a");
+    hemi.intensity = on ? 0.45 : cloudy ? 1.55 : 1.25;
+    sun.color.set(on ? "#eef3ff" : cloudy ? "#f1f2f2" : hazy ? "#ffe6c2" : "#fff3df");
+    sun.intensity = on ? 2.0 : cloudy ? 1.5 : hazy ? 2.3 : 2.7;
+    for (const f of fills) f.intensity = on ? 0.55 : 0;
+    renderer.toneMappingExposure = on ? 0.92 : cloudy ? 0.97 : 1.0;
+  };
+
   const api: Cricket3D = {
     get lost() {
       return lost;
@@ -709,15 +735,15 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       // Sunglasses off under the lights: the looks dress again on the next frame.
       looks.night = on;
       keyDir = on ? FLOOD_DIR : SUN_DIR;
-      // Under lights: a cooler, deeper picture than the afternoon, blue in the shade, the field still bright.
-      hemi.color.set(on ? "#4a5c9a" : "#dcecff");
-      hemi.groundColor.set(on ? "#14240f" : "#5b7a3a");
-      hemi.intensity = on ? 0.45 : 1.25;
-      sun.color.set(on ? "#eef3ff" : "#fff3df");
-      sun.intensity = on ? 2.0 : 2.7;
-      for (const f of fills) f.intensity = on ? 0.55 : 0;
-      renderer.toneMappingExposure = on ? 0.92 : 1.0;
+      nightOn = on;
+      light();
       stadium.setNight(on);
+    },
+
+    setConditions(c) {
+      weatherNow = c.weather;
+      light();
+      stadium.setConditions(c.pitch, c.weather);
     },
 
     resize(w, h, ratio) {
@@ -756,8 +782,19 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       const bowlerR = rIn > 0 ? rIn : delivered ? 1.9 : 0;
       const walkBack = postAt >= 0 && bowlerR >= 1.9 ? Math.max(0, (now - postAt) / 1000 - 0.9) : 0;
       const wicket = f.umpire === "out" || f.stumpsBrokenFor !== null;
-      if (wicket && wicketAt < 0) wicketAt = now;
-      const celebrate = wicketAt >= 0 ? smooth((now - wicketAt) / 450) : 0;
+      // A replay keeps its own clock for the celebration, so nobody celebrates before the wicket in it.
+      const replayCam = view.camera === "replay";
+      if (replayCam) {
+        if (!wicket) replayWicketAt = -1;
+        else if (replayWicketAt < 0) replayWicketAt = now;
+      } else {
+        replayWicketAt = -1;
+        if (wicket && wicketAt < 0) wicketAt = now;
+      }
+      const wAt = replayCam ? replayWicketAt : wicketAt;
+      const celebrate = wAt >= 0 ? smooth((now - wAt) / 450) : 0;
+      // The fielding side after a wicket: arms up, one after another, for about three seconds.
+      const fieldCheer = (k: number) => (wAt < 0 ? 0 : clamp01((now - wAt - 120 - k * 70) / 380) * (1 - clamp01((now - wAt - 3400) / 700)));
 
       if (f.umpire !== signal) {
         signal = f.umpire;
@@ -794,14 +831,14 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         strokeShown = 0;
       }
       batterPose({ backlift: f.backlift ?? 0, stroke, leave: f.leave ?? 0, look: ballT ?? BOWLER_HEAD, celebrate: f.batterCelebrate ?? 0, t }, striker.buf, striker.sk, strikerBat);
-      nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat);
+      nonStrikerPose(NS_BASE, nsBack, nsWalked, nonStriker.buf, nonStriker.sk, nsBat, f.batterCelebrate ?? 0, t);
       bowlerPose({ r: bowlerR, walkBack, celebrate, t }, bowler.buf, bowler.sk, ballInHand);
       const bend = rIn > 0.5 && rIn < 1.6 ? smooth(span(rIn, 0.55, 0.92)) * (1 - smooth(span(rIn, 1.15, 1.6))) : 0;
       umpirePose(UMP_BASE, bend, signal, (now - signalAt) / 1000, t, umpire.buf, umpire.sk);
       const toKeeper = ballT && ballT.z < 1.2 ? ballT : null;
-      keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: keeperRise, ball: toKeeper, look: ballT ?? BATTER_EYE }, keeper.buf, keeper.sk);
-      slipPose(SLIP_T, keeperRise, ballT ?? BATTER_EYE, slip.buf, slip.sk);
-      fielders.forEach((p, i) => fielderPose({ base: FIELD_T[i]!, walkIn, walked: walked + i * 0.7, ready, look: ballT ?? BATTER_EYE, t, seed: i }, p.buf, p.sk));
+      keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: keeperRise, ball: toKeeper, look: ballT ?? BATTER_EYE, celebrate: fieldCheer(0), t }, keeper.buf, keeper.sk);
+      slipPose(SLIP_T, keeperRise, ballT ?? BATTER_EYE, slip.buf, slip.sk, fieldCheer(1), t);
+      fielders.forEach((p, i) => fielderPose({ base: FIELD_T[i]!, walkIn, walked: walked + i * 0.7, ready, look: ballT ?? BATTER_EYE, t, seed: i, celebrate: fieldCheer(2 + i) }, p.buf, p.sk));
 
       viewPeople();
       figures.begin();

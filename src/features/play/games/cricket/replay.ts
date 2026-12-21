@@ -1,7 +1,7 @@
 import type { SceneFrame } from "./broadcast";
 
 /**
- * Replays of fours and sixes (3D view only).
+ * Replays of fours, sixes and wickets (3D view only).
  *
  * While the ball is bowled and hit, the game keeps each frame it draws.
  * After a boundary it plays the last moments before contact and the ball
@@ -15,6 +15,7 @@ export const REPLAY_SPEED = 0.42;
 export const REPLAY_LEAD_MS = 700;
 /** How much of the delivery before contact the replay shows. */
 export const REPLAY_BEFORE_MS = 850;
+// (Which balls get one: replayWorthy in CricketPro.tsx.)
 
 export interface ReplayFrame {
   at: number;

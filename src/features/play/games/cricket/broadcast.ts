@@ -235,15 +235,15 @@ function drawField(ctx: CanvasRenderingContext2D, c: Cam) {
   ctx.setLineDash([]);
 }
 
-function drawPitch(ctx: CanvasRenderingContext2D, c: Cam) {
+function drawPitch(ctx: CanvasRenderingContext2D, c: Cam, colours: readonly [string, string, string] = ["#d4bc8a", "#e6d3a6", "#d8c190"]) {
   const half = 1.52;
   const a = project(c, 0, 0, -1.8);
   const b = project(c, 0, 0, PITCH_LENGTH + 1.8);
-  const g = a && b ? ctx.createLinearGradient(0, a.y, 0, b.y) : "#d9c38f";
+  const g = a && b ? ctx.createLinearGradient(0, a.y, 0, b.y) : colours[1];
   if (typeof g !== "string") {
-    g.addColorStop(0, "#d4bc8a");
-    g.addColorStop(0.5, "#e6d3a6");
-    g.addColorStop(1, "#d8c190");
+    g.addColorStop(0, colours[0]);
+    g.addColorStop(0.5, colours[1]);
+    g.addColorStop(1, colours[2]);
   }
   quad(
     ctx,
@@ -412,8 +412,10 @@ export interface BallDraw {
 }
 
 export interface SceneFrame {
-  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs). 3D only. */
+  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs); in 2D the non-striker's applause. */
   batterCelebrate?: number;
+  /** The pitch's colours, near end to far (a green top, a dusty one); the usual straw without. 2D only. */
+  pitchColours?: readonly [string, string, string];
   t: number;
   /** 0..1 through the bowler's run-up; above 1 is the follow-through. */
   runup: number;
@@ -457,28 +459,45 @@ const FIELDERS: Array<[number, number]> = [
   [-8, 29],
 ];
 
+/**
+ * The fielding side after a wicket (20 December 2026: "player celebrations"):
+ * up off the crouch, both arms in the air, pumping, with a little jump now
+ * and then. `seed` keeps each man a beat apart from the next.
+ */
+export function cheeringPose(base: Pose, t: number, seed: number): Pose {
+  const pump = Math.sin(t * 9 + seed * 1.9) * 0.16;
+  return { ...base, lThigh: -0.05, lKnee: 0.08, rThigh: 0.05, rKnee: 0.08, lSpread: 0.12, rSpread: 0.12, lArm: -2.65 + pump, lElbow: 0.3, rArm: 2.65 - pump, rElbow: -0.3, lean: 0, crouch: 0 };
+}
+
+/** Metres off the ground in that jump. */
+export function cheeringHop(t: number, seed: number): number {
+  const h = Math.max(0, Math.sin(t * 6.5 + seed * 2.3));
+  return h * h * 0.15;
+}
+
 export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFrame) {
   const BATTING_KIT = f.kits?.batting ?? BATTING;
   const FIELDING_KIT = f.kits?.fielding ?? FIELDING;
   drawStadium(ctx, c, f.t, f.excite);
   drawField(ctx, c);
-  drawPitch(ctx, c);
+  drawPitch(ctx, c, f.pitchColours);
+  const wicket = f.umpire === "out" || f.stumpsBrokenFor !== null;
 
   // Fielders deeper than the batter first.
-  for (const [x, z] of FIELDERS) {
-    if (z > 18) continue;
-    const p = project(c, x, 0, z);
-    if (p) drawHuman(ctx, p.x, p.y, p.s, FIELDING_KIT, READY);
-  }
+  FIELDERS.forEach(([x, z], i) => {
+    if (z > 18) return;
+    const p = project(c, x, wicket ? cheeringHop(f.t, i) : 0, z);
+    if (p) drawHuman(ctx, p.x, p.y, p.s, FIELDING_KIT, wicket ? cheeringPose(READY, f.t, i) : READY);
+  });
   // Keeper and two slips, crouched behind the stumps.
-  for (const [x, z, pose] of [
+  ([
     [2.25, -3.2, SLIP],
     [1.25, -3.6, SLIP],
     [0.25, -2.2, KEEPER],
-  ] as const) {
-    const p = project(c, x, 0, z);
-    if (p) drawHuman(ctx, p.x, p.y, p.s, { ...FIELDING_KIT, gloves: pose === KEEPER, pads: pose === KEEPER }, pose);
-  }
+  ] as const).forEach(([x, z, pose], i) => {
+    const p = project(c, x, wicket ? cheeringHop(f.t, 8 + i) : 0, z);
+    if (p) drawHuman(ctx, p.x, p.y, p.s, { ...FIELDING_KIT, gloves: pose === KEEPER, pads: pose === KEEPER }, wicket ? cheeringPose(pose, f.t, 8 + i) : pose);
+  });
 
   const ballBehindBatter = f.ball && f.ball.z < 0.45;
   if (f.ball && ballBehindBatter) drawBall(ctx, c, f.ball, f.trail);
@@ -514,7 +533,18 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
   // Bowler's end: stumps, non-striker, umpire, bowler (nearest last).
   drawStumps(ctx, c, PITCH_LENGTH, null);
   const ns = project(c, -2.1, 0, PITCH_LENGTH - 0.9);
-  if (ns) drawHuman(ctx, ns.x, ns.y, ns.s, { ...BATTING_KIT, skin: "#9a6a45" }, { ...READY, facing: -1, lean: 0.05 });
+  // His partner's fifty, hundred or winning hit: he applauds, hands meeting in front of him.
+  const clap = Math.max(0, Math.min(1, f.batterCelebrate ?? 0));
+  const pat = clap > 0 ? Math.max(0, Math.sin(f.t * 12)) * 0.25 * clap : 0;
+  if (ns)
+    drawHuman(
+      ctx,
+      ns.x,
+      ns.y,
+      ns.s,
+      { ...BATTING_KIT, skin: "#9a6a45" },
+      clap > 0 ? { ...READY, facing: -1, lean: 0.05, lArm: -0.35 - pat, lElbow: 1.9 * clap, rArm: 0.35 + pat, rElbow: -1.9 * clap } : { ...READY, facing: -1, lean: 0.05 },
+    );
   const ump = project(c, -0.95, 0, PITCH_LENGTH + 2.4);
   if (ump) drawHuman(ctx, ump.x, ump.y, ump.s, UMPIRE, umpirePose(f.umpire, f.t));
 
