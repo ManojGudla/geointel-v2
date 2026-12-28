@@ -5,6 +5,7 @@ import { newSkeleton } from "@/features/play/games/cricket/three/body3d";
 import { g2t, yawToward } from "@/features/play/games/cricket/three/math3d";
 import { DIVE_CATCH_M, FIELD_GAME, chaseEndPose, newSpecBuf, throwPose } from "@/features/play/games/cricket/three/poses3d";
 import { BROADCAST_POS, CLOSE_UP_TARGET, broadcastFov, zoomFov } from "@/features/play/games/cricket/three/scene3d";
+import { milestoneLine } from "@/features/play/games/cricket/CricketPro";
 
 /*
   Cricket Arena's moments (28 December 2026): the director's close-up of the
@@ -153,5 +154,13 @@ describe("the fielders' new moves", () => {
     expect(diving.chest.y).toBeLessThan(standing.chest.y - 0.3);
     expect(diving.lHand.distanceTo(ball)).toBeLessThan(0.45);
     expect(diving.rHand.distanceTo(ball)).toBeLessThan(0.45);
+  });
+});
+
+describe("the milestone caption", () => {
+  it("says one four and one six, not one fours and one sixes", () => {
+    expect(milestoneLine({ name: "BOSE", runs: 53, balls: 34, fours: 1, sixes: 1 })).toBe("BOSE 53* (34 balls, 1 four, 1 six)");
+    expect(milestoneLine({ name: "BOSE", runs: 100, balls: 61, fours: 9, sixes: 4 })).toBe("BOSE 100* (61 balls, 9 fours, 4 sixes)");
+    expect(milestoneLine({ name: "BOSE", runs: 50, balls: 1, fours: 0, sixes: 0 })).toBe("BOSE 50* (1 ball, 0 fours, 0 sixes)");
   });
 });

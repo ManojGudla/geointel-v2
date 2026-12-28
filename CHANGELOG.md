@@ -25,6 +25,10 @@ the raised bat in 2D, the throw back to the keeper, and diving catches.
 - On a batter's milestone the shot's result ("FOUR!") stays off once his
   moment has had the screen.
 
+### Fixed
+- The milestone caption said "1 fours" and "1 sixes"; it now says "1 four"
+  and "1 six" (and "1 ball").
+
 ## v3.7.46
 
 Asked for 28 December 2026: get found on Google.

@@ -83,6 +83,12 @@ import "./CricketPro.css";
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
 
 /** How far the striker's bat is raised, `start` ms ago: up in under half a second, held, then down by 3.5 s. */
+/** A batter's milestone caption: "Bose 53* (34 balls, 7 fours, 1 six)", each word singular for one. */
+export function milestoneLine(b: { name: string; runs: number; balls: number; fours: number; sixes: number }): string {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  return `${b.name} ${b.runs}* (${n(b.balls, "ball", "balls")}, ${n(b.fours, "four", "fours")}, ${n(b.sixes, "six", "sixes")})`;
+}
+
 export function celebrateLevel(start: number | null, now: number): number {
   if (start === null) return 0;
   const t = (now - start) / 1000;
@@ -958,7 +964,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       if (batterMark && now) {
         celebrateRef.current({
           big: batterMark === 50 ? "FIFTY!" : batterMark === 100 ? "HUNDRED!" : batterMark === 150 ? "150!" : "DOUBLE HUNDRED!",
-          line: `${now.name} ${now.runs}* (${now.balls} balls, ${now.fours} fours, ${now.sixes} sixes)`,
+          line: milestoneLine(now),
           kind: "batter",
           ours,
           name: now.name,
