@@ -1,5 +1,31 @@
 # Changelog
 
+## v3.7.46
+
+Asked for 28 December 2026: get found on Google.
+
+### Added
+- **Links that open the games.** www.manowj.com/play opens maNOWj PLAY and
+  www.manowj.com/play/cricket opens Cricket Arena, straight from a shared
+  link or a search result. The games still sit on top of the map, as
+  before; closing them leaves you on the map. Anything else under /play is
+  a "page not found".
+- **A page of their own for search engines.** Both addresses have their own
+  title, description and readable text in the page itself: the ten games
+  with a line each, and for Cricket Arena what a match has (modes, levels,
+  the broadcast features, pitches and weather, the three stadiums and the
+  teams). A test checks every fact on the cricket page against the game's
+  own data. Both are in the sitemap and in llms.txt, with structured data
+  (no ratings or reviews, because the site has none).
+- **Its own picture in link previews.** A shared /play/cricket link shows a
+  picture from the game on LinkedIn, WhatsApp and the like, in place of the
+  site's logo card.
+
+### Changed
+- Someone who follows a link to a game is not shown the first-visit "free
+  for everyone" notice over it. The notice is not marked as seen, so it
+  still shows on their first visit to the map.
+
 ## v3.7.45
 
 Asked for 28 December 2026.
