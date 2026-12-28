@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.7.45
+
+Asked for 28 December 2026.
+
+### Removed
+- **The office-week answers in Ask maNOWj.** The answers about people
+  added for Manoj's office week (15 to 22 December 2026), and the funny
+  answer for any other name, had switched off by themselves on 22 December
+  as planned. Now their code is gone too, with every name in it, and the
+  release notes for v3.7.19 and v3.7.20 no longer name anyone. Those
+  questions go to the AI again, which keeps Manoj's private life private.
+  A name typed on its own is asked as written, as for anyone else.
+  Sreeja's and Seema's answers stay.
+
 ## v3.7.44
 
 Cricket Arena, 21 December 2026: the pitch and the sky move the ball, each
@@ -764,35 +778,28 @@ Asked for 16 December 2026.
 ### Removed
 - One person's answer, and every mention of a girlfriend, from Ask
   maNOWj. Questions about a girlfriend go to the AI, which keeps Manoj's
-  private life private. The best-friends answer now lists Seema, Akhila,
-  Shaik Dileep and Sailaja.
+  private life private. The best-friends answer was updated to match.
 
 ## v3.7.19
 
 Asked for 15 December 2026, for one week while Manoj's office tries Ask
 maNOWj. He confirmed the people named are fine with their lines being
-public.
+public. (These answers were removed on 28 December 2026, in v3.7.45, and
+the names were taken out of these notes then.)
 
 ### Added
 - Ask maNOWj answers about more people in Manoj's life, in his words, with
-  a little extra warmth and fun. No AI model is used, so the answers are
-  instant.
-  - Best friends: Akhila, and Shaik Dileep, whose chicken curry Manoj
-    loves.
-  - Mahesh: Manoj's heart, love, strength and inspiration, and like God to
-    him. The closing line changes each time.
-  - Manoj's leads: Chandan, Pramod, Sandeep, Vali, Dileep, Varun, Vinay,
-    Quddus, Kiran Penkay and Shaheen. Each has a supportive line of their
-    own.
-  - Bhavya, a colleague and good friend (and brain eater). Nagula Mahesh
-    and the office door. Sailaja: jaan, love, best friend and ATM.
-  - Questions about groups: "who are Manoj's best friends", "who are
-    Manoj's leads", "who broke the office door".
+  a little extra warmth and fun: friends, the person who inspires him, his
+  ten leads at the office, a colleague, and a story about the office door.
+  Each lead has a supportive line of their own. No AI model is used, so
+  the answers are instant.
+  - Questions about groups: his best friends, his leads, and who broke
+    the office door.
 
   Each name matches its usual spellings and its Telugu and Hindi script,
-  with "who is", "tell me about", "evaru" or "kaun hai". The two Dileeps
-  and the two Maheshes are told apart. Mahesh Babu, the film star, is not
-  confused with Mahesh.
+  with "who is", "tell me about", "evaru" or "kaun hai". People with the
+  same first name are told apart, and a film star with the same name is
+  not confused with them.
 - "Who is" with any other name gets one of 25 funny answers ("Hi Jyothi!
   I think you'll be the next prime minister…"). A name typed on its own,
   which is not a place, is asked the same way. Questions about famous

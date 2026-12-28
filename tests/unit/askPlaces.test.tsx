@@ -24,9 +24,6 @@ vi.mock("../../src/services/ai", () => ({ askCopilot }));
 vi.mock("../../src/services/geocode", () => ({ searchLocations, reverseGeocode }));
 vi.mock("../../src/services/intel", async (original) => ({ ...(await original<typeof import("../../src/services/intel")>()), fetchNearbyResult }));
 vi.mock("../../src/hooks/useMotionPreference", () => ({ useMotionPreference: () => false }));
-// Manoj's office week (until 22 December 2026), set by each test rather than by today's date.
-const inOfficeWeek = vi.fn(() => true);
-vi.mock("../../src/lib/officeWeek", () => ({ inOfficeWeek, OFFICE_WEEK_ENDS: 0 }));
 
 const { CopilotPanel } = await import("../../src/features/ai/CopilotPanel");
 const { useAiStore } = await import("../../src/stores/aiStore");
@@ -173,19 +170,17 @@ describe("a question about a place it names (MOCK)", () => {
 });
 
 describe("a name typed on its own (MOCK)", () => {
-  it("does not move the map to a place that only starts with it", async () => {
+  it("does not move the map to a place that only starts with it, and asks the name as written", async () => {
     // "Jyothi" is a person here: the place search's "Jyothi Nagar" is not what was asked about.
     searchLocations.mockResolvedValue([{ name: "Jyothi Nagar", displayName: "Jyothi Nagar, Hyderabad", lat: 17.45, lon: 78.38, type: "suburb" }]);
     ask("Jyothi");
     await screen.findByText("An answer from the AI.");
-    // During Manoj's office week it is asked as who that is, for the fun answers.
-    expect(askCopilot.mock.calls[0]![0]).toBe("who is Jyothi");
+    expect(askCopilot.mock.calls[0]![0]).toBe("Jyothi");
     expect(askCopilot.mock.calls[0]![1]).toMatchObject({ lat: KOTI.lat, lon: KOTI.lon });
     expect(useLocationStore.getState().selectedLocation).toMatchObject({ name: "Koti" });
   });
 
-  it("asks a lone name as written once the office week is over", async () => {
-    inOfficeWeek.mockReturnValueOnce(false);
+  it("asks a lone name as written when nothing is found", async () => {
     searchLocations.mockResolvedValue([]);
     ask("Jyothi");
     await screen.findByText("An answer from the AI.");

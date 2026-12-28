@@ -22,7 +22,7 @@
  */
 
 import { BUILT_IN_HELP_MODEL } from "../../src/types/ai.js";
-import { anyNameAnswer, personAnswer, type PeopleOptions } from "./manojPeople.js";
+import { personAnswer } from "./manojPeople.js";
 
 /** What the Copilot reports as the "model" for these answers. */
 export const BUILT_IN_MODEL = BUILT_IN_HELP_MODEL;
@@ -39,8 +39,7 @@ export type BuiltInTopic =
   | "builder"
   | "co-founder"
   | "founder"
-  | "person"
-  | "anyone";
+  | "person";
 
 export interface BuiltInAnswer {
   topic: BuiltInTopic;
@@ -81,7 +80,7 @@ const THANKS = /^(?:ok |okay |great |cool |nice )?(?:thanks|thank you|thank u|th
 const GOODBYE = /^(?:ok |okay )?(?:bye|bye bye|goodbye|good bye|see you|see ya|cya|good night|gn)$/;
 
 const TOPICS: Array<{
-  topic: Exclude<BuiltInTopic, "greeting" | "thanks" | "goodbye" | "person" | "anyone">;
+  topic: Exclude<BuiltInTopic, "greeting" | "thanks" | "goodbye" | "person">;
   patterns: RegExp[];
   /**
    * Questions that are about the app only while no place is selected. With
@@ -174,7 +173,7 @@ const TOPICS: Array<{
   },
 ];
 
-// People in Manoj's life, and any other name during his office week: see manojPeople.ts.
+// Sreeja and Seema, in Manoj's own words: see manojPeople.ts.
 
 function greetingWord(match: string): string {
   if (/^(namaste|namaskaram|namaskar|vanakkam)/.test(match)) return match.split(" ")[0]!.replace(/^./, (c) => c.toUpperCase());
@@ -183,7 +182,7 @@ function greetingWord(match: string): string {
   return "Hi";
 }
 
-function answerFor(topic: Exclude<BuiltInTopic, "person" | "anyone">, hasPlace: boolean, greeting = "Hi"): string {
+function answerFor(topic: Exclude<BuiltInTopic, "person">, hasPlace: boolean, greeting = "Hi"): string {
   switch (topic) {
     case "greeting":
       return hasPlace
@@ -236,9 +235,8 @@ function answerFor(topic: Exclude<BuiltInTopic, "person" | "anyone">, hasPlace: 
 /**
  * The built-in answer to `question`, or null when it needs the model.
  * `hasPlace` is whether a place is selected, which changes a few answers.
- * `people` sets the clock and the dice for the people answers (tests).
  */
-export function builtInAnswer(question: string, hasPlace: boolean, people: PeopleOptions = {}): BuiltInAnswer | null {
+export function builtInAnswer(question: string, hasPlace: boolean): BuiltInAnswer | null {
   const base = normaliseQuestion(question);
   if (!base) return null;
 
@@ -248,14 +246,11 @@ export function builtInAnswer(question: string, hasPlace: boolean, people: Peopl
   if (GOODBYE.test(base)) return { topic: "goodbye", answer: answerFor("goodbye", hasPlace) };
 
   const asked = base.replace(LEADING_FILLER, "").replace(TRAILING_FILLER, "").trim();
-  const person = personAnswer(asked, people);
+  const person = personAnswer(asked);
   if (person) return { topic: "person", answer: person };
   for (const { topic, patterns, noPlaceOnly = [] } of TOPICS) {
     const matches = patterns.some((p) => p.test(asked)) || (!hasPlace && noPlaceOnly.some((p) => p.test(asked)));
     if (matches) return { topic, answer: answerFor(topic, hasPlace) };
   }
-  // Last, so "who is Manoj" and "who is the founder" keep their own answers.
-  const anyone = anyNameAnswer(asked, people);
-  if (anyone) return { topic: "anyone", answer: anyone };
   return null;
 }

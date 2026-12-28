@@ -7,7 +7,6 @@ import { useRouteStore } from "@/stores/routeStore";
 import { useSearchStore } from "@/stores/searchStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useLiveLocationStore, waitForFix, type LiveFix } from "@/features/location/liveLocationStore";
-import { inOfficeWeek } from "@/lib/officeWeek";
 import { useRunAnalysis } from "@/features/analysis/useRunAnalysis";
 import { formatCoordinateLabel } from "@/features/search/coordinateSearch";
 import { selectSuggestion } from "@/features/search/SearchBar";
@@ -312,9 +311,6 @@ export function useMapQuestions() {
               reply: { content: `I couldn't find ${where} on the map. Try adding the area or city after it${example}, or paste its coordinates.` },
               placeKey: placeKeyOf(selected()),
             };
-          } else if (place.kind === "place" && asksNothingElse(rest) && inOfficeWeek()) {
-            // A name on its own that is no place: during Manoj's office week, asked as who it is ("Jyothi" → "who is Jyothi").
-            return { notices, ask: { question: `who is ${place.text}`, anchor: buildAgentAnchor(selected(), useLocationStore.getState().radiusMeters, routeNow(), "") }, placeKey: placeKeyOf(selected()) };
           } else {
             // Perhaps not a place at all: asked as written, about the selected place.
             return { notices, placeKey: placeKeyOf(selected()) };
