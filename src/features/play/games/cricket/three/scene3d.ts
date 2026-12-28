@@ -31,7 +31,7 @@ import {
   type Texture,
 } from "three";
 import { BATTING, FIELDING, UMPIRE, type Kit } from "../human";
-import { PITCH_LENGTH, boundaryAlong, type BallDraw, type Flight, type SceneFrame } from "../broadcast";
+import { CLOSE_UP_ZOOM, PITCH_LENGTH, boundaryAlong, type BallDraw, type Flight, type SceneFrame } from "../broadcast";
 import { newSkeleton, type Skeleton } from "./body3d";
 import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d";
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
@@ -105,6 +105,14 @@ export interface FlightFrame {
   kits?: SceneFrame["kits"];
   /** Where the ball left the bat (game metres). */
   start?: BallDraw | null;
+}
+
+/** The milestone close-up aims here: the striker's chest at his crease, three.js metres (his bat goes up above it). */
+export const CLOSE_UP_TARGET = new Vector3(0.24, 1.45, 0.6);
+
+/** A lens zoom: the vertical field of view (degrees) of the same lens made `zoom` times longer. */
+export function zoomFov(fovDeg: number, zoom: number): number {
+  return (2 * Math.atan(Math.tan((fovDeg * Math.PI) / 360) / Math.max(1, zoom)) * 180) / Math.PI;
 }
 
 /** How to look at a broadcast frame: live from behind the bowler, or side-on for a replay (k 0..1 through it). */
@@ -867,9 +875,12 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         lookAt.set(0.1, 1.0, lerp(1.6, 0.7, k));
         camera.lookAt(lookAt);
       } else {
-        camera.fov = broadcastFov(W, H);
+        // A fifty, a hundred, the winning runs: the director zooms the same long lens in on the striker.
+        const k = smooth(clamp01(f.closeUp ?? 0));
+        camera.fov = zoomFov(broadcastFov(W, H), 1 + (CLOSE_UP_ZOOM - 1) * k);
         camera.position.copy(BROADCAST_POS);
-        camera.lookAt(BROADCAST_TARGET);
+        lookAt.copy(BROADCAST_TARGET).lerp(CLOSE_UP_TARGET, k);
+        camera.lookAt(lookAt);
       }
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();

@@ -38,7 +38,17 @@ export interface Cam {
   fw: [number, number, number];
 }
 
-export function makeCamera(W: number, H: number): Cam {
+/**
+ * The milestone close-up (28 December 2026): a fifty, a hundred or the winning
+ * runs, and the director zooms the same long lens in on the striker as he
+ * raises his bat. At its tightest the lens is CLOSE_UP_ZOOM times longer,
+ * aimed at CLOSE_UP_AIM_2D (game metres: his chest at the crease, so the
+ * raised bat stays in the picture).
+ */
+export const CLOSE_UP_ZOOM = 2.6;
+export const CLOSE_UP_AIM_2D: readonly [number, number, number] = [0.32, 1.3, 0.95];
+
+export function makeCamera(W: number, H: number, closeUp = 0): Cam {
   // A long lens from high behind the bowler, as on television: the batter
   // stands just above the middle of the picture, the ball is released low in
   // the frame and the bowler runs in from below the bottom edge. Phones held
@@ -49,11 +59,15 @@ export function makeCamera(W: number, H: number): Cam {
   // across, which is the first thing that made the game hard to play.
   // Aimed a little nearer the batter so the extra zoom lands on him.
   const pos: [number, number, number] = [0, 6.5, 35];
-  const target: [number, number, number] = [0, 1.1, 6.5];
+  const c = Math.max(0, Math.min(1, closeUp));
+  const k = c * c * (3 - 2 * c);
+  const A = CLOSE_UP_AIM_2D;
+  // The camera works in mirrored x (project's -x): the striker at game x 0.32 is at -0.32 here.
+  const target: [number, number, number] = [-A[0] * k, 1.1 + (A[1] - 1.1) * k, 6.5 + (A[2] - 6.5) * k];
   const fw = norm([target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]]);
   const r = norm(cross(fw, [0, 1, 0]));
   const u = cross(r, fw);
-  const f = Math.min(H * 4.1, W * 4.6);
+  const f = Math.min(H * 4.1, W * 4.6) * (1 + (CLOSE_UP_ZOOM - 1) * k);
   return { W, H, f, px: pos[0], py: pos[1], pz: pos[2], r, u, fw };
 }
 
@@ -341,14 +355,26 @@ function drawStumps(ctx: CanvasRenderingContext2D, c: Cam, z: number, brokenFor:
 }
 
 /** The batter in his stance, with the bat held in both hands. batAngle: degrees, 0 = toe straight down, + toward the leg side (screen right). */
-function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, lean: number, kit: Kit = BATTING) {
+function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, lean: number, kit: Kit = BATTING, celebrate = 0, t = 0) {
   const s = p.s;
-  const rad = (batAngle * Math.PI) / 180;
+  const rad0 = (batAngle * Math.PI) / 180;
   // The hands travel round the body with the bat: low by the back pad in the
   // stance, high behind the shoulder at the top of the backlift, over the
   // front shoulder at the finish.
-  const hands = { x: 0.04 + Math.sin(rad) * 0.33, y: -1.02 + Math.cos(rad) * 0.3 };
-  const swingBody = Math.max(-1, Math.min(1, -Math.sin(rad) * (batAngle < 0 ? 1 : 0.4)));
+  const held = { x: 0.04 + Math.sin(rad0) * 0.33, y: -1.02 + Math.cos(rad0) * 0.3 };
+  const swingBody = Math.max(-1, Math.min(1, -Math.sin(rad0) * (batAngle < 0 ? 1 : 0.4)));
+  // A fifty, a hundred, the winning runs (28 December 2026): the bat goes up in
+  // the top hand, blade to the sky, waving, and the other arm goes up beside it,
+  // as the 3D batter does.
+  const c = Math.max(0, Math.min(1, celebrate));
+  const e = c * c * (3 - 2 * c);
+  const wave = Math.sin(t * 5) * 0.06 * e;
+  // The short way round to "blade up" (pi), so a finish behind the head doesn't swing the bat through the ground.
+  const turn = Math.atan2(Math.sin(Math.PI + wave - rad0), Math.cos(Math.PI + wave - rad0));
+  const rad = rad0 + turn * e;
+  const top = { x: held.x + 0.03 + (0.12 + wave - held.x - 0.03) * e, y: held.y - 0.03 + (-2.05 - held.y + 0.03) * e };
+  const other = { x: held.x - 0.03 + (-0.38 - held.x + 0.03) * e, y: held.y + 0.02 + (-1.86 - held.y - 0.02) * e };
+  const hands = { x: top.x - 0.03 * (1 - e), y: top.y + 0.03 * (1 - e) };
   const pose: Pose = {
     lThigh: 0.35 + lean * 0.3,
     lKnee: 0.6,
@@ -364,7 +390,7 @@ function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, le
     crouch: 0.15,
     facing: 1,
   };
-  drawHuman(ctx, p.x, p.y, s, kit, pose, { l: { x: hands.x - 0.03, y: hands.y + 0.02 }, r: { x: hands.x + 0.03, y: hands.y - 0.03 } });
+  drawHuman(ctx, p.x, p.y, s, kit, pose, { l: other, r: top });
   // The bat.
   const hx = p.x + hands.x * s;
   const hy = p.y + hands.y * s;
@@ -387,13 +413,19 @@ function drawBatter(ctx: CanvasRenderingContext2D, p: Proj, batAngle: number, le
   ctx.fillStyle = "#0d9488";
   ctx.fillRect(-s * 0.055, s * 0.2, s * 0.11, s * 0.05);
   ctx.restore();
-  // Gloves over the handle.
+  // Gloves over the handle, and the other glove once it has left the bat.
   ctx.fillStyle = "#ffffff";
   ctx.strokeStyle = "rgba(20,20,30,0.45)";
   ctx.beginPath();
   ctx.arc(hx, hy, s * 0.055, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  if (e > 0.25) {
+    ctx.beginPath();
+    ctx.arc(p.x + other.x * s, p.y + other.y * s, s * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 // Thighs toward the camera and knees folded: a squat, seen from the front.
@@ -421,8 +453,10 @@ export interface BallDraw {
 }
 
 export interface SceneFrame {
-  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs); in 2D the non-striker's applause. */
+  /** 0..1: the striker raising his bat (a fifty, a hundred, the winning runs) and the non-striker's applause. */
   batterCelebrate?: number;
+  /** 0..1: the director's close-up on the striker for that moment (CLOSE_UP_ZOOM). Live broadcast view only. */
+  closeUp?: number;
   /** The pitch's colours, near end to far (a green top, a dusty one); the usual straw without. 2D only. */
   pitchColours?: readonly [string, string, string];
   /** The bowler's type: his run-up and delivery stride (a quick without). */
@@ -539,7 +573,7 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, c: Cam, f: SceneFra
   }
 
   const bat = project(c, 0.32, 0, 0.95);
-  if (bat) drawBatter(ctx, bat, f.batAngle, f.batLean, BATTING_KIT);
+  if (bat) drawBatter(ctx, bat, f.batAngle, f.batLean, BATTING_KIT, f.batterCelebrate ?? 0, f.t);
 
   if (f.ball && !ballBehindBatter) drawBall(ctx, c, f.ball, f.trail);
 
