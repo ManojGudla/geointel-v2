@@ -789,6 +789,67 @@ export interface Flight {
   p: number;
 }
 
+/**
+ * The throw back after a ball is stopped in the field (28 December 2026): the
+ * fielder gathers it, throws it in flat, and the keeper takes it over the
+ * stumps. Both views draw it while the result is on screen, from the same
+ * numbers here, in game metres. `after` is seconds since the ball reached the
+ * fielder. Null when nobody fields it: a boundary, a catch, a six, or a ball
+ * that barely left the square.
+ */
+export interface ThrowIn {
+  /** Where the fielder gathered it, on the ground. */
+  from: { x: number; z: number };
+  /** The keeper's gloves. */
+  to: { x: number; y: number; z: number };
+  /** The ball now: in the fielder's hand, in the air, or in the keeper's gloves. */
+  ball: { x: number; y: number; z: number };
+  /** 0 gathering, 0..1 the throwing arm coming over, 1 let go. */
+  arm: number;
+  /** 0..1 through the ball's flight to the keeper. */
+  flight: number;
+  /** Seconds the ball is in the air. */
+  airTime: number;
+}
+
+/** He has it in his hands this long after it reaches him, and lets it go this long after. */
+export const THROW_GATHER_S = 0.3;
+export const THROW_RELEASE_S = 0.62;
+/** A flat throw from the outfield, metres a second. */
+const THROW_SPEED = 27;
+/** The keeper's gloves over the stumps (he stands at 0.3, -2). */
+const KEEPER_GLOVES = { x: 0.3, y: 0.85, z: -1.35 };
+
+export function throwIn(fl: Flight, after: number): ThrowIn | null {
+  if (fl.caught || fl.distance > 1 || fl.runs >= 4 || fl.distance <= 0.15 || !(after > 0)) return null;
+  const total = boundaryAlong(fl.angle) * fl.distance;
+  const a = (fl.angle * Math.PI) / 180;
+  // Where the chasing fielder ends up in both views: just short of the ball's end.
+  const from = { x: Math.sin(a) * total * 0.92, z: Math.cos(a) * total * 0.92 };
+  const to = KEEPER_GLOVES;
+  const dist = Math.hypot(to.x - from.x, to.z - from.z);
+  // Home before the next ball is bowled (NEXT_BALL_MS, 2 seconds after the result): a deep throw comes in flatter and faster.
+  const airTime = Math.min(1.25, Math.max(0.55, dist / THROW_SPEED));
+  const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const arm = clamp01((after - THROW_GATHER_S) / (THROW_RELEASE_S - THROW_GATHER_S));
+  const flight = clamp01((after - THROW_RELEASE_S) / airTime);
+  // Picked up from the grass, up to the throwing hand above the shoulder, then the throw.
+  const handY = 0.12 + 1.8 * Math.min(1, after / THROW_GATHER_S) * (arm > 0 ? 1 : 0.6);
+  const startY = 1.95;
+  const apex = Math.min(5, Math.max(0.8, dist * 0.07));
+  const ball =
+    flight <= 0
+      ? { x: from.x, y: arm > 0 ? startY : handY, z: from.z }
+      : flight >= 1
+        ? { ...to }
+        : {
+          x: from.x + (to.x - from.x) * flight,
+          y: startY + (to.y - startY) * flight + apex * 4 * flight * (1 - flight),
+          z: from.z + (to.z - from.z) * flight,
+        };
+  return { from, to, ball, arm, flight, airTime };
+}
+
 /** Where the boundary is along a line from the batter, in metres. */
 export function boundaryAlong(angleDeg: number): number {
   const a = (angleDeg * Math.PI) / 180;
@@ -827,6 +888,8 @@ export function drawAerial(
   excite: number,
   kits?: SceneFrame["kits"],
   ground: "bowl" | "oval" | "fort" = "bowl",
+  /** Seconds since the ball's path ended (the result on screen): the throw back to the keeper. */
+  after = 0,
 ) {
   const look = AERIAL_2D[ground];
   ctx.fillStyle = look.stands;
@@ -877,13 +940,14 @@ export function drawAerial(
   ctx.fillStyle = "#d8c290";
   ctx.fillRect(p0x, p0y, p1x - p0x, p1y - p0y);
 
-  // The ball's path.
+  // The ball's path, then the throw back to the keeper if a fielder stopped it.
   const total = boundaryAlong(fl.angle) * fl.distance;
   const a = (fl.angle * Math.PI) / 180;
   const ease = fl.airborne ? fl.p : 1 - Math.pow(1 - fl.p, 2.2);
   const dist = total * ease;
-  const bx = Math.sin(a) * dist;
-  const bz = Math.cos(a) * dist;
+  const thrown = throwIn(fl, after);
+  const bx = thrown ? thrown.ball.x : Math.sin(a) * dist;
+  const bz = thrown ? thrown.ball.z : Math.cos(a) * dist;
 
   // Fielders: the nearest one chases the ball; for a catch, one is waiting under it.
   const endX = Math.sin(a) * total;
@@ -950,9 +1014,13 @@ export function drawAerial(
     }
   }
 
-  // Ball trail, shadow and the ball (bigger when it is high).
-  const height = fl.airborne ? Math.sin(Math.min(1, fl.p) * Math.PI) * (fl.distance > 1 ? 1 : 0.7) : 0;
-  const [tx, ty] = S(0, 0);
+  // Ball trail, shadow and the ball (bigger when it is high). A throw's trail starts at the fielder.
+  const height = thrown
+    ? Math.max(0, Math.min(1, (thrown.ball.y - 0.6) / 5))
+    : fl.airborne
+      ? Math.sin(Math.min(1, fl.p) * Math.PI) * (fl.distance > 1 ? 1 : 0.7)
+      : 0;
+  const [tx, ty] = thrown ? S(thrown.from.x, thrown.from.z) : S(0, 0);
   const [gx, gy] = S(bx, bz);
   const trail = ctx.createLinearGradient(tx, ty, gx, gy);
   trail.addColorStop(0, "rgba(255,255,255,0)");

@@ -1623,6 +1623,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       // raising his bat, close up, and stays on the live view until the next ball (both views).
       const closeUpOn = L.closeUpAt !== null && (L.phase === "result" || L.phase === "done");
       const closeUp = closeUpOn ? celebrateLevel(L.closeUpAt, now) : 0;
+      // Seconds since the ball reached the boundary, the fielder or the catcher: the throw back to the keeper.
+      const sinceSettled = L.phase === "result" || L.phase === "done" ? (now - L.phaseAt) / 1000 : 0;
 
       // The replay of a four or a six: the recorded frames again, side-on and slowed down.
       // A close-up plays first; the replay waits for it to finish.
@@ -1646,9 +1648,9 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       }
 
       if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight && !closeUpOn) {
-        if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null });
+        if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null, after: sinceSettled });
         else {
-          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current, conditionsRef.current.ground);
+          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current, conditionsRef.current.ground, sinceSettled);
           const wash = WEATHER_WASH[conditionsRef.current.weather];
           if (wash) {
             ctx.fillStyle = wash;

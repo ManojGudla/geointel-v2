@@ -31,7 +31,7 @@ import {
   type Texture,
 } from "three";
 import { BATTING, FIELDING, UMPIRE, type Kit } from "../human";
-import { CLOSE_UP_ZOOM, PITCH_LENGTH, boundaryAlong, type BallDraw, type Flight, type SceneFrame } from "../broadcast";
+import { CLOSE_UP_ZOOM, PITCH_LENGTH, THROW_GATHER_S, boundaryAlong, throwIn, type BallDraw, type Flight, type SceneFrame } from "../broadcast";
 import { newSkeleton, type Skeleton } from "./body3d";
 import { UP, clamp, clamp01, g2t, lerp, smooth, span, yawToward } from "./math3d";
 import { FACE_KINDS, jerseyTexture, squadPrints, type BackPrint } from "./kit3d";
@@ -46,12 +46,14 @@ import {
   bowlerPose,
   bowlerRoot,
   chaseEndPose,
+  DIVE_CATCH_M,
   fielderPose,
   keeperPose,
   newSpecBuf,
   nonStrikerPose,
   runnerPose,
   slipPose,
+  throwPose,
   umpirePose,
   type BatPose,
   type CatchStyle,
@@ -105,6 +107,8 @@ export interface FlightFrame {
   kits?: SceneFrame["kits"];
   /** Where the ball left the bat (game metres). */
   start?: BallDraw | null;
+  /** Seconds since the ball's path ended (the result on screen): the throw back to the keeper, if a fielder stopped it. */
+  after?: number;
 }
 
 /** The milestone close-up aims here: the striker's chest at his crease, three.js metres (his bat goes up above it). */
@@ -578,6 +582,12 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
   let flightStart = new Vector3();
   let fired = false;
   let path: FlightPath | null = null;
+  /** This flight's catch is taken diving: the catcher had a long way to go (DIVE_CATCH_M). */
+  let diveCatch = false;
+  /** The camera has cut to the reverse angle for the throw back to the keeper. */
+  let throwCam = false;
+  const thrownBall = new Vector3();
+  const throwHand = new Vector3();
   const flightCam = new Vector3();
   let flightCamSet = false;
   const history: Vector3[] = [];
@@ -932,10 +942,23 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         if (ff.start) g2t(ff.start.x, Math.max(0.05, ff.start.y), ff.start.z, flightStart);
         else flightStart.set(-0.1, 0.6, 0.7);
         path = flightPath(fl, flightStart);
+        throwCam = false;
+        // A catch a long way from the nearest fielder is taken diving, low down at full stretch.
+        diveCatch = false;
+        if (fl.caught && fl.distance > 0.12) {
+          let nearest = Infinity;
+          for (let i = 0; i < KEEPER_INDEX; i++) nearest = Math.min(nearest, Math.hypot(FIELD_T[i]!.x - path.end.x, FIELD_T[i]!.z - path.end.z));
+          if (nearest > DIVE_CATCH_M) {
+            diveCatch = true;
+            path.end.y = 0.55;
+          }
+        }
       }
       const pth = path!;
       const p = clamp01(fl.p);
-      const ballPos = flightBallAt(pth, p, new Vector3());
+      // After a ball is stopped in the field: the throw back to the keeper (game metres, shared with the 2D view).
+      const thr = throwIn(fl, ff.after ?? 0);
+      const ballPos = thr ? g2t(thr.ball.x, thr.ball.y, thr.ball.z, thrownBall) : flightBallAt(pth, p, new Vector3());
       // The tail: where the ball was a moment ago along its path, the same at any frame rate.
       history.length = 0;
       for (let k = TRAIL; k >= 1; k--) history.push(flightBallAt(pth, Math.max(0, p - k * 0.011), new Vector3()));
@@ -991,11 +1014,17 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
           const at = tmp.copy(base).lerp(target, m);
           const yaw = yawToward(base, target);
           if (m < 1) runnerPose(at, yaw, base.distanceTo(at) * 1.9, 1, ballPos, pp.buf, pp.sk, null);
-          else {
-            const style: CatchStyle = fl.caught ? "catch" : six ? "watch" : four ? "dive" : "stop";
-            const k = fl.caught ? span(p, 0.62, 1) : four ? span(p, 0.83, 1) : span(p, 0.83, 1);
-            // A catcher stands just behind where the ball comes down, so it drops into his hands.
-            if (fl.caught) at.addScaledVector(tmp2.set(Math.sin(yaw), 0, Math.cos(yaw)), -0.32);
+          else if (thr && (ff.after ?? 0) > THROW_GATHER_S) {
+            // Up, side-on to the keeper, and the throw: the ball is in his hand until he lets it go.
+            const keeperAt = FIELD_T[KEEPER_INDEX]!;
+            throwPose(at, yawToward(at, keeperAt), thr.arm, thr.flight > 0 ? Math.min(1, thr.flight * thr.airTime * 2.5) : 0, keeperAt, pp.buf, pp.sk, throwHand);
+            if (thr.flight <= 0) ballPos.copy(throwHand);
+          } else {
+            const style: CatchStyle = fl.caught ? (diveCatch ? "divecatch" : "catch") : six ? "watch" : four ? "dive" : "stop";
+            const k = fl.caught ? span(p, diveCatch ? 0.7 : 0.62, 1) : four ? span(p, 0.83, 1) : span(p, 0.83, 1);
+            // A catcher stands just behind where the ball comes down, so it drops into his hands;
+            // a diving catcher takes off a body length short of it and flies on to it.
+            if (fl.caught) at.addScaledVector(tmp2.set(Math.sin(yaw), 0, Math.cos(yaw)), diveCatch ? -1.15 : -0.32);
             chaseEndPose(at, yaw, style, k, ballPos, pp.buf, pp.sk);
           }
         } else {
@@ -1054,7 +1083,9 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
       }
       umpirePose(UMP_BASE, 0, signal, (now - signalAt) / 1000, t, umpire.buf, umpire.sk);
       figures.add(umpire.sk, looks.umpire);
-      keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: 1, ball: caughtBehind ? ballPos : null, look: ballPos }, keeper.buf, keeper.sk);
+      // The keeper takes the throw over the stumps, as he takes an edge.
+      const takesThrow = !!thr && thr.flight > 0.45;
+      keeperPose({ base: FIELD_T[KEEPER_INDEX]!, rise: 1, ball: caughtBehind || takesThrow ? ballPos : null, look: ballPos }, keeper.buf, keeper.sk);
       figures.add(keeper.sk, looks.keeper);
       slipPose(SLIP_T, 0.3, ballPos, slip.buf, slip.sk);
       figures.add(slip.sk, looks.slip);
@@ -1081,13 +1112,29 @@ export function createCricket3D(canvas: HTMLCanvasElement): Cricket3D | null {
         .addScaledVector(D, -behind)
         .addScaledVector(Q, 4.5)
         .addScaledVector(UP, camY);
-      if (!flightCamSet || dt <= 0) flightCam.copy(want);
-      else flightCam.lerp(want, 1 - Math.exp(-dt / 0.12));
+      if (thr && (ff.after ?? 0) > THROW_GATHER_S) {
+        // The throw: cut to behind the fielder, looking past him to the keeper, so the ball is
+        // seen all the way in. A cut, not a pan, as a TV director makes it.
+        const from = g2t(thr.from.x, 0, thr.from.z, tmp);
+        const toward = tmp2.copy(FIELD_T[KEEPER_INDEX]!).sub(from).setY(0);
+        const reach = toward.length();
+        toward.normalize();
+        const side = new Vector3().crossVectors(UP, toward).normalize();
+        want.copy(from).addScaledVector(toward, -9).addScaledVector(side, 2.6).addScaledVector(UP, 4.2);
+        if (!throwCam) flightCam.copy(want);
+        else flightCam.lerp(want, 1 - Math.exp(-Math.max(0, dt) / 0.3));
+        throwCam = true;
+        camera.position.copy(flightCam);
+        lookAt.copy(from).addScaledVector(toward, reach * 0.55).setY(1.1);
+      } else {
+        if (!flightCamSet || dt <= 0) flightCam.copy(want);
+        else flightCam.lerp(want, 1 - Math.exp(-dt / 0.12));
+        camera.position.copy(flightCam);
+        lookAt.copy(ballPos).addScaledVector(D, 4).addScaledVector(UP, -1.2);
+        // A six: tilt up toward the fireworks once it is in the crowd.
+        if (six) lookAt.y += 9 * smooth(span(p, 0.8, 1));
+      }
       flightCamSet = true;
-      camera.position.copy(flightCam);
-      lookAt.copy(ballPos).addScaledVector(D, 4).addScaledVector(UP, -1.2);
-      // A six: tilt up toward the fireworks once it is in the crowd.
-      if (six) lookAt.y += 9 * smooth(span(p, 0.8, 1));
       camera.fov = flightFov(W / H);
       camera.aspect = W / H;
       camera.lookAt(lookAt);
