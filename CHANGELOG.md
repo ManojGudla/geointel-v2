@@ -1,5 +1,30 @@
 # Changelog
 
+## v3.7.47
+
+Cricket Arena, 28 December 2026: the director's close-up for milestones,
+the raised bat in 2D, the throw back to the keeper, and diving catches.
+
+### Added
+- **The close-up for a fifty, a hundred or the winning runs.** The picture
+  cuts from the ball in the field to the batter, and the camera zooms in on
+  him as he raises his bat, holds, and pulls back out, in 2D and 3D. The
+  replay of a four or a six waits until it is over. His banner sits low,
+  above the score, like a TV caption, so it doesn't cover him.
+- **The raised bat in 2D.** The 2D batter now celebrates too (blade to the
+  sky, the other arm up, waving), as the 3D batter already did.
+- **The throw back to the keeper.** After a ball is stopped in the field,
+  the fielder gathers it, turns and throws it in, and the keeper takes it
+  over the stumps. In 3D the camera cuts to a view from behind the fielder
+  so the throw is seen all the way in; the 2D view from above shows the
+  ball going back. Every throw is home before the next ball.
+- **Diving catches.** A catch a long way from the nearest fielder (more
+  than 9 metres) is taken diving, low and at full stretch (3D).
+
+### Changed
+- On a batter's milestone the shot's result ("FOUR!") stays off once his
+  moment has had the screen.
+
 ## v3.7.46
 
 Asked for 28 December 2026: get found on Google.
