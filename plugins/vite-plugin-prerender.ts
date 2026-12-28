@@ -43,6 +43,15 @@ export function renderRoute(html: string, route: PrerenderRoute): string {
   out = setAttr(out, /(<meta name="twitter:title" content=")[^"]*(")/, meta.title, "twitter:title");
   out = setAttr(out, /(<meta name="twitter:description" content=")[^"]*(")/, meta.description, "twitter:description");
   if (route.robots) out = setAttr(out, /(<meta name="robots" content=")[^"]*(")/, route.robots, "robots meta");
+  if (meta.image) {
+    // The site card's size and type stay: a page's own picture is also a 1200 by 630 JPEG.
+    out = setAttr(out, /(<meta property="og:image" content=")[^"]*(")/, meta.image, "og:image");
+    out = setAttr(out, /(<meta name="twitter:image" content=")[^"]*(")/, meta.image, "twitter:image");
+    if (meta.imageAlt) {
+      out = setAttr(out, /(<meta property="og:image:alt" content=")[^"]*(")/, meta.imageAlt, "og:image:alt");
+      out = setAttr(out, /(<meta name="twitter:image:alt" content=")[^"]*(")/, meta.imageAlt, "twitter:image:alt");
+    }
+  }
 
   if (route.jsonLd) {
     const ld = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;

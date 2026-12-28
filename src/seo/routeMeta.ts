@@ -25,6 +25,7 @@ import { CITIES, type City } from "../data/cities";
 import { canonicalPairSlug, parsePairSlug, FEATURED_PAIRS, type Pair } from "../features/compare/comparePairs";
 import { INFO_PAGES, INFO_PAGE_BY_PATH, type InfoPage } from "./infoPages";
 import { LANDING_FAQ, LANDING_FAQ_HEADING } from "./landingContent";
+import { PLAY_PAGES } from "./playPages";
 
 export const SITE_ORIGIN = "https://www.manowj.com";
 
@@ -46,6 +47,10 @@ export interface RouteMeta {
   description: string;
   /** Absolute canonical URL. */
   url: string;
+  /** The link preview's own picture (1200 by 630, JPEG) in place of the site's: an absolute URL, as usePageMeta takes it. */
+  image?: string;
+  /** What that picture shows, for og:image:alt and twitter:image:alt. */
+  imageAlt?: string;
 }
 
 export function cityMeta(city: City): RouteMeta {
@@ -473,6 +478,21 @@ export function prerenderRoutes(): PrerenderRoute[] {
         jsonLd: { id: compareSchemaId(pair), data: compareSchema(pair) },
       });
     }
+  }
+
+  // maNOWj PLAY's own addresses, which open the games on arrival (src/seo/playPages.ts).
+  for (const page of PLAY_PAGES) {
+    routes.push({
+      path: page.path,
+      meta: {
+        title: page.title,
+        description: page.description,
+        url: `${SITE_ORIGIN}${page.path}`,
+        ...(page.image ? { image: `${SITE_ORIGIN}${page.image.path}`, imageAlt: page.image.alt } : {}),
+      },
+      body: page.body,
+      jsonLd: { id: page.schemaId, data: page.schema },
+    });
   }
 
   routes.push({

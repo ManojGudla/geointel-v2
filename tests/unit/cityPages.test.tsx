@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CITIES, CITY_BY_SLUG, CITY_PATHS } from "../../src/data/cities";
 import { FEATURED_PAIR_PATHS } from "../../src/features/compare/comparePairs";
 import { INFO_PATHS } from "../../src/seo/infoPaths";
+import { PLAY_LINKS } from "@/features/play/playLinks";
 
 /**
  * These pages exist for one reason: before them, the site had two indexable
@@ -185,7 +186,9 @@ describe("the sitemap and the routes agree", () => {
     */
     // The written pages (area report, tools, solutions) joined in November
     // 2026; tests/unit/infoPages.test.ts holds them to the same bar.
-    const known = new Set(["/", "/ai-map-search", ...CITY_PATHS, ...FEATURED_PAIR_PATHS, ...INFO_PATHS]);
+    // maNOWj PLAY's two addresses joined on 28 December 2026; tests/unit/playPages.test.ts
+    // holds them to the same bar (their own title, canonical, text and structured data).
+    const known = new Set(["/", "/ai-map-search", ...CITY_PATHS, ...FEATURED_PAIR_PATHS, ...INFO_PATHS, ...PLAY_LINKS.keys()]);
     for (const loc of locs) expect(known.has(loc), loc).toBe(true);
   });
 

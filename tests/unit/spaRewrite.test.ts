@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { prerenderRoutes } from "@/seo/routeMeta";
 import { CITIES } from "@/data/cities";
+import { PLAY_LINKS } from "@/features/play/playLinks";
 
 /**
  * Guards how URLs are answered now that there is no catch-all rewrite.
@@ -41,12 +42,13 @@ describe("URL handling without a catch-all rewrite", () => {
     // its own prerendered file, or it would now 404.
     for (const p of ["/ai-map-search", "/status", "/admin", "/privacy"]) expect(prerendered.has(p), p).toBe(true);
     for (const c of CITIES) expect(prerendered.has(`/maps/${c.slug}`), c.slug).toBe(true);
+    for (const p of PLAY_LINKS.keys()) expect(prerendered.has(p), p).toBe(true);
     for (const a of CITIES)
       for (const b of CITIES) if (a.slug !== b.slug) expect(prerendered.has(`/compare/${a.slug}-vs-${b.slug}`)).toBe(true);
   });
 
   it("lets unknown URLs fall through to a real 404", () => {
-    for (const p of ["/some/deep/route", "/maps/atlantis", "/compare/hyderabad-vs-hyderabad", "/google-maps-comparison"]) {
+    for (const p of ["/some/deep/route", "/maps/atlantis", "/compare/hyderabad-vs-hyderabad", "/google-maps-comparison", "/play/unknown-game"]) {
       expect(rewrites(p), p).toBe(false);
       expect(prerendered.has(p), p).toBe(false);
     }
@@ -61,6 +63,7 @@ describe("URL handling without a catch-all rewrite", () => {
       "/llms.txt",
       "/og-image-v3.jpg",
       "/og-image-v4.jpg",
+      "/og-cricket.jpg",
       "/favicon.ico",
       "/icons/icon-192.png",
       "/googleb676b63b365dcfba.html",

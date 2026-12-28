@@ -36,6 +36,24 @@
     <priority>0.9</priority>
   </url>
   <!--
+    maNOWj PLAY: the games, and Cricket Arena, which is a whole match with a
+    page of its own (src/seo/playPages.ts). Both open the games on arrival.
+    The other games are a line each on /play, not pages of their own.
+    Added 28 December 2026.
+  -->
+  <url>
+    <loc>https://www.manowj.com/play</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.manowj.com/play/cricket</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <!--
     The landing page. Already indexed by Google under its own title before it
     was ever listed here - which is exactly why it belongs in the sitemap: a
     URL a crawler found on its own is one it can also quietly drop.

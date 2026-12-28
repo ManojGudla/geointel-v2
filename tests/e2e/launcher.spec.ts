@@ -28,3 +28,23 @@ test("All features shows every feature as a tile, and a tile does what it says",
   // Cricket Arena opens on its menu.
   await expect(page.getByRole("button", { name: /^▶ Play/ })).toBeVisible();
 });
+
+/*
+  maNOWj PLAY's own addresses (28 December 2026): a link to a game opens it.
+  A first visit, as from a shared link, with no notices skipped: the
+  "free for everyone" notice waits for the visitor's first visit to the map.
+*/
+test("a link to /play/cricket opens Cricket Arena, and /play opens the games", async ({ page }) => {
+  await stubApi(page);
+  await page.goto("/play/cricket");
+  await expect(page).toHaveTitle("Cricket Arena: free 3D cricket game | maNOWj GeoIntel");
+  const games = page.getByRole("dialog", { name: "maNOWj PLAY" });
+  await expect(games).toBeVisible();
+  await expect(games.getByRole("button", { name: /^▶ Play/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Free for everyone to use" })).toHaveCount(0);
+
+  await page.goto("/play");
+  await expect(page).toHaveTitle("maNOWj PLAY: 10 free games in your browser | maNOWj GeoIntel");
+  await expect(page.getByRole("dialog", { name: "maNOWj PLAY" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cricket Arena" })).toBeVisible();
+});
