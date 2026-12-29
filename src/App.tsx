@@ -64,6 +64,7 @@ import { useSharedLocationFromUrl } from "@/hooks/useSharedLocationFromUrl";
 import { useLocationPanelSync } from "@/hooks/useLocationPanelSync";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { ConsentBanner } from "@/features/analytics/ConsentBanner";
+import { track } from "@/services/analytics";
 import { FreeToUseNotice } from "@/features/notice/FreeToUseNotice";
 import { FeatureTour } from "@/features/tour/FeatureTour";
 import { NetworkStatus } from "@/components/NetworkStatus";
@@ -175,8 +176,11 @@ export default function App() {
     // itself rather than covering the game. It is not marked as seen.
     if (PLAY_LINKS.has(pathname)) {
       const game = PLAY_LINKS.get(pathname);
-      if (game) useGamesStore.getState().play(game);
-      else useGamesStore.getState().open();
+      if (game) {
+        useGamesStore.getState().play(game);
+        // Counted like a start from the games menu, marked as a link (shared, searched, posted).
+        track("game_started", { game, from: "link" });
+      } else useGamesStore.getState().open();
       useFreeNoticeStore.setState({ isOpen: false });
     }
   }, [pathname]);
