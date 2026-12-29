@@ -1,5 +1,74 @@
 # Changelog
 
+## v3.7.47
+
+Cricket Arena, 28 December 2026: the director's close-up for milestones,
+the raised bat in 2D, the throw back to the keeper, and diving catches.
+
+### Added
+- **The close-up for a fifty, a hundred or the winning runs.** The picture
+  cuts from the ball in the field to the batter, and the camera zooms in on
+  him as he raises his bat, holds, and pulls back out, in 2D and 3D. The
+  replay of a four or a six waits until it is over. His banner sits low,
+  above the score, like a TV caption, so it doesn't cover him.
+- **The raised bat in 2D.** The 2D batter now celebrates too (blade to the
+  sky, the other arm up, waving), as the 3D batter already did.
+- **The throw back to the keeper.** After a ball is stopped in the field,
+  the fielder gathers it, turns and throws it in, and the keeper takes it
+  over the stumps. In 3D the camera cuts to a view from behind the fielder
+  so the throw is seen all the way in; the 2D view from above shows the
+  ball going back. Every throw is home before the next ball.
+- **Diving catches.** A catch a long way from the nearest fielder (more
+  than 9 metres) is taken diving, low and at full stretch (3D).
+
+### Changed
+- On a batter's milestone the shot's result ("FOUR!") stays off once his
+  moment has had the screen.
+
+### Fixed
+- The milestone caption said "1 fours" and "1 sixes"; it now says "1 four"
+  and "1 six" (and "1 ball").
+
+## v3.7.46
+
+Asked for 28 December 2026: get found on Google.
+
+### Added
+- **Links that open the games.** www.manowj.com/play opens maNOWj PLAY and
+  www.manowj.com/play/cricket opens Cricket Arena, straight from a shared
+  link or a search result. The games still sit on top of the map, as
+  before; closing them leaves you on the map. Anything else under /play is
+  a "page not found".
+- **A page of their own for search engines.** Both addresses have their own
+  title, description and readable text in the page itself: the ten games
+  with a line each, and for Cricket Arena what a match has (modes, levels,
+  the broadcast features, pitches and weather, the three stadiums and the
+  teams). A test checks every fact on the cricket page against the game's
+  own data. Both are in the sitemap and in llms.txt, with structured data
+  (no ratings or reviews, because the site has none).
+- **Its own picture in link previews.** A shared /play/cricket link shows a
+  picture from the game on LinkedIn, WhatsApp and the like, in place of the
+  site's logo card.
+
+### Changed
+- Someone who follows a link to a game is not shown the first-visit "free
+  for everyone" notice over it. The notice is not marked as seen, so it
+  still shows on their first visit to the map.
+
+## v3.7.45
+
+Asked for 28 December 2026.
+
+### Removed
+- **The office-week answers in Ask maNOWj.** The answers about people
+  added for Manoj's office week (15 to 22 December 2026), and the funny
+  answer for any other name, had switched off by themselves on 22 December
+  as planned. Now their code is gone too, with every name in it, and the
+  release notes for v3.7.19 and v3.7.20 no longer name anyone. Those
+  questions go to the AI again, which keeps Manoj's private life private.
+  A name typed on its own is asked as written, as for anyone else.
+  Sreeja's and Seema's answers stay.
+
 ## v3.7.44
 
 Cricket Arena, 21 December 2026: the pitch and the sky move the ball, each
@@ -764,35 +833,28 @@ Asked for 16 December 2026.
 ### Removed
 - One person's answer, and every mention of a girlfriend, from Ask
   maNOWj. Questions about a girlfriend go to the AI, which keeps Manoj's
-  private life private. The best-friends answer now lists Seema, Akhila,
-  Shaik Dileep and Sailaja.
+  private life private. The best-friends answer was updated to match.
 
 ## v3.7.19
 
 Asked for 15 December 2026, for one week while Manoj's office tries Ask
 maNOWj. He confirmed the people named are fine with their lines being
-public.
+public. (These answers were removed on 28 December 2026, in v3.7.45, and
+the names were taken out of these notes then.)
 
 ### Added
 - Ask maNOWj answers about more people in Manoj's life, in his words, with
-  a little extra warmth and fun. No AI model is used, so the answers are
-  instant.
-  - Best friends: Akhila, and Shaik Dileep, whose chicken curry Manoj
-    loves.
-  - Mahesh: Manoj's heart, love, strength and inspiration, and like God to
-    him. The closing line changes each time.
-  - Manoj's leads: Chandan, Pramod, Sandeep, Vali, Dileep, Varun, Vinay,
-    Quddus, Kiran Penkay and Shaheen. Each has a supportive line of their
-    own.
-  - Bhavya, a colleague and good friend (and brain eater). Nagula Mahesh
-    and the office door. Sailaja: jaan, love, best friend and ATM.
-  - Questions about groups: "who are Manoj's best friends", "who are
-    Manoj's leads", "who broke the office door".
+  a little extra warmth and fun: friends, the person who inspires him, his
+  ten leads at the office, a colleague, and a story about the office door.
+  Each lead has a supportive line of their own. No AI model is used, so
+  the answers are instant.
+  - Questions about groups: his best friends, his leads, and who broke
+    the office door.
 
   Each name matches its usual spellings and its Telugu and Hindi script,
-  with "who is", "tell me about", "evaru" or "kaun hai". The two Dileeps
-  and the two Maheshes are told apart. Mahesh Babu, the film star, is not
-  confused with Mahesh.
+  with "who is", "tell me about", "evaru" or "kaun hai". People with the
+  same first name are told apart, and a film star with the same name is
+  not confused with them.
 - "Who is" with any other name gets one of 25 funny answers ("Hi Jyothi!
   I think you'll be the next prime minister…"). A name typed on its own,
   which is not a place, is asked the same way. Questions about famous

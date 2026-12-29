@@ -308,5 +308,7 @@ describe("llms.txt", () => {
     for (const c of CITIES) expect(llms, c.slug).toContain(`(https://www.manowj.com/maps/${c.slug})`);
     for (const p of INFO_PAGES) expect(llms, p.path).toContain(`(https://www.manowj.com${p.path})`);
     expect(llms).toContain("(https://www.manowj.com/ai-map-search)");
+    const { PLAY_LINKS } = await import("../../src/features/play/playLinks");
+    for (const p of PLAY_LINKS.keys()) expect(llms, p).toContain(`(https://www.manowj.com${p})`);
   });
 });

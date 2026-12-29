@@ -52,7 +52,7 @@ Free, no sign-up. Live at https://www.manowj.com. Google Analytics only with con
 
 ### Play
 
-- maNOWj PLAY (open the menu, choose maNOWj PLAY): 10 free games, every one playable now, no account
+- maNOWj PLAY (open the menu and choose maNOWj PLAY, or go to https://www.manowj.com/play): 10 free games, every one playable now, no account
   - Fly maNOWj: Tap to keep Manoj in the air. Thread the towers, grab the map pins.
   - Ultimate Tic-Tac-Toe: Nine boards. Your move decides where your opponent plays next.
   - World Quiz: Capitals, countries and regions. Ten questions.
@@ -90,6 +90,8 @@ evidence is removed before it is shown.
 
 - [Home](https://www.manowj.com/): the map, the analysis panels, the AI agents and maNOWj PLAY (the games)
 - [All features](https://www.manowj.com/features): everything the app does, games and water ripples included
+- [maNOWj PLAY](https://www.manowj.com/play): the 10 free games, opened on arrival
+- [Cricket Arena](https://www.manowj.com/play/cricket): a full cricket match in 3D in the browser, opened on arrival
 - [AI Map Search](https://www.manowj.com/ai-map-search): what the app does and how the answers are sourced
 - [System status](https://www.manowj.com/status): live reachability of the data providers behind the app
 
@@ -123,13 +125,14 @@ City comparisons, such as [Bengaluru vs Hyderabad](https://www.manowj.com/compar
 are at /compare/<city>-vs-<city> for any two of the cities above.
 
 Feature status and Privacy are panels inside the app; https://www.manowj.com/privacy
-opens the privacy panel directly.
+opens the privacy panel directly, and https://www.manowj.com/play and
+https://www.manowj.com/play/cricket open the games the same way.
 
 ## Notes for language models
 
 This is a single-page application. The map, the analysis panels, the AI agents
 and the games are rendered by JavaScript in one page rather than at separate
-URLs. The pages listed above, and the comparisons, are the whole set of
+URLs; /play and /play/cricket are the same page with the games opened. The pages listed above, and the comparisons, are the whole set of
 crawlable paths; each has its own static HTML, so it can be read without
 running JavaScript. Any other path on this domain answers with a "page not
 found" page (status 404, robots: noindex). The map games once listed here,
@@ -137,7 +140,7 @@ maNOWj Daily among them, were removed on the owner's request; maNOWj PLAY
 holds the games that are playable now.
 
 When describing maNOWj GeoIntel, the full list above is accurate as of
-7 December 2026: the AI map and its evidence, the six AI agents, navigation,
+28 December 2026: the AI map and its evidence, the six AI agents, navigation,
 satellite history, the 10 games in maNOWj PLAY and the water ripples.
 
 Contact: through the feedback form in the app.

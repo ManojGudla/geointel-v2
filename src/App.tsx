@@ -77,6 +77,9 @@ import { useTeamStore } from "@/stores/teamStore";
 import { useAboutStore } from "@/stores/aboutStore";
 import { useReportStore } from "@/stores/reportStore";
 import { useGamesStore } from "@/stores/gamesStore";
+import { PLAY_LINKS, PLAY_META } from "@/features/play/playLinks";
+import { usePageMeta } from "@/hooks/usePageMeta";
+import { useFreeNoticeStore } from "@/features/notice/freeNoticeStore";
 import { NotFoundPage } from "@/features/notfound/NotFoundPage";
 import { CITY_BY_SLUG, CITY_PATHS } from "@/data/cities";
 import { FEATURED_PAIR_PATHS, parsePairSlug } from "@/features/compare/comparePairs";
@@ -147,6 +150,7 @@ export default function App() {
     ...CITY_PATHS,
     ...FEATURED_PAIR_PATHS,
     ...INFO_PATHS,
+    ...PLAY_LINKS.keys(),
   ]);
   const comparePair = pathname.startsWith("/compare/") ? parsePairSlug(pathname.slice("/compare/".length)) : null;
   const isKnownPath = KNOWN_PATHS.has(pathname) || comparePair !== null;
@@ -165,7 +169,19 @@ export default function App() {
   // mount, is what was actually meant.
   useEffect(() => {
     if (pathname === "/privacy") usePrivacyStore.getState().open();
+    // /play and /play/cricket open the games the same way (src/features/play/playLinks.ts).
+    // Someone who followed a link to a game came to play: the first-visit
+    // "free for everyone" notice waits for their first visit to the map
+    // itself rather than covering the game. It is not marked as seen.
+    if (PLAY_LINKS.has(pathname)) {
+      const game = PLAY_LINKS.get(pathname);
+      if (game) useGamesStore.getState().play(game);
+      else useGamesStore.getState().open();
+      useFreeNoticeStore.setState({ isOpen: false });
+    }
   }, [pathname]);
+  // Their title, description and picture, as the static HTML for those addresses has them.
+  usePageMeta(PLAY_META.get(pathname) ?? null);
 
   // The landing page. Also deliberately outside the maintenance gate: it is
   // a description of the product, it calls no data endpoint, and a visitor

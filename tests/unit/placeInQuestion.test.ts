@@ -144,21 +144,19 @@ describe("what is not a place, so the selected place still answers it", () => {
     "who is Seema",
     "what about ATMs",
     "and schools?",
-    // People Ask maNOWj answers about (15 December 2026), typed on their own or asked about.
-    "Nagula Mahesh",
-    "Shaik Dileep",
-    "Kiran Penkay",
-    "Mahesh",
-    "Bhavya",
+    // People Ask maNOWj answers about, typed on their own or asked about.
+    "Sreeja",
+    "Srija",
+    "Seema",
+    "tell me about Sreeja",
     "who is Jyothi",
-    "tell me about Sailaja",
   ])("%s", (question) => {
     expect(findPlaceInQuestion(question)).toBeNull();
   });
 
   it("still finds places named after people", () => {
-    expect(findPlaceInQuestion("hospitals near Mahesh Nagar")).toMatchObject({ kind: "place", query: "Mahesh Nagar" });
-    expect(findPlaceInQuestion("schools in Vinay Nagar")).toMatchObject({ kind: "place", query: "Vinay Nagar" });
+    expect(findPlaceInQuestion("hospitals near Indira Nagar")).toMatchObject({ kind: "place", query: "Indira Nagar" });
+    expect(findPlaceInQuestion("schools in Nehru Nagar")).toMatchObject({ kind: "place", query: "Nehru Nagar" });
   });
 });
 

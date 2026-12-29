@@ -83,6 +83,12 @@ import "./CricketPro.css";
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
 
 /** How far the striker's bat is raised, `start` ms ago: up in under half a second, held, then down by 3.5 s. */
+/** A batter's milestone caption: "Bose 53* (34 balls, 7 fours, 1 six)", each word singular for one. */
+export function milestoneLine(b: { name: string; runs: number; balls: number; fours: number; sixes: number }): string {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  return `${b.name} ${b.runs}* (${n(b.balls, "ball", "balls")}, ${n(b.fours, "four", "fours")}, ${n(b.sixes, "six", "sixes")})`;
+}
+
 export function celebrateLevel(start: number | null, now: number): number {
   if (start === null) return 0;
   const t = (now - start) / 1000;
@@ -216,6 +222,12 @@ interface Live {
   gestureAt: number | null;
   /** How the shot was played, for the haptic buzz. */
   input: InputKind | null;
+  /**
+   * When the director cut to the close-up of the batter for a milestone or the
+   * winning runs (28 December 2026): from then until the next ball the live
+   * view stays on him, not on the ball in the field.
+   */
+  closeUpAt: number | null;
 }
 
 interface Shout {
@@ -549,6 +561,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     trail: [],
     gestureAt: null,
     input: null,
+    closeUpAt: null,
   });
 
   // Test hook, development builds only: lets an automated check play a
@@ -870,6 +883,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       trail: [],
       gestureAt: null,
       input: null,
+      closeUpAt: null,
     };
     replayRef.current = { frames: [], contactAt: now + RUNUP_MS + delivery.travelMs, state: "recording", startAt: 0 };
     // The computer's batter: his answer to your ball, played at the moment he times it.
@@ -950,7 +964,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       if (batterMark && now) {
         celebrateRef.current({
           big: batterMark === 50 ? "FIFTY!" : batterMark === 100 ? "HUNDRED!" : batterMark === 150 ? "150!" : "DOUBLE HUNDRED!",
-          line: `${now.name} ${now.runs}* (${now.balls} balls, ${now.fours} fours, ${now.sixes} sixes)`,
+          line: milestoneLine(now),
           kind: "batter",
           ours,
           name: now.name,
@@ -979,8 +993,11 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       sfx("stumps");
     }
     recordOnCardRef.current(r, L.noBall ? "no-ball" : "legal", next, current.runs);
-    // The winning runs off your bat: he raises it.
-    if (userBatsRef.current && Number.isFinite(next.target) && next.runs >= next.target) celebrateAt.current = performance.now();
+    // The winning runs off your bat: he raises it, and the camera goes in close.
+    if (userBatsRef.current && Number.isFinite(next.target) && next.runs >= next.target) {
+      celebrateAt.current = performance.now();
+      L.closeUpAt = celebrateAt.current;
+    }
     // Your batter out: the secret second life can put the ball back as a dot.
     lastOut.current = r.outcome === "out" && userBatsRef.current && !current.superOver ? current : null;
     if (L.noBall) {
@@ -1251,12 +1268,17 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
     live.current.excite = 1;
     if (m.kind === "batter") {
       celebrateAt.current = performance.now();
+      live.current.closeUpAt = celebrateAt.current;
       const mark = m.big.startsWith("FIFTY") ? "50" : m.big.startsWith("HUNDRED") ? "100" : m.big.startsWith("150") ? "150" : "200";
       fanCamRef.current(mark === "50" ? "fifty" : "hundred", "batting", { batter: m.name, placard: mark });
     }
     sfx("crowd-roar");
     if (m.kind === "batter") window.setTimeout(() => sfx("boundary-music"), 250);
-    milestoneTimer.current = window.setTimeout(() => setMilestone(null), m.kind === "batter" ? 3600 : 2600);
+    milestoneTimer.current = window.setTimeout(() => {
+      setMilestone(null);
+      // The ball's result stays off once the batter's moment has had the screen.
+      if (m.kind === "batter") setSplash(null);
+    }, m.kind === "batter" ? 3600 : 2600);
   };
   useEffect(() => () => {
     if (milestoneTimer.current) window.clearTimeout(milestoneTimer.current);
@@ -1603,9 +1625,17 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
       }
       if (view) ctx.clearRect(0, 0, W, H);
 
+      // A milestone or the winning runs: the director cuts from the ball in the field to the batter
+      // raising his bat, close up, and stays on the live view until the next ball (both views).
+      const closeUpOn = L.closeUpAt !== null && (L.phase === "result" || L.phase === "done");
+      const closeUp = closeUpOn ? celebrateLevel(L.closeUpAt, now) : 0;
+      // Seconds since the ball reached the boundary, the fielder or the catcher: the throw back to the keeper.
+      const sinceSettled = L.phase === "result" || L.phase === "done" ? (now - L.phaseAt) / 1000 : 0;
+
       // The replay of a four or a six: the recorded frames again, side-on and slowed down.
+      // A close-up plays first; the replay waits for it to finish.
       const R = replayRef.current;
-      if (view && R.state === "recording" && L.phase === "result" && replayWorthy(r, userBatsRef.current) && R.frames.length > 8 && now - L.phaseAt >= REPLAY_LEAD_MS) {
+      if (view && R.state === "recording" && L.phase === "result" && replayWorthy(r, userBatsRef.current) && R.frames.length > 8 && now - L.phaseAt >= REPLAY_LEAD_MS && closeUp === 0) {
         R.state = "playing";
         R.startAt = now;
         setReplaying(true);
@@ -1623,10 +1653,10 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         }
       }
 
-      if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight) {
-        if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null });
+      if ((L.phase === "flight" || ((L.phase === "result" || L.phase === "done") && L.flight)) && L.flight && !closeUpOn) {
+        if (view) view.renderFlight({ t, flight: L.flight, excite: L.excite, kits: kitsRef.current, start: tr && d ? ballAt(tr, 1, d.bowler, false, "keeper") : null, after: sinceSettled });
         else {
-          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current, conditionsRef.current.ground);
+          drawAerial(ctx, W, H, t, L.flight, L.excite, kitsRef.current, conditionsRef.current.ground, sinceSettled);
           const wash = WEATHER_WASH[conditionsRef.current.weather];
           if (wash) {
             ctx.fillStyle = wash;
@@ -1634,7 +1664,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           }
         }
       } else {
-        const cam = makeCamera(W, H);
+        const cam = makeCamera(W, H, closeUp);
         // For the 3D batter: the stroke as a whole (0 top of the backlift, 0.5 on the ball, 1 finished).
         let stroke: SceneFrame["stroke"] = null;
         let leave = 0;
@@ -1660,7 +1690,8 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         const frame: SceneFrame = {
           t,
           runup,
-          ball: ballPos,
+          // On the close-up the ball is out in the field, not in the picture.
+          ball: closeUpOn ? null : ballPos,
           trail: L.phase === "delivery" ? L.trail : undefined,
           marker,
           batAngle: batAngleFor(L.shot, swing, backlift),
@@ -1684,6 +1715,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
           stroke,
           leave,
           batterCelebrate: celebrateLevel(celebrateAt.current, now),
+          closeUp,
           pitchColours: PITCH_COLOURS[conditionsRef.current.pitch],
           ground: conditionsRef.current.ground,
           bowlerStyle: d?.bowler,
@@ -2220,7 +2252,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
 
         {cheer && !inningsBreak && stage === "play" && <FanCam key={cheer.id} cheer={cheer} />}
 
-        {splash && !replaying && !inningsBreak && meterAt === null && (phase === "result" || phase === "done") && (
+        {splash && !replaying && !inningsBreak && meterAt === null && milestone?.kind !== "batter" && (phase === "result" || phase === "done") && (
           <div className={`cp-splash cp-splash--${splash.tone}`} role="status">
             <span className="cp-splash__big">{splash.big}</span>
             <span className="cp-splash__timing">{splash.timing}</span>

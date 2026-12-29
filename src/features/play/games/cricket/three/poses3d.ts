@@ -861,7 +861,15 @@ export function runnerPose(
   }
 }
 
-export type CatchStyle = "catch" | "dive" | "watch" | "stop";
+/**
+ * How a chase ends: a catch taken standing, a diving catch at full stretch
+ * (28 December 2026: when the catch is a long way from where he started), a
+ * dive at the rope, a ball watched over the rope, or a ball stopped.
+ */
+export type CatchStyle = "catch" | "divecatch" | "dive" | "watch" | "stop";
+
+/** Further than this to run for a catch, and he takes it diving (metres). */
+export const DIVE_CATCH_M = 9;
 
 /** A fielder at the end of a chase: takes the catch, dives at the rope, or watches it sail over. */
 export function chaseEndPose(root: Vector3, yaw: number, style: CatchStyle, k: number, ball: Vector3, buf: SpecBuf, sk: Skeleton): void {
@@ -881,6 +889,15 @@ export function chaseEndPose(root: Vector3, yaw: number, style: CatchStyle, k: n
     yawDir(yaw, _f);
     buf.lFoot.addScaledVector(_f, -0.6 * d).setY(BODY.ankle + 0.5 * d);
     buf.rFoot.addScaledVector(_f, -0.75 * d).setY(BODY.ankle + 0.45 * d);
+  } else if (style === "divecatch") {
+    // Launched forward, body flat out, coming down low as the ball goes into his hands just off the grass.
+    const d = smooth(k);
+    spec.lift = 0.25 * Math.sin(Math.PI * Math.min(1, d * 1.1)) - 0.36 * d;
+    spec.leanFwd = 1.42 * d;
+    spec.crouch = 0.25 * (1 - d);
+    yawDir(yaw, _f);
+    buf.lFoot.addScaledVector(_f, -0.75 * d).setY(BODY.ankle + 0.32 * d);
+    buf.rFoot.addScaledVector(_f, -0.9 * d).setY(BODY.ankle + 0.28 * d);
   } else if (style === "catch") {
     spec.leanFwd = -0.12 * smooth(k);
     spec.crouch = 0.12;
@@ -895,6 +912,12 @@ export function chaseEndPose(root: Vector3, yaw: number, style: CatchStyle, k: n
     cup.lerp(ball, 0.5 * smooth(k));
     buf.lHand.copy(cup).addScaledVector(r, -0.07);
     buf.rHand.copy(cup).addScaledVector(r, 0.07);
+  } else if (style === "divecatch") {
+    // Both hands out in front at full stretch, closing on the ball.
+    const cup = _v1.copy(sk.chest).addScaledVector(sk.chestFwd, 0.62);
+    cup.lerp(ball, 0.85 * smooth(k));
+    buf.lHand.copy(cup).addScaledVector(r, -0.06);
+    buf.rHand.copy(cup).addScaledVector(r, 0.06);
   } else if (style === "dive") {
     buf.lHand.copy(sk.lShoulder).addScaledVector(sk.chestFwd, 0.6).addScaledVector(r, -0.05);
     buf.rHand.copy(sk.rShoulder).addScaledVector(sk.chestFwd, 0.62).addScaledVector(r, 0.15);
@@ -909,6 +932,42 @@ export function chaseEndPose(root: Vector3, yaw: number, style: CatchStyle, k: n
   spec.lHand = buf.lHand;
   spec.rHand = buf.rHand;
   poseLimbs(spec, sk);
+}
+
+/**
+ * The throw back to the keeper (28 December 2026): side-on to the target, the
+ * throwing arm back behind the head, then over the top. `arm` 0..1 is the arm
+ * coming over (let go at 1); `follow` 0..1 is the follow-through after it.
+ * Returns where the ball is in his hand until he lets it go.
+ */
+export function throwPose(root: Vector3, yaw: number, arm: number, follow: number, look: Vector3, buf: SpecBuf, sk: Skeleton, hand: Vector3): void {
+  const spec = reset(buf, root, yaw);
+  const f = yawDir(yaw, _f);
+  const r = _r.crossVectors(f, UP).normalize();
+  const a = smooth(clamp01(arm));
+  const fo = smooth(clamp01(follow));
+  // Front foot toward the target, back foot behind; the body rocks through onto the front foot.
+  buf.lFoot.copy(root).addScaledVector(f, 0.42 * (0.4 + 0.6 * a)).addScaledVector(r, -0.1).setY(BODY.ankle);
+  buf.rFoot.copy(root).addScaledVector(f, -0.38).addScaledVector(r, 0.12).setY(BODY.ankle + 0.06 * fo);
+  spec.lFoot = buf.lFoot;
+  spec.rFoot = buf.rFoot;
+  spec.twist = lerp(-0.9, 0.45, a) + 0.15 * fo;
+  spec.leanFwd = lerp(-0.12, 0.35, a) + 0.25 * fo;
+  spec.crouch = 0.12;
+  buf.look.copy(look);
+  spec.look = buf.look;
+  poseTrunk(spec, sk);
+  // The throwing hand: back and high behind the shoulder, over the top, then down and across.
+  const back = _v1.copy(sk.rShoulder).addScaledVector(f, -0.55).addScaledVector(UP, 0.25).addScaledVector(r, 0.15);
+  const over = _h.copy(sk.rShoulder).addScaledVector(f, 0.45).addScaledVector(UP, 0.38);
+  buf.rHand.copy(back).lerp(over, a);
+  if (fo > 0) buf.rHand.lerp(_v1.copy(sk.chest).addScaledVector(f, 0.5).addScaledVector(r, -0.3).addScaledVector(UP, -0.45), fo);
+  // The other arm points at the target, then tucks in.
+  buf.lHand.copy(sk.lShoulder).addScaledVector(f, 0.6 * (1 - 0.5 * a)).addScaledVector(UP, 0.12 * (1 - a));
+  spec.lHand = buf.lHand;
+  spec.rHand = buf.rHand;
+  poseLimbs(spec, sk);
+  hand.copy(sk.rHand);
 }
 
 /** A batter standing at the end of a shot that needed no running: bat down, watching. */

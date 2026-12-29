@@ -27,8 +27,12 @@ export interface PageMeta {
   image?: string;
 }
 
-export function usePageMeta({ title, description, url, image }: PageMeta) {
+/** `null` sets nothing: for a component that describes its page only on some addresses (App.tsx, for /play). */
+export function usePageMeta(meta: PageMeta | null) {
+  const { title, description, url, image } = meta ?? { title: "", description: "", url: "" };
+  const active = meta !== null;
   useEffect(() => {
+    if (!active) return;
     const prevTitle = document.title;
 
     const overrides: Array<[Element | null, string, string]> = [
@@ -62,7 +66,7 @@ export function usePageMeta({ title, description, url, image }: PageMeta) {
       document.title = prevTitle;
       restore.forEach((fn) => fn());
     };
-  }, [title, description, url, image]);
+  }, [active, title, description, url, image]);
 }
 
 /**
