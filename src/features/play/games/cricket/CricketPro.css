@@ -358,6 +358,38 @@
   }
 }
 
+/*
+  A ball the fielder throws back: the result moves up out of the throw's way once it has been read
+  (just before he lets it go, 0.62 s after he has it: broadcast.ts), and shrinks.
+*/
+.cp-splash--dock {
+  transform-origin: 50% 0;
+  animation: cp-pop 380ms cubic-bezier(0.2, 1.4, 0.4, 1), cp-splash-dock 300ms ease-in-out 420ms forwards;
+}
+
+@keyframes cp-splash-dock {
+  to {
+    top: 3%;
+    transform: translateX(-50%) scale(0.6);
+  }
+}
+
+/* On a phone the middle of the top is the pause and picture buttons' row: the corner instead. */
+@keyframes cp-splash-dock-corner {
+  to {
+    top: 2.5%;
+    left: 3%;
+    transform: translateX(0) scale(0.6);
+  }
+}
+
+@media (max-width: 640px) {
+  .cp-splash--dock {
+    transform-origin: 0 0;
+    animation-name: cp-pop, cp-splash-dock-corner;
+  }
+}
+
 .cp-splash__big {
   font-size: clamp(34px, 8vw, 72px);
   font-weight: 900;
@@ -890,6 +922,16 @@
   .cp-prompt__sub,
   .cp-freehit {
     animation: none;
+  }
+  /* Still out of the throw's way, in one step rather than a slide. */
+  .cp-splash--dock {
+    animation: cp-splash-dock 1ms linear 420ms forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 640px) {
+  .cp-splash--dock {
+    animation-name: cp-splash-dock-corner;
   }
 }
 

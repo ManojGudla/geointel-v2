@@ -68,7 +68,7 @@ import { loadProgress, subscribeLoadProgress } from "./loadProgress";
 import { PAD_Z, computeTrajectory, reviewLbw, settleReview, umpireDecision, wicketsVerdict, type Decision, type ReviewOutcome, type ReviewResult, type Trajectory } from "./drs";
 import { DrsReview } from "./DrsReview";
 import { aimForShot, applyNoBall, applyWide, isNoBall, isWide, protectFromDismissal, resolveShot, shotFromKey, shotFromSwipe, type Shot, type ShotDir, type ShotKind, type ShotResult } from "./shots";
-import { PITCH_LENGTH, batAngleFor, drawAerial, drawBroadcast, drawRadar, drawTimingRing, makeCamera, type BallDraw, type Flight, type SceneFrame } from "./broadcast";
+import { PITCH_LENGTH, batAngleFor, drawAerial, drawBroadcast, drawRadar, drawTimingRing, makeCamera, throwIn, type BallDraw, type Flight, type SceneFrame } from "./broadcast";
 import type { Rng } from "../../lib/random";
 import { RoundSummary } from "../../components/RoundSummary";
 import { usePlayStore } from "../../progress/playStore";
@@ -2010,6 +2010,13 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
   if (!state) return null;
   const chase = chaseState(state);
   const streak = boundaryStreak(state.history);
+  /*
+    The fielder throws this ball back to the keeper (broadcast.ts, throwIn), through the middle of
+    the picture where the result sits ("1 RUN" covered most of the throw in 2D). Once the result
+    has been read, it moves up out of the way and shrinks, as a TV graphic does (29 December 2026).
+    Not on the winning runs: the camera is on the batter then, not the throw.
+  */
+  const throwComing = (phase === "result" || phase === "done") && live.current.closeUpAt === null && !!live.current.flight && throwIn(live.current.flight, 1) !== null;
   const matchOver = phase === "done" && summaryReady && !shout && !playing && (innings === 1 || !!state.superOver || oneInnings);
   if (matchOver && challenge && !state.superOver) {
     // A challenge from a link: one innings chasing its target. Won by wickets, lost by runs, or level.
@@ -2357,7 +2364,7 @@ export function CricketPro({ onBackToHub }: { onBackToHub: () => void }) {
         {cheer && !inningsBreak && stage === "play" && <FanCam key={cheer.id} cheer={cheer} />}
 
         {splash && !replaying && !inningsBreak && meterAt === null && milestone?.kind !== "batter" && (phase === "result" || phase === "done") && (
-          <div className={`cp-splash cp-splash--${splash.tone}`} role="status">
+          <div className={`cp-splash cp-splash--${splash.tone}${throwComing ? " cp-splash--dock" : ""}`} role="status">
             <span className="cp-splash__big">{splash.big}</span>
             <span className="cp-splash__timing">{splash.timing}</span>
           </div>
