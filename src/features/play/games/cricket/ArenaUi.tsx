@@ -38,6 +38,14 @@ export interface ResumeOffer {
   onDiscard: () => void;
 }
 
+/** A challenge from a link (challenge.ts), as the menu offers it. */
+export interface ChallengeOffer {
+  /** "Chase 155 in 5 overs on Normal". */
+  line: string;
+  onTake: () => void;
+  onDismiss: () => void;
+}
+
 export function ArenaMenu(props: {
   team: Team;
   opponent: Team;
@@ -63,15 +71,19 @@ export function ArenaMenu(props: {
   onRecords: () => void;
   /** A match left half-played, to pick up where it stopped. */
   resume?: ResumeOffer | null;
+  /** A challenge someone sent as a link, waiting to be taken. */
+  challenge?: ChallengeOffer | null;
   onPlay: () => void;
   onGuide: () => void;
 }) {
   const { team, opponent, format, mode } = props;
-  const [confirming, setConfirming] = useState(false);
+  /** A new match asked for while one is half-played: what to start once the old one is set aside. */
+  const [confirming, setConfirming] = useState<null | (() => void)>(null);
   const overs = clampOvers(format);
   const play =
     mode === "match" ? "Play: toss the coin" : mode === "bowl" ? "Play: bowl" : props.chase ? "Play: chase the target" : "Play: set a score";
-  const start = () => (props.resume ? setConfirming(true) : props.onPlay());
+  const begin = (startIt: () => void) => (props.resume ? setConfirming(() => startIt) : startIt());
+  const start = () => begin(props.onPlay);
   return (
     <div className="cp-setup" role="region" aria-label="Cricket Arena: match setup" onPointerDown={(e) => e.stopPropagation()}>
       <header className="cp-setup__head">
@@ -95,6 +107,19 @@ export function ArenaMenu(props: {
           </button>
         </div>
       </header>
+
+      {props.challenge && (
+        <div className="cp-resume cp-challenge" role="group" aria-label="A challenge">
+          <span className="cp-resume__badge cp-challenge__badge">Challenge</span>
+          <span className="cp-resume__line">{props.challenge.line}</span>
+          <button type="button" className="cp-start cp-start--resume cp-start--challenge" onClick={() => begin(props.challenge!.onTake)}>
+            ▶ Take the challenge
+          </button>
+          <button type="button" className="cp-arena__link" onClick={props.challenge.onDismiss}>
+            Not now
+          </button>
+        </div>
+      )}
 
       {props.resume && (
         <div className="cp-resume" role="group" aria-label="Match in progress">
@@ -204,15 +229,16 @@ export function ArenaMenu(props: {
         <ConfirmNewMatch
           line={props.resume.line}
           onResume={() => {
-            setConfirming(false);
+            setConfirming(null);
             props.resume?.onResume();
           }}
           onNew={() => {
-            setConfirming(false);
+            const startIt = confirming;
+            setConfirming(null);
             props.resume?.onDiscard();
-            props.onPlay();
+            startIt();
           }}
-          onCancel={() => setConfirming(false)}
+          onCancel={() => setConfirming(null)}
         />
       )}
     </div>

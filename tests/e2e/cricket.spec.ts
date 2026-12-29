@@ -210,3 +210,78 @@ test.describe("cricket: Cricket Arena", () => {
     await expect(page.getByRole("button", { name: /^3D view is on/ })).toBeVisible();
   });
 });
+
+/*
+  "Challenge a friend" (29 December 2026). A shared cricket result linked to
+  the home page, so a friend who tapped it never reached the game. A link
+  with a chase in it now opens Cricket Arena with that chase on the menu.
+*/
+test.describe("cricket: a challenge link", () => {
+  /** Opens a challenge link in the 2D view, with consent given, so the counts can be read back. */
+  async function openChallenge(page: Page, query: string) {
+    await stubApi(page);
+    await skipNotices(page);
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("manowj.cricket.graphics.v1", "2d");
+        localStorage.setItem("manowj.consent.v1", "granted");
+      } catch {
+        /* storage blocked: the game picks its own picture */
+      }
+      const w = window as unknown as { dataLayer: unknown[]; __shared?: string };
+      w.dataLayer = [];
+      // What the share button sends, wherever it sends it: the phone's sheet or the clipboard.
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void (w.__shared = t) } });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async (d: { text: string }) => void (w.__shared = d.text) });
+    });
+    await page.goto(`/play/cricket${query}`);
+  }
+  const events = (page: Page) => page.evaluate(() => (window as unknown as { dataLayer: Array<{ event?: string }> }).dataLayer.map((e) => e.event));
+
+  test("offers the chase on the menu, and starts it with the link's overs and level", async ({ page }) => {
+    await openChallenge(page, "?chase=20&overs=2&level=easy&utm_source=test");
+    const offer = page.getByRole("group", { name: "A challenge" });
+    await expect(offer).toContainText("Chase 20 in 2 overs on Easy");
+    expect(await events(page)).toEqual(expect.arrayContaining(["game_started", "challenge_opened"]));
+    await offer.getByRole("button", { name: "▶ Take the challenge" }).click();
+    // Straight into the chase, and the challenge leaves the address (the campaign tag stays).
+    await expect(page.locator(".cp-commentary")).toContainText("need 20 to win off 12 balls");
+    await expect(page.getByRole("button", { name: "▶ Start batting" })).toBeVisible();
+    expect(new URL(page.url()).search).toBe("?utm_source=test");
+    expect(await events(page)).toContain("challenge_accepted");
+  });
+
+  test("a link that doesn't add up offers nothing", async ({ page }) => {
+    await openChallenge(page, "?chase=9999&overs=2");
+    await expect(page.getByRole("button", { name: /^▶ Play/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: "A challenge" })).toHaveCount(0);
+  });
+
+  test("played to the end: the result, and a link that passes the same challenge on", async ({ page }, testInfo) => {
+    // Twelve balls in real time, as in the bowling test: once, on the desktop screen.
+    test.skip(testInfo.project.name !== "desktop", "the long game runs on the desktop screen only");
+    test.setTimeout(240_000);
+    await openChallenge(page, "?chase=20&overs=2&level=easy");
+    await page.getByRole("group", { name: "A challenge" }).getByRole("button", { name: "▶ Take the challenge" }).click();
+    // Every ball left alone: the innings runs out of balls or wickets.
+    const summary = page.locator(".round-summary");
+    const until = Date.now() + 180_000;
+    while (!(await summary.isVisible()) && Date.now() < until) {
+      const start = page.getByRole("button", { name: "▶ Start batting" });
+      const accept = page.getByRole("button", { name: "Accept" });
+      if (await start.isVisible()) await start.click();
+      else if (await accept.isVisible()) await accept.click();
+      else await page.waitForTimeout(300);
+    }
+    await expect(summary).toBeVisible();
+    const headline = summary.locator(".round-summary__headline");
+    await expect(headline).toHaveText(/^Challenge (won by \d+ wickets?|lost by \d+ runs?|tied on \d+)/);
+    if (!/^Challenge won/.test((await headline.textContent()) ?? "")) await expect(summary.getByRole("button", { name: "Try the challenge again" })).toBeVisible();
+    await summary.getByRole("button", { name: "Challenge a friend" }).click();
+    const sent = await page.waitForFunction(() => (window as unknown as { __shared?: string }).__shared).then((h) => h.jsonValue() as Promise<string>);
+    const lines = sent.split("\n");
+    expect(lines.at(-1)).toBe("https://www.manowj.com/play/cricket?chase=20&overs=2&level=easy");
+    expect(lines.at(-2)).toMatch(/(chase|chased|chasing) 20 in 2 overs on Easy\. Can you( win it)?\?$/);
+    expect(await events(page)).toEqual(expect.arrayContaining(["challenge_finished", "result_shared"]));
+  });
+});

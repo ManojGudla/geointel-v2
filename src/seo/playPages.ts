@@ -77,6 +77,7 @@ export const CRICKET_PAGE: PlayPage = {
     "<li>As the batter, time each shot and choose where to hit it. As the bowler, choose pace, medium pace or spin, the line and the length.</li>",
     `<li>Three levels: ${list(F.levels)}.</li>`,
     "<li>Leave in the middle of a match and carry on later where you left off.</li>",
+    "<li>Challenge a friend: after your innings, send a link that sets your score as their target, in the same overs and on the same level.</li>",
     "</ul>",
     "<h2>Like a TV broadcast</h2>",
     "<ul>",

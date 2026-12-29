@@ -188,6 +188,34 @@ describe("the Cricket Arena screens", () => {
     expect(onDiscard).toHaveBeenCalledTimes(2);
   });
 
+  it("a challenge from a link: take it, or set it aside", () => {
+    const onTake = vi.fn();
+    const onDismiss = vi.fn();
+    const onPlay = vi.fn();
+    render(menu({ challenge: { line: "Chase 155 in 5 overs on Normal", onTake, onDismiss }, onPlay }));
+    const offer = screen.getByRole("group", { name: "A challenge" });
+    expect(offer.textContent).toContain("Chase 155 in 5 overs on Normal");
+    fireEvent.click(screen.getByRole("button", { name: "▶ Take the challenge" }));
+    expect(onTake).toHaveBeenCalledTimes(1);
+    expect(onPlay).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("a challenge taken while a match is half-played asks first, like any new match", () => {
+    const onTake = vi.fn();
+    const onDiscard = vi.fn();
+    const onPlay = vi.fn();
+    render(menu({ challenge: { line: "Chase 155 in 5 overs on Normal", onTake, onDismiss: () => undefined }, resume: { line: "HYD 24/1 (1.2 ov) · 2 overs", onResume: () => undefined, onDiscard }, onPlay }));
+    fireEvent.click(screen.getByRole("button", { name: "▶ Take the challenge" }));
+    expect(onTake).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start the new match" }));
+    // The saved match goes, then the challenge starts (not the menu's own match).
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onTake).toHaveBeenCalledTimes(1);
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
   it("paused: resume, the guide, a fresh start or the other games", () => {
     const calls: string[] = [];
     render(<PausePanel line="HYD 24/1 in 1.2 overs." onResume={() => calls.push("resume")} onGuide={() => calls.push("guide")} onRestart={() => calls.push("restart")} onQuit={() => calls.push("quit")} />);

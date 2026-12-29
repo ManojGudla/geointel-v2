@@ -20,6 +20,13 @@ export const PLAY_LINKS: ReadonlyMap<string, string | null> = new Map([
 const ORIGIN = PLAY_URL;
 
 /**
+ * Cricket Arena's own address (29 December 2026). A shared cricket result
+ * and a challenge link (games/cricket/challenge.ts) both point here, so
+ * whoever taps one lands in the game, not on the map.
+ */
+export const CRICKET_URL = `${ORIGIN}/play/cricket`;
+
+/**
  * Each address's title, description and link-preview picture: in the static
  * HTML at build time, and set again by the app (usePageMeta), so the page
  * describes itself whichever copy of the HTML was served. A test checks the
@@ -41,7 +48,7 @@ export const PLAY_META: ReadonlyMap<string, { title: string; description: string
       title: "Cricket Arena: free 3D cricket game | maNOWj GeoIntel",
       description:
         "Play a full cricket match in 3D in your browser, free with no sign-up: bat, bowl or both over 2 to 20 overs, with DRS, replays and three stadiums.",
-      url: `${ORIGIN}/play/cricket`,
+      url: CRICKET_URL,
       image: `${ORIGIN}/og-cricket.jpg`,
     },
   ],
