@@ -53,6 +53,27 @@ export interface BuildingDto {
   /** Metres from the ground to its bottom, for a raised part (a tower's upper floors, a walkway). Absent: on the ground. */
   baseMeters?: number;
   name?: string;
+  /**
+   * What OpenStreetMap says the building is (building=apartments, office,
+   * house...; building:use where the building tag is only "yes"). Absent
+   * when not mapped. The realistic look picks its walls from it (2 January 2027).
+   */
+  kind?: string;
+  /** building:levels, where mapped: floors from the ground, so the windows can be a floor apart. */
+  levels?: number;
+}
+
+/** The building's kind, from its tags: a plain word, or nothing when it only says "yes". */
+export function buildingKind(tags: Record<string, string> | undefined): string | undefined {
+  const value = [tags?.building, tags?.["building:use"], tags?.["building:part"]].find((v) => v && v !== "yes" && v !== "no");
+  const kind = value?.trim().toLowerCase();
+  return kind && /^[a-z_]{2,24}$/.test(kind) ? kind : undefined;
+}
+
+/** building:levels as a number of floors, when it is one. */
+export function buildingLevels(tags: Record<string, string> | undefined): number | undefined {
+  const n = Number.parseFloat(tags?.["building:levels"] ?? "");
+  return Number.isFinite(n) && n > 0 && n < 200 ? Math.round(n) : undefined;
 }
 
 const round6 = (ring: Ring): Array<[number, number]> => ring.map(([lon, lat]) => [Math.round(lon * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6]);
@@ -88,7 +109,13 @@ export function buildingShapes(elements: OverpassElement[]): Shape[] {
 
   const add = (dto: Omit<BuildingDto, "heightMeters" | "heightIsEstimated" | "baseMeters">, tags: Record<string, string>, areaM2: number, part: boolean) => {
     const { meters, explicit, baseMeters } = estimateBuildingHeight(tags);
-    shapes.push({ dto: { ...dto, heightMeters: meters, heightIsEstimated: !explicit, ...(baseMeters > 0 ? { baseMeters } : {}) }, areaM2, part });
+    const kind = buildingKind(tags);
+    const levels = buildingLevels(tags);
+    shapes.push({
+      dto: { ...dto, heightMeters: meters, heightIsEstimated: !explicit, ...(baseMeters > 0 ? { baseMeters } : {}), ...(kind ? { kind } : {}), ...(levels ? { levels } : {}) },
+      areaM2,
+      part,
+    });
   };
 
   for (const el of elements) {
