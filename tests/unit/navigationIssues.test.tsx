@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RoadIssue } from "@/services/roadIssues";
 
@@ -33,6 +33,7 @@ vi.mock("@/services/route", () => ({
 }));
 
 import { NavigationHud } from "@/features/routing/navigation/NavigationHud";
+import { RouteIssues } from "@/features/routing/RouteIssues";
 import { useNavigationStore } from "@/features/routing/navigation/navStore";
 import { useRouteStore } from "@/stores/routeStore";
 import { useRoadIssuesStore } from "@/features/routing/roadIssuesStore";
@@ -87,7 +88,7 @@ describe("in the navigation banner (MOCK router, checks and GPS)", () => {
     Object.defineProperty(navigator, "geolocation", { configurable: true, value: { watchPosition: () => 7, clearWatch: () => undefined } });
     useNavigationStore.getState().stop();
     useRoadIssuesStore.setState({ issues: [] });
-    useRouteStore.setState({ from: { lat: 17.38, lon: 78.48, displayName: "A", name: "A" }, to: { lat: 17.398, lon: 78.48, displayName: "B", name: "B" }, mode: "car", selectedOption: 0 } as never);
+    useRouteStore.setState({ from: { lat: 17.38, lon: 78.48, displayName: "A", name: "A" }, to: { lat: 17.398, lon: 78.48, displayName: "B", name: "B" }, mode: "car", selectedOption: 0, isPanelOpen: false } as never);
   });
   afterEach(cleanup);
 
@@ -126,5 +127,69 @@ describe("in the navigation banner (MOCK router, checks and GPS)", () => {
     answers.issues = [];
     await onTheRoad(routeLengthMeters(GEOMETRY) - 100);
     expect(screen.queryByText(/ in \d/)).toBeNull();
+  });
+
+  it("takes them off the map when the trip ends with the Directions panel closed", async () => {
+    answers.issues = [issue("closed", 1_200)];
+    await onTheRoad(routeLengthMeters(GEOMETRY) - 100);
+    await screen.findByText(/Road closed in 1.1 km/);
+    expect(useRoadIssuesStore.getState().issues).toHaveLength(1);
+    await act(async () => useNavigationStore.getState().stop());
+    expect(useRoadIssuesStore.getState().issues).toHaveLength(0);
+  });
+
+  it("leaves them to the panel when it is open at the end of the trip", async () => {
+    answers.issues = [issue("closed", 1_200)];
+    await onTheRoad(routeLengthMeters(GEOMETRY) - 100);
+    await screen.findByText(/Road closed in 1.1 km/);
+    useRouteStore.setState({ isPanelOpen: true });
+    await act(async () => useNavigationStore.getState().stop());
+    expect(useRoadIssuesStore.getState().issues).toHaveLength(1);
+  });
+
+  it("follows the chosen units", async () => {
+    answers.issues = [issue("closed", 400)];
+    const { useUiStore } = await import("@/stores/uiStore");
+    const before = useUiStore.getState().units;
+    useUiStore.setState({ units: "imperial" });
+    try {
+      await onTheRoad(routeLengthMeters(GEOMETRY) - 200);
+      expect(await screen.findByText(/Road closed in 656 ft/)).toBeTruthy();
+    } finally {
+      useUiStore.setState({ units: before });
+    }
+  });
+});
+
+describe("the Directions panel's list (MOCK road-problem check)", () => {
+  beforeEach(() => {
+    useNavigationStore.getState().stop();
+    useRoadIssuesStore.setState({ issues: [] });
+  });
+  afterEach(cleanup);
+
+  async function listed() {
+    answers.issues = [issue("closed", 1_200)];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <RouteIssues geometry={GEOMETRY} />
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(useRoadIssuesStore.getState().issues).toHaveLength(1));
+    return view;
+  }
+
+  it("takes them off the map when it closes", async () => {
+    const view = await listed();
+    view.unmount();
+    expect(useRoadIssuesStore.getState().issues).toHaveLength(0);
+  });
+
+  it("leaves them on the map when it slides out after Start navigation", async () => {
+    const view = await listed();
+    act(() => useNavigationStore.setState({ state: "navigating" }));
+    view.unmount();
+    expect(useRoadIssuesStore.getState().issues).toHaveLength(1);
   });
 });

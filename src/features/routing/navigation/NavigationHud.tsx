@@ -18,8 +18,8 @@ import "./NavigationHud.css";
  * trip totals stay out of the way at the bottom.
  *
  * It is honest about two limits rather than hiding them:
- *  - No live traffic. No free routing provider offers it, so the remaining
- *    time is a free-flow estimate and the strip says so.
+ *  - Live traffic only when TomTom answered (v3.7.49). Otherwise the
+ *    remaining time is a free-flow estimate, and the strip says which.
  *  - GPS accuracy is shown when it's poor, so a wandering marker reads as
  *    "your phone isn't sure where you are" rather than "this app is broken".
  */
@@ -63,6 +63,15 @@ export function NavigationHud() {
   useEffect(() => {
     if (onTrip && issuesQuery.data) setIssues(issuesQuery.data.issues);
   }, [onTrip, issuesQuery.data, setIssues]);
+  // When the trip ends with the Directions panel closed, nothing else shows
+  // them, so they come off the map, as they do when the panel is closed. An
+  // open panel shows and draws them itself.
+  useEffect(() => {
+    if (!onTrip) return;
+    return () => {
+      if (!useRouteStore.getState().isPanelOpen) setIssues([]);
+    };
+  }, [onTrip, setIssues]);
   const routeLength = useMemo(() => (geometry && geometry.length > 1 ? routeLengthMeters(geometry) : 0), [geometry]);
   const ahead = onTrip && geometry && issuesQuery.data ? nextIssueAhead(issuesQuery.data.issues, Math.max(0, routeLength - metresRemaining), geometry) : null;
 
@@ -159,7 +168,7 @@ export function NavigationHud() {
         {ahead && state === "navigating" && (
           <p className={`nav-hud__issue${ahead.live ? " nav-hud__issue--live" : ""}`} role="status">
             <span aria-hidden="true">{ROAD_ISSUE_ICON[ahead.kind]}</span> {ahead.title}{" "}
-            {ahead.aheadMeters < 25 ? "here" : announceDistance(ahead.aheadMeters).replace(/^In /, "in ")}
+            {ahead.aheadMeters < 25 ? "here" : `in ${formatDistance(Math.round(ahead.aheadMeters / 10) * 10, units)}`}
             {ahead.delaySeconds ? `, adds about ${Math.max(1, Math.round(ahead.delaySeconds / 60))} min` : ""}
             {ahead.live ? "" : " (mapped as being built, not live)"}
           </p>

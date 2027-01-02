@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { formatDistance } from "@/features/map/geo";
+import { useNavigationStore } from "./navigation/navStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useRoadIssuesStore } from "./roadIssuesStore";
 import { ROAD_ISSUE_ICON as ICON, useRouteIssues } from "./useRouteIssues";
@@ -23,7 +24,16 @@ export function RouteIssues({ geometry }: { geometry: Array<[number, number]> | 
   useEffect(() => {
     setIssues(query.data?.issues ?? []);
   }, [query.data, setIssues]);
-  useEffect(() => () => setIssues([]), [setIssues]);
+  useEffect(
+    () => () => {
+      // Start navigation closes the panel, and it slides out after the trip
+      // has begun: the navigation banner keeps the route's problems on the
+      // map by then (2 January 2027), so they stay.
+      const trip = useNavigationStore.getState().state;
+      if (trip !== "navigating" && trip !== "rerouting" && trip !== "locating") setIssues([]);
+    },
+    [setIssues]
+  );
 
   if (!key) return null;
   const data = query.data;
