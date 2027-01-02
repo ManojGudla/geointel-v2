@@ -7,6 +7,8 @@ export interface BuildingDto {
   holes?: Array<Array<[number, number]>>;
   heightMeters: number;
   heightIsEstimated: boolean;
+  /** Metres from the ground to the bottom of a raised part (a tower's upper floors, a walkway). Absent: on the ground. */
+  baseMeters?: number;
   name?: string;
 }
 

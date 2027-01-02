@@ -2,7 +2,12 @@ import { create } from "zustand";
 import type { RouteMode } from "@/types/intel";
 import type { Location } from "@/types/location";
 
-export type RoutePoint = Location | { lat: number; lon: number; displayName: string; name: string };
+/**
+ * A place to route from or to. `heading`: which way you were moving (0 to
+ * 360, north 0) when navigation asked for a new route on the move, so the
+ * new route starts the way you are going (2 January 2027).
+ */
+export type RoutePoint = Location | { lat: number; lon: number; displayName: string; name: string; heading?: number };
 
 interface RouteState {
   from: RoutePoint | null;

@@ -479,10 +479,11 @@ describe("heights", () => {
 
   it("draws the 3D view with the same heights, marking every estimate as one", async () => {
     const { estimateBuildingHeight } = await import("../../api/_lib/buildingHeight");
-    expect(estimateBuildingHeight({ building: "yes" })).toEqual({ meters: 3.2, explicit: false });
-    expect(estimateBuildingHeight({ building: "apartments" })).toEqual({ meters: 15, explicit: false });
-    expect(estimateBuildingHeight({ building: "yes", "building:levels": "4" })).toEqual({ meters: 12.8, explicit: true });
-    expect(estimateBuildingHeight({ building: "yes", height: "95 ft" })).toEqual({ meters: 29, explicit: true });
+    // baseMeters since 2 January 2027: where a raised part starts (tests/unit/buildingParts.test.ts); nought on the ground.
+    expect(estimateBuildingHeight({ building: "yes" })).toEqual({ meters: 3.2, explicit: false, baseMeters: 0 });
+    expect(estimateBuildingHeight({ building: "apartments" })).toEqual({ meters: 15, explicit: false, baseMeters: 0 });
+    expect(estimateBuildingHeight({ building: "yes", "building:levels": "4" })).toEqual({ meters: 12.8, explicit: true, baseMeters: 0 });
+    expect(estimateBuildingHeight({ building: "yes", height: "95 ft" })).toEqual({ meters: 29, explicit: true, baseMeters: 0 });
   });
 });
 

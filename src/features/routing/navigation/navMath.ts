@@ -9,9 +9,11 @@
  * What this can and cannot do, stated plainly because it matters:
  *  - It CAN track your real position, follow you, advance the instruction as
  *    you pass each turn, and fetch a fresh route when you go off course.
- *  - It CANNOT account for live traffic. No free routing provider exposes it,
- *    so the arrival time is a free-flow estimate. The UI says so rather than
- *    printing a number that implies traffic was considered.
+ *  - The time left follows the route's own times, step by step. For a
+ *    driving route from TomTom (2 January 2027) those include the traffic
+ *    when the route was planned; from the free routers they are free-flow,
+ *    and the UI says which it is rather than printing a number that implies
+ *    traffic was considered when it was not.
  */
 
 export type Coord = [number, number]; // [lon, lat]
@@ -80,6 +82,11 @@ export interface SnapResult {
   travelledMeters: number;
 }
 
+/** A fix this close to the line is on it (GPS is rarely better than 10 to 20 m). */
+export const ON_LINE_METERS = 25;
+/** Once the route has come that close, how much further along it to look for a closer point before stopping. */
+export const CLOSE_STRETCH_METERS = 150;
+
 /**
  * Finds where on the route you are.
  *
@@ -88,8 +95,36 @@ export interface SnapResult {
  * ways) has two points equally close to you, and picking the wrong one throws
  * the instruction and the remaining distance far off. Progress only moves
  * forward - which is what a real navigator does.
+ *
+ * And the FIRST stretch of route that comes within ON_LINE_METERS is where
+ * you are, not whichever point of the rest of the route happens to be
+ * nearest (2 January 2027). A U-turn at a gap in the median, everywhere on
+ * Hyderabad's divided roads, brings the route back along the other
+ * carriageway 15 to 20 m away. With GPS ten metres out, the way back was
+ * sometimes the nearer line: progress jumped a kilometre ahead, the U-turn
+ * instruction was skipped and the time left dropped. A later stretch is only
+ * chosen when you are not near any earlier one (and then you are far enough
+ * off for the off-route check to ask for a new route).
+ *
+ * `heading`, when you are moving: which way you are going. The two
+ * carriageways go opposite ways, so the stretch of route going your way is
+ * where you are, unless it is clearly farther than GPS could be out (a
+ * heading can be wrong too, just after a turn).
  */
-export function snapToRoute(position: Coord, geometry: Coord[], fromIndex = 0): SnapResult | null {
+export function snapToRoute(position: Coord, geometry: Coord[], fromIndex = 0, heading: number | null = null): SnapResult | null {
+  const plain = scanRoute(position, geometry, fromIndex, null);
+  if (heading === null || !Number.isFinite(heading) || !plain) return plain;
+  const sameWay = scanRoute(position, geometry, fromIndex, heading);
+  if (sameWay && sameWay.offRouteMeters <= plain.offRouteMeters + SAME_WAY_SLACK_METERS) return sameWay;
+  return plain;
+}
+
+/** How much farther than the nearest line the stretch going your way may be and still be chosen. */
+export const SAME_WAY_SLACK_METERS = 15;
+/** A stretch of route more than this far round from your heading is going the other way. */
+const OTHER_WAY_DEGREES = 100;
+
+function scanRoute(position: Coord, geometry: Coord[], fromIndex: number, heading: number | null): SnapResult | null {
   if (geometry.length < 2) return null;
 
   // Cumulative lengths so travelled distance is computed once per call.
@@ -101,7 +136,11 @@ export function snapToRoute(position: Coord, geometry: Coord[], fromIndex = 0): 
     const b = geometry[i + 1]!;
     const segmentLength = distanceMeters(a, b);
 
-    if (i >= fromIndex) {
+    // Past the first stretch of route that you are on: later parts that pass nearby are not where you are.
+    if (best && best.offRouteMeters <= ON_LINE_METERS && travelled > best.travelledMeters + CLOSE_STRETCH_METERS) break;
+
+    const goingOtherWay = heading !== null && segmentLength > 0 && Math.abs(((((bearingDegrees(a, b) - heading) % 360) + 540) % 360) - 180) > OTHER_WAY_DEGREES;
+    if (i >= fromIndex && !goingOtherWay) {
       const projected = projectOntoSegment(position, a, b);
       if (!best || projected.distanceMeters < best.offRouteMeters) {
         best = {
@@ -157,7 +196,7 @@ export interface NavProgress {
   metresToNextTurn: number;
   /** Metres from here to the destination, along the route. */
   metresRemaining: number;
-  /** Seconds remaining, scaled from the route's own free-flow estimate. */
+  /** Seconds remaining, from the route's own times for the steps still ahead. */
   secondsRemaining: number;
   /** True once you're within ARRIVAL_METERS of the destination. */
   arrived: boolean;
@@ -185,6 +224,69 @@ export const ACCURACY_ALLOWANCE_CAP_METERS = 150;
  * never by a timer, so pausing at a junction or crawling in traffic doesn't
  * make the instruction skip ahead of where you actually are.
  */
+/** A manoeuvre's own point this close to the line is taken as where it is along the route. */
+const MANOEUVRE_ON_LINE_METERS = 15;
+const positionsCache = new WeakMap<NavStep[], { geometry: Coord[]; at: number[] }>();
+
+/**
+ * Where along the route each manoeuvre is, in metres from the start
+ * (2 January 2027): its own point, found on the line, in order. The steps'
+ * lengths added up used to be the only measure; they are whole metres from
+ * the router, and on a long trip the rounding and the router's own sums
+ * drift from the line the position is measured on, so "In 50 m" could be
+ * late or early near the end of the trip. A manoeuvre whose point is not on
+ * the line falls back to the sum. Never behind the one before it.
+ */
+export function manoeuvrePositions(steps: NavStep[], geometry: Coord[]): number[] {
+  const kept = positionsCache.get(steps);
+  if (kept && kept.geometry === geometry) return kept.at;
+  const at: number[] = [];
+  let sum = 0;
+  let from = 0;
+  let last = 0;
+  for (const step of steps) {
+    let here = sum;
+    const snapped = geometry.length >= 2 ? snapToRoute(step.location, geometry, from) : null;
+    if (snapped && snapped.offRouteMeters <= MANOEUVRE_ON_LINE_METERS) {
+      here = snapped.travelledMeters;
+      from = snapped.index;
+    }
+    here = Math.max(here, last);
+    at.push(here);
+    last = here;
+    sum += step.distanceMeters;
+  }
+  positionsCache.set(steps, { geometry, at });
+  return at;
+}
+
+/**
+ * Seconds left: the rest of the step you are on, by how much of it is left,
+ * and every step after it, each at its own time (2 January 2027). A crawl
+ * through the old city and a fast stretch of the ring road are different
+ * speeds; the old way, the share of the distance left times the whole
+ * trip's time, took one speed throughout, so on the ring road the time left
+ * was too long and in the old city too short. The steps' times are scaled
+ * to add up to the route's own total. Without step times, the old way.
+ */
+export function secondsLeft(travelled: number, at: number[], steps: NavStep[], totalLength: number, totalDurationSeconds: number): number {
+  const stepTotal = steps.reduce((sum, step) => sum + Math.max(0, step.durationSeconds), 0);
+  if (!steps.length || stepTotal <= 0) {
+    const fraction = totalLength > 0 ? Math.max(0, totalLength - travelled) / totalLength : 0;
+    return Math.round(totalDurationSeconds * fraction);
+  }
+  const scale = totalDurationSeconds > 0 ? totalDurationSeconds / stepTotal : 1;
+  let left = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const start = at[i] ?? 0;
+    const end = i + 1 < steps.length ? (at[i + 1] ?? totalLength) : totalLength;
+    const duration = Math.max(0, steps[i]!.durationSeconds);
+    if (travelled <= start) left += duration;
+    else if (travelled < end && end > start) left += (duration * (end - travelled)) / (end - start);
+  }
+  return Math.max(0, Math.round(left * scale));
+}
+
 export function navProgress(
   snapped: SnapResult,
   geometry: Coord[],
@@ -209,15 +311,11 @@ export function navProgress(
    * actually needed was demoted to the small grey "then …" line underneath. It
    * is precisely what the reported screenshot shows.
    *
-   * So: manoeuvre i is at the sum of the lengths of steps BEFORE it, and the
-   * instruction to show is the first manoeuvre still ahead.
+   * So: manoeuvre i is where its own point is on the line (which is where
+   * the lengths of the steps BEFORE it add up to), and the instruction to
+   * show is the first manoeuvre still ahead.
    */
-  const manoeuvreAt: number[] = [];
-  let sum = 0;
-  for (const step of steps) {
-    manoeuvreAt.push(sum);
-    sum += step.distanceMeters;
-  }
+  const manoeuvreAt = manoeuvrePositions(steps, geometry);
 
   let currentStep = steps.length > 0 ? steps.length - 1 : 0;
   let metresToNextTurn = metresRemaining;
@@ -234,16 +332,11 @@ export function navProgress(
     }
   }
 
-  // Scale the provider's free-flow duration by how much of the route is left.
-  // Honest about what it is: an estimate from the same numbers the route came
-  // with, not a traffic-aware prediction.
-  const fraction = totalLength > 0 ? metresRemaining / totalLength : 0;
-
   return {
     currentStep,
     metresToNextTurn,
     metresRemaining,
-    secondsRemaining: Math.round(totalDurationSeconds * fraction),
+    secondsRemaining: secondsLeft(snapped.travelledMeters, manoeuvreAt, steps, totalLength, totalDurationSeconds),
     arrived: metresRemaining <= ARRIVAL_METERS,
   };
 }

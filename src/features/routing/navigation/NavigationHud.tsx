@@ -40,6 +40,7 @@ export function NavigationHud() {
   const units = useUiStore((s) => s.units);
 
   const option = routeQuery.data?.options?.[selectedOption] ?? routeQuery.data?.options?.[0];
+  const liveTraffic = !!routeQuery.data?.liveTraffic;
   const steps = option?.steps ?? [];
   const step = steps[currentStep];
   const nextStep = steps[currentStep + 1];
@@ -120,10 +121,18 @@ export function NavigationHud() {
             </button>
           )}
           {/* Stated, not buried. An ETA that looks traffic-aware but isn't
-              would be the single most misleading number in the product. */}
-          <span className="nav-hud__caveat" title="No free routing provider exposes live traffic data.">
-            Free-flow estimate · no live traffic
-          </span>
+              would be the single most misleading number in the product. With
+              TomTom's live traffic (2 January 2027) the time has it in it, as
+              it was when the route was planned; each new route updates it. */}
+          {liveTraffic ? (
+            <span className="nav-hud__caveat nav-hud__caveat--live" title="The time left includes the traffic on the roads when this route was planned.">
+              Live traffic · TomTom
+            </span>
+          ) : (
+            <span className="nav-hud__caveat" title="The routers used for this trip do not know the traffic on the roads.">
+              Free-flow estimate · no live traffic
+            </span>
+          )}
         </div>
 
         {poorAccuracy && (

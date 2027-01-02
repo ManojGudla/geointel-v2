@@ -486,11 +486,17 @@ export function buildBuildingGeometryQuery(bbox: Bbox): string {
     some are not". `out geom` on a relation returns its member ways with their
     geometry, which api/_routes/buildings.ts joins into rings.
   */
+  /*
+    And the parts of buildings (2 January 2027): a tower over a podium, a raised
+    walkway, each with its own height and bottom (api/_routes/buildings.ts).
+  */
   return `
     [out:json][timeout:25];
     (
       way[building](${box});
       relation[building](${box});
+      way["building:part"](${box});
+      relation["building:part"](${box});
     );
     out geom;
   `;

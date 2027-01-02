@@ -9,10 +9,13 @@ import {
   navProgress,
   projectOntoSegment,
   routeLengthMeters,
+  manoeuvrePositions,
+  secondsLeft,
   snapToRoute,
   type Coord,
   type NavStep,
 } from "@/features/routing/navigation/navMath";
+import { trafficLine } from "@/features/routing/DirectionsPanel";
 import { useNavigationStore } from "@/features/routing/navigation/navStore";
 
 /** A straight west→east line at the equator, one point every ~0.01°. */
@@ -293,5 +296,160 @@ describe("turning the map with the road", () => {
     expect(smoothBearing(350, 10)).toBeCloseTo(358);
     expect(smoothBearing(10, 350)).toBeCloseTo(2);
     expect(smoothBearing(180, 180)).toBeCloseTo(180);
+  });
+});
+
+/*
+  2 January 2027: "directions and navigation need to be accurate". Three
+  things a real trip in Hyderabad showed up: a U-turn at a gap in the median
+  brings the route back along the other carriageway 15 to 20 m away; step
+  lengths added up drift from the line over a long trip; and one speed for
+  the whole trip makes the time left wrong on a fast road and a slow one.
+*/
+describe("the carriageway you are on (a U-turn at a median gap)", () => {
+  // East for 2.2 km, a U-turn through the gap, and back west on the other carriageway, 20 m north.
+  const uTurn: Coord[] = [
+    [0, 0],
+    [0.02, 0],
+    [0.02, 0.00018],
+    [0, 0.00018],
+  ];
+
+  it("stays on the way out when the way back is the nearer line", () => {
+    // 11 m north of the way out, 9 m south of the way back: GPS being ten metres out.
+    const fix: Coord = [0.005, 0.0001];
+    const snapped = snapToRoute(fix, uTurn, 0)!;
+    expect(snapped.index, "still on the first carriageway").toBe(0);
+    expect(snapped.travelledMeters).toBeLessThan(1_000);
+  });
+
+  it("finds the way back once you are on it", () => {
+    const snapped = snapToRoute([0.005, 0.00018], uTurn, 2)!;
+    expect(snapped.index).toBe(2);
+    expect(snapped.travelledMeters).toBeGreaterThan(routeLengthMeters(uTurn) / 2);
+  });
+
+  it("chooses a later stretch only when you are near no earlier one", () => {
+    // Well off the way out, right on the way back: that is where you are.
+    const snapped = snapToRoute([0.005, 0.00018], uTurn, 0);
+    // 20 m from the way out counts as on it, so the first stretch wins even here...
+    expect(snapped!.index).toBe(0);
+    // ...but 60 m away from the way out, the way back (on it) is where you are.
+    const farther: Coord[] = [
+      [0, 0],
+      [0.02, 0],
+      [0.02, 0.0006],
+      [0, 0.0006],
+    ];
+    expect(snapToRoute([0.005, 0.0006], farther, 0)!.index).toBe(2);
+  });
+});
+
+describe("which way you are going tells the two carriageways apart", () => {
+  const uTurn: Coord[] = [
+    [0, 0],
+    [0.02, 0],
+    [0.02, 0.00018],
+    [0, 0.00018],
+  ];
+
+  it("heading west, on the way back, even before progress has passed the U-turn", () => {
+    // On the westbound carriageway, 20 m from the eastbound one: without the heading the way out would win.
+    const snapped = snapToRoute([0.005, 0.00018], uTurn, 0, 270)!;
+    expect(snapped.index).toBe(2);
+  });
+
+  it("heading east, on the way out, with the GPS a little nearer the other side", () => {
+    expect(snapToRoute([0.005, 0.0001], uTurn, 0, 90)!.index).toBe(0);
+  });
+
+  it("a heading that points the wrong way does not pull you onto a line much farther than the one you are on", () => {
+    // Right on the eastbound line with a westward heading (a bad reading): the line you are on stays.
+    expect(snapToRoute([0.005, 0], uTurn, 0, 270)!.index).toBe(0);
+  });
+});
+
+describe("where each turn is along the route", () => {
+  it("is its own point on the line, not the rounded step lengths added up", () => {
+    // Step lengths 100 m short each, as a router's sums can drift: the points are still on the line.
+    const drifted: NavStep[] = [
+      { instruction: "Head east", distanceMeters: 1013, durationSeconds: 60, location: [0, 0], type: "depart" },
+      { instruction: "Turn left", distanceMeters: 1013, durationSeconds: 60, location: [0.01, 0], type: "turn", modifier: "left" },
+      { instruction: "Arrive", distanceMeters: 0, durationSeconds: 0, location: [0.02, 0], type: "arrive" },
+    ];
+    const at = manoeuvrePositions(drifted, straight);
+    expect(at[0]).toBeCloseTo(0, 0);
+    expect(at[1]).toBeCloseTo(distanceMeters([0, 0], [0.01, 0]), 0);
+    expect(at[2]).toBeCloseTo(distanceMeters([0, 0], [0.02, 0]), 0);
+    // So at the turn, the distance to it is nought, not 100 m.
+    const p = navProgress(snapToRoute([0.01, 0], straight)!, straight, drifted, 120);
+    expect(p.metresToNextTurn).toBeLessThan(5);
+  });
+
+  it("falls back to the lengths added up for a turn whose point is off the line, and never goes backwards", () => {
+    const odd: NavStep[] = [
+      { instruction: "Head east", distanceMeters: 1113, durationSeconds: 60, location: [0, 0], type: "depart" },
+      { instruction: "Turn left", distanceMeters: 1113, durationSeconds: 60, location: [0.01, 0.01], type: "turn", modifier: "left" },
+      { instruction: "Arrive", distanceMeters: 0, durationSeconds: 0, location: [0.02, 0], type: "arrive" },
+    ];
+    const at = manoeuvrePositions(odd, straight);
+    expect(at[1]).toBe(1113);
+    expect(at[2]!).toBeGreaterThanOrEqual(at[1]!);
+  });
+});
+
+describe("the time left, step by step", () => {
+  // A fast kilometre (60 s) and a slow one (300 s): the ring road, then the old city.
+  const mixed: NavStep[] = [
+    { instruction: "Head east", distanceMeters: 1113, durationSeconds: 60, location: [0, 0], type: "depart" },
+    { instruction: "Turn left", distanceMeters: 1113, durationSeconds: 300, location: [0.01, 0], type: "turn", modifier: "left" },
+    { instruction: "Arrive", distanceMeters: 0, durationSeconds: 0, location: [0.02, 0], type: "arrive" },
+  ];
+  const line: Coord[] = [
+    [0, 0],
+    [0.01, 0],
+    [0.02, 0],
+  ];
+
+  it("counts the slow stretch still ahead at its own pace", () => {
+    const at = manoeuvrePositions(mixed, line);
+    const total = routeLengthMeters(line);
+    // Halfway along the fast kilometre: 30 s of it left, and all 300 s of the slow one.
+    expect(secondsLeft(total / 4, at, mixed, total, 360)).toBe(330);
+    // The old way, the share of the distance left times the whole time, said 270.
+    expect(Math.round(360 * 0.75)).toBe(270);
+    // Halfway along the slow kilometre: 150 s.
+    expect(secondsLeft((total * 3) / 4, at, mixed, total, 360)).toBe(150);
+  });
+
+  it("adds up to the route's own total, whatever the steps' rounding", () => {
+    const at = manoeuvrePositions(mixed, line);
+    const total = routeLengthMeters(line);
+    expect(secondsLeft(0, at, mixed, total, 372)).toBe(372);
+  });
+
+  it("without step times, the share of the distance left", () => {
+    const noTimes = mixed.map((s) => ({ ...s, durationSeconds: 0 }));
+    const total = routeLengthMeters(line);
+    expect(secondsLeft(total / 2, manoeuvrePositions(noTimes, line), noTimes, total, 200)).toBe(100);
+  });
+});
+
+describe("saying whether the time has the traffic in it", () => {
+  const at = "2027-01-02T05:12:00.000Z";
+
+  it("with live traffic: how much it adds now, or that it is moving freely", () => {
+    expect(trafficLine({ source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 780, withoutTrafficSeconds: 1320 } }, { trafficDelaySeconds: 780 }, "car")).toMatch(/^Includes 13 min of traffic delay right now \(TomTom, .+\)\.$/);
+    expect(trafficLine({ source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 20, withoutTrafficSeconds: 600 } }, { trafficDelaySeconds: 20 }, "car")).toMatch(/^Traffic is moving freely on this route right now/);
+  });
+
+  it("the option's own delay when an alternative is picked", () => {
+    expect(trafficLine({ source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 780, withoutTrafficSeconds: 1320 } }, { trafficDelaySeconds: 300 }, "car")).toMatch(/^Includes 5 min/);
+  });
+
+  it("without it, for driving, that the time is free-flow; for walking and cycling, nothing about traffic", () => {
+    expect(trafficLine({ source: "routing.openstreetmap.de" }, {}, "car")).toMatch(/^Free-flow time/);
+    expect(trafficLine({ source: "routing.openstreetmap.de" }, {}, "walk")).toBe("Walking time at a steady pace.");
+    expect(trafficLine({ source: "routing.openstreetmap.de" }, {}, "bike")).toBe("Cycling time at a steady pace.");
   });
 });

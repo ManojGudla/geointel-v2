@@ -22,6 +22,8 @@ import { isOffRoute, navProgress, snapToRoute, type Coord } from "./navMath";
  *    GPS is worst.
  */
 
+/** Faster than this (about 5 km/h), a fix's heading is the way you are going. */
+const MOVING_MPS = 1.5;
 /** Consecutive off-route fixes before a reroute is triggered. */
 const OFF_ROUTE_STRIKES = 3;
 /** Never reroute more often than this, whatever the GPS is doing. */
@@ -170,7 +172,9 @@ export function useNavigation() {
 
         const geometry = current.geometry as Coord[];
         const searchFrom = useNavigationStore.getState().searchFromIndex;
-        const snapped = snapToRoute(position, geometry, searchFrom);
+        // Which way you are going, while moving: tells the two carriageways of a divided road apart.
+        const moving = base.heading !== null && (base.speed === null || base.speed >= MOVING_MPS);
+        const snapped = snapToRoute(position, geometry, searchFrom, moving ? base.heading : null);
 
         if (!snapped) {
           update({ ...base, snapped: position });
@@ -213,6 +217,9 @@ export function useNavigation() {
               lon: position[0],
               displayName: "Current location",
               name: "Current location",
+              // Which way you are going, so the new route does not start on the other side of a
+              // divided road with "make a U-turn". Only while moving: a standing phone's heading is noise.
+              ...(base.heading !== null && (base.speed === null || base.speed >= MOVING_MPS) ? { heading: base.heading } : {}),
             });
             noteReroute();
           }

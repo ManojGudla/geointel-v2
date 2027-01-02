@@ -1,7 +1,8 @@
 import type { ApiHandler } from "../_lib/http.js";
 import { withMaintenanceGuard } from "../_lib/maintenance.js";
-import { ok, err, getQueryParam, getClientIp, withPrivateCache, readLatLon } from "../_lib/http.js";
+import { ok, err, getQueryParam, getClientIp, withPrivateCache, readLatLon, getNumberParam } from "../_lib/http.js";
 import { TtlCache, RateLimiter, fetchWithTimeout } from "../_lib/cache.js";
+import { TOMTOM_ROUTE_SOURCE, TOMTOM_ROUTE_TIMEOUT_MS, TomTomRouteError, pauseTomTomAfter, tomtomPaused, tomtomRoute, type TrafficOption } from "../_lib/tomtomRoute.js";
 
 // Multiple free OSRM-compatible mirrors, tried in order - the same
 // multi-provider failover pattern used for search/GIS.
@@ -12,6 +13,8 @@ const ROUTERS: Record<string, string[]> = {
 };
 
 const cache = new TtlCache<unknown>(60 * 1000);
+/* Driving routes with the traffic now (api/_lib/tomtomRoute.ts): a minute, like the free routers' answers. Traffic moves slower than that. */
+const trafficCache = new TtlCache<{ options: TrafficOption[]; checkedAt: string }>(60 * 1000);
 const limiter = new RateLimiter(60_000, 20);
 
 interface OsrmManeuver {
@@ -26,6 +29,14 @@ interface OsrmStep {
   distance: number;
   duration?: number;
   name?: string;
+  /** The road's number, when it has one ("NH65"). Many roads in India have a number and no name. */
+  ref?: string;
+  /** Where a ramp or a fork is signposted to ("Gachibowli, Kondapur"). */
+  destinations?: string;
+  /** The exit's number on a motorway, when it has one. */
+  exits?: string;
+  /** A large roundabout's own name ("Punjagutta circle"). */
+  rotary_name?: string;
   maneuver: OsrmManeuver;
 }
 
@@ -62,10 +73,15 @@ const MODIFIER_TEXT: Record<string, string> = {
  * into a human sentence. Never invents a street name or direction that
  * isn't in the maneuver/step data itself.
  */
-function describeStep(step: OsrmStep): string {
-  const { maneuver, name } = step;
-  const streetPart = name ? ` onto ${name}` : "";
+export function describeStep(step: OsrmStep): string {
+  const { maneuver } = step;
+  // The road's name, or its number when it has none: "Turn right onto NH65", not a bare "Turn right".
+  const road = step.name?.trim() || step.ref?.trim() || "";
+  const streetPart = road ? ` onto ${road}` : "";
+  const towards = step.destinations?.trim() ? ` towards ${step.destinations.trim()}` : "";
   const mod = maneuver.modifier ? MODIFIER_TEXT[maneuver.modifier] ?? maneuver.modifier : "";
+  // Ramps, forks and the end of a road are on one side or the other, not "slightly".
+  const side = maneuver.modifier?.includes("left") ? "left" : maneuver.modifier?.includes("right") ? "right" : "";
 
   switch (maneuver.type) {
     case "depart":
@@ -73,17 +89,27 @@ function describeStep(step: OsrmStep): string {
     case "arrive":
       return "Arrive at your destination";
     case "roundabout":
-    case "rotary":
+    case "rotary": {
+      const at = maneuver.type === "rotary" && step.rotary_name?.trim() ? `At ${step.rotary_name.trim()}` : "At the roundabout";
+      return `${at}, take exit ${maneuver.exit ?? "1"}${streetPart}`.trim();
+    }
     case "roundabout turn":
-      return `At the roundabout, take exit ${maneuver.exit ?? "1"}${streetPart}`.trim();
+      return `At the roundabout, ${side ? `turn ${side}` : `take exit ${maneuver.exit ?? "1"}`}${streetPart}`.trim();
+    case "exit roundabout":
+    case "exit rotary":
+      return `Leave the roundabout${streetPart}`.trim();
     case "turn":
       return `Turn ${mod || "onto the road"}${streetPart}`.trim();
     case "merge":
       return `Merge${mod ? ` ${mod}` : ""}${streetPart}`.trim();
+    case "on ramp":
+      return `Take the ramp${side ? ` on the ${side}` : ""}${streetPart}${towards}`.trim();
+    case "off ramp":
+      return `Take the exit${step.exits?.trim() ? ` ${step.exits.trim()}` : ""}${side ? ` on the ${side}` : ""}${streetPart}${towards}`.trim();
     case "fork":
-      return `Keep ${mod || "straight ahead"}${streetPart}`.trim();
+      return `Keep ${side || "straight ahead"}${streetPart}${towards}`.trim();
     case "end of road":
-      return `Turn ${mod || "onto the road"}${streetPart}`.trim();
+      return `At the end of the road, turn ${side || mod || "onto the road"}${streetPart}`.trim();
     case "use lane":
       return `Continue${streetPart}`.trim();
     case "continue":
@@ -94,10 +120,53 @@ function describeStep(step: OsrmStep): string {
   }
 }
 
+/** One route option as the app reads it: the free routers' and TomTom's alike. */
+interface OptionOut {
+  distanceMeters: number;
+  durationSeconds: number;
+  geometry: Array<[number, number]>;
+  steps: Array<{ instruction: string; distanceMeters: number; durationSeconds: number; location: [number, number]; type: string; modifier?: string }>;
+  summary: string;
+  /** With live traffic only: the seconds the traffic now adds to this route. */
+  trafficDelaySeconds?: number;
+}
+
+/**
+ * How each alternative differs from the fastest one, in the words a person
+ * would use. Computed from the real numbers - never a generic label like
+ * "scenic route", which the router does not tell us and we would be inventing.
+ */
+function summarise(route: { durationSeconds: number; distanceMeters: number }, index: number, primary: { durationSeconds: number; distanceMeters: number }): string {
+  if (index === 0) return "Fastest";
+  const dt = Math.round((route.durationSeconds - primary.durationSeconds) / 60);
+  const dd = (route.distanceMeters - primary.distanceMeters) / 1000;
+  const parts: string[] = [];
+  if (Math.abs(dt) >= 1) parts.push(`${Math.abs(dt)} min ${dt > 0 ? "slower" : "faster"}`);
+  if (Math.abs(dd) >= 0.1) parts.push(`${Math.abs(dd).toFixed(1)} km ${dd > 0 ? "longer" : "shorter"}`);
+  return parts.length ? parts.join(" · ") : "About the same";
+}
+
+/**
+ * Which way the car is facing, from the navigation's last fix (0 to 360,
+ * north 0), when it asks for a new route on the move. Without it a new
+ * route could start on the other carriageway of a divided road and open
+ * with "make a U-turn".
+ */
+function readHeading(req: Parameters<ApiHandler>[0]): number | null {
+  const heading = getNumberParam(req, "heading");
+  return heading !== null && heading >= 0 && heading <= 360 ? heading : null;
+}
+
+/** OSRM's way of saying the same: the start's bearing, give or take 60 degrees, and nothing for the destination. */
+export function bearingsParam(heading: number | null): string {
+  return heading === null ? "" : `&bearings=${Math.round(heading) % 360},60;`;
+}
+
 const handler: ApiHandler = async (req, res) => {
   const from = readLatLon(req, "fromLat", "fromLon");
   const to = readLatLon(req, "toLat", "toLon");
   const mode = (getQueryParam(req, "mode") || "car") as keyof typeof ROUTERS;
+  const heading = readHeading(req);
 
   if (!from.ok || !to.ok) {
     const missing = (!from.ok && from.problem === "missing") || (!to.ok && to.problem === "missing");
@@ -119,7 +188,61 @@ const handler: ApiHandler = async (req, res) => {
   const rate = limiter.check(ip);
   if (!rate.allowed) return err(res, 429, "Too many routing requests. Please slow down.", "RATE_LIMITED");
 
-  const cacheKey = `${mode}:${fromLat.toFixed(5)},${fromLon.toFixed(5)}->${toLat.toFixed(5)},${toLon.toFixed(5)}`;
+  // The heading to the nearest 15 degrees: a new route on the move is not the same as one from a standing start.
+  const headingKey = heading === null ? "" : `@${(Math.round(heading / 15) * 15) % 360}`;
+  const cacheKey = `${mode}:${fromLat.toFixed(5)},${fromLon.toFixed(5)}${headingKey}->${toLat.toFixed(5)},${toLon.toFixed(5)}`;
+  const started = Date.now();
+  const left = () => ROUTE_DEADLINE_MS - (Date.now() - started);
+
+  /*
+    Driving: with the traffic on the roads now, from TomTom (api/_lib/tomtomRoute.ts),
+    when the site has its key and TomTom has not just refused. Anything else it
+    answers (its free routes for the day used up, down, slow, no route) goes to
+    the free routers below, whose times are free-flow and say so.
+  */
+  const tomtomKey = process.env.TOMTOM_API_KEY?.trim();
+  if (mode === "car" && tomtomKey) {
+    let traffic = trafficCache.get(cacheKey);
+    if (!traffic && !tomtomPaused()) {
+      try {
+        const options = await tomtomRoute({ lat: fromLat, lon: fromLon }, { lat: toLat, lon: toLon }, tomtomKey, { heading, timeoutMs: Math.min(TOMTOM_ROUTE_TIMEOUT_MS, left() - 4_000) });
+        traffic = { options, checkedAt: new Date().toISOString() };
+        trafficCache.set(cacheKey, traffic);
+      } catch (error) {
+        if (error instanceof TomTomRouteError) {
+          pauseTomTomAfter(error);
+          console.warn("[api/route] TomTom:", error.message, "- using the free routers");
+        } else {
+          console.warn("[api/route] TomTom: unexpected failure - using the free routers");
+        }
+      }
+    }
+    if (traffic) {
+      const primary = traffic.options[0]!;
+      const options: OptionOut[] = traffic.options.map((option, index) => ({
+        distanceMeters: option.distanceMeters,
+        durationSeconds: option.durationSeconds,
+        geometry: option.geometry,
+        steps: option.steps,
+        summary: summarise(option, index, primary),
+        trafficDelaySeconds: option.trafficDelaySeconds,
+      }));
+      return ok(res, {
+        route: {
+          mode,
+          distanceMeters: primary.distanceMeters,
+          durationSeconds: primary.durationSeconds,
+          geometry: primary.geometry,
+          alternatives: options.length - 1,
+          source: TOMTOM_ROUTE_SOURCE,
+          steps: primary.steps,
+          options,
+          liveTraffic: { checkedAt: traffic.checkedAt, delaySeconds: primary.trafficDelaySeconds, withoutTrafficSeconds: primary.withoutTrafficSeconds },
+        },
+      });
+    }
+  }
+
   const cached = cache.get(cacheKey) as OsrmResponse | undefined;
   let data = cached;
   let source = "";
@@ -129,9 +252,13 @@ const handler: ApiHandler = async (req, res) => {
 
   if (!data) {
     const path = `${fromLon},${fromLat};${toLon},${toLat}?alternatives=true&steps=true&geometries=geojson&overview=full`;
-    const started = Date.now();
-    const left = () => ROUTE_DEADLINE_MS - (Date.now() - started);
-    const own = await firstRoute(routers.map((base) => `${base}/${path}`), left);
+    let own = await firstRoute(routers.map((base) => `${base}/${path}${bearingsParam(heading)}`), left);
+    /*
+      The heading can find no road going that way near the start (a fix
+      on the wrong side of a building, say): the same route without it
+      is better than none.
+    */
+    if (!own.data && !own.noRoute && heading !== null && left() > 1_500) own = await firstRoute(routers.map((base) => `${base}/${path}`), left);
     let lastError = own.error;
     if (own.data) {
       data = own.data;
@@ -194,7 +321,6 @@ const handler: ApiHandler = async (req, res) => {
   if (estimatedFromRoads) data = atSpeed(data, mode === "walk" ? WALK_MPS : BIKE_MPS);
 
   const routes = data.routes!;
-  const primary = routes[0]!;
 
   /**
    * Flattens every leg's steps into one ordered list. There's only ever one
@@ -218,27 +344,12 @@ const handler: ApiHandler = async (req, res) => {
         modifier: step.maneuver.modifier,
       }));
 
-  /**
-   * How each alternative differs from the fastest one, in the words a person
-   * would use. Computed from the real numbers - never a generic label like
-   * "scenic route", which OSRM does not tell us and we would be inventing.
-   */
-  const summarise = (route: OsrmRoute, index: number): string => {
-    if (index === 0) return "Fastest";
-    const dt = Math.round((route.duration - primary.duration) / 60);
-    const dd = (route.distance - primary.distance) / 1000;
-    const parts: string[] = [];
-    if (Math.abs(dt) >= 1) parts.push(`${Math.abs(dt)} min ${dt > 0 ? "slower" : "faster"}`);
-    if (Math.abs(dd) >= 0.1) parts.push(`${Math.abs(dd).toFixed(1)} km ${dd > 0 ? "longer" : "shorter"}`);
-    return parts.length ? parts.join(" · ") : "About the same";
-  };
-
-  const options = routes.map((route, index) => ({
-    distanceMeters: Math.round(route.distance),
-    durationSeconds: Math.round(route.duration),
+  const measured = routes.map((route) => ({ distanceMeters: Math.round(route.distance), durationSeconds: Math.round(route.duration) }));
+  const options: OptionOut[] = routes.map((route, index) => ({
+    ...measured[index]!,
     geometry: route.geometry.coordinates,
     steps: stepsOf(route),
-    summary: summarise(route, index),
+    summary: summarise(measured[index]!, index, measured[0]!),
   }));
 
   ok(res, {

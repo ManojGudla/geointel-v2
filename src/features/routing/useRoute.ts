@@ -17,9 +17,12 @@ export function useRoute() {
   // 6 December 2026 the route vanished at every reroute, and stayed gone if the new one failed.
   const onTrip = useNavigationStore((s) => s.state !== "idle" && s.state !== "arrived");
 
+  // Which way you were moving when navigation asked for this route (a reroute on the move).
+  const heading = from && "heading" in from ? from.heading : undefined;
+
   return useQuery({
-    queryKey: ["route", from?.lat, from?.lon, to?.lat, to?.lon, mode],
-    queryFn: ({ signal }) => fetchRoute({ lat: from!.lat, lon: from!.lon }, { lat: to!.lat, lon: to!.lon }, mode, signal),
+    queryKey: ["route", from?.lat, from?.lon, to?.lat, to?.lon, mode, heading],
+    queryFn: ({ signal }) => fetchRoute({ lat: from!.lat, lon: from!.lon }, { lat: to!.lat, lon: to!.lon }, mode, signal, heading),
     enabled: !!from && !!to,
     staleTime: 60_000,
     placeholderData: (previous) => (onTrip ? previous : undefined),

@@ -140,6 +140,10 @@
   cursor: help;
 }
 
+.nav-hud__caveat--live {
+  color: var(--color-text);
+}
+
 .nav-hud__accuracy {
   flex-basis: 100%;
   margin: 0;

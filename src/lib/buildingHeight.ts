@@ -77,3 +77,21 @@ export function buildingHeight(tags: Record<string, string>): BuildingHeight {
   if (byType) return { meters: byType, source: "type", levels: null };
   return { meters: SINGLE_STOREY_METRES, source: "assumed", levels: null };
 }
+
+/**
+ * Metres from the ground to the bottom of a building, or of a part of one
+ * (2 January 2027): a tower's upper floors over a podium, a walkway between
+ * two blocks, a canopy. `min_height` when it is mapped; otherwise the floors
+ * left out below it (`building:min_level`) at 3.2 m each; otherwise the
+ * ground. A part's floors (`building:levels`) count from the ground,
+ * including the ones left out below it, as OpenStreetMap's 3D buildings
+ * scheme says, so its top is worked out the same way as a whole building's.
+ */
+export function buildingBase(tags: Record<string, string>): number {
+  const mapped = parseHeight(tags.min_height ?? tags["building:min_height"]);
+  if (mapped !== null && mapped >= 0 && mapped < 1000) return Math.round(mapped * 10) / 10;
+  const minLevel = Number(tags["building:min_level"] ?? tags.min_level);
+  if (Number.isFinite(minLevel) && minLevel > 0) return Math.round(minLevel * METRES_PER_FLOOR * 10) / 10;
+  return 0;
+}
+

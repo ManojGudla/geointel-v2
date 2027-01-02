@@ -4,7 +4,7 @@ import { ok, err, getClientIp, withEdgeCache, getNumberParam } from "../_lib/htt
 import { TtlCache, RateLimiter } from "../_lib/cache.js";
 import { runOverpassQuery, buildBuildingGeometryQuery, type OverpassElement, type Bbox } from "../_lib/overpass.js";
 import { estimateBuildingHeight } from "../_lib/buildingHeight.js";
-import { closeRing, relationPolygons, ringAreaM2, type LonLat, type Ring } from "../_lib/geometry.js";
+import { closeRing, pointInPolygon, relationPolygons, ringAreaM2, type LonLat, type Ring } from "../_lib/geometry.js";
 import { overpassOrBackup, BACKUP_CACHE_CONTROL } from "../_lib/mapBackup.js";
 import { buildingsFromTiles } from "../_lib/tileBackups.js";
 import { TILES_SOURCE } from "../_lib/tileReader.js";
@@ -50,6 +50,8 @@ export interface BuildingDto {
   holes?: Array<Array<[number, number]>>;
   heightMeters: number;
   heightIsEstimated: boolean;
+  /** Metres from the ground to its bottom, for a raised part (a tower's upper floors, a walkway). Absent: on the ground. */
+  baseMeters?: number;
   name?: string;
 }
 
@@ -61,38 +63,71 @@ interface Shape {
   areaM2: number;
 }
 
-/** Every building in the answer as footprints: a way is one; a multipolygon relation is one per outline. */
+/** A building's own shape in 3D, or a part of one (OpenStreetMap's 3D buildings scheme: `building:part`). */
+const isPart = (tags: Record<string, string> | undefined) => !!tags?.["building:part"] && !tags.building;
+
+/**
+ * Every building in the answer as footprints: a way is one; a multipolygon
+ * relation is one per outline.
+ *
+ * And its parts (2 January 2027: "check with 3D buildings and it should be
+ * accurate"). A tall building is often mapped as an outline plus parts: a
+ * podium of three floors and a tower of thirty, each part with its own
+ * height and, for a part that starts above the ground, its own bottom. Only
+ * the outlines were asked for, so such a tower stood at the outline's height
+ * (or one floor, when only the parts had heights), and a walkway between two
+ * blocks was a solid wall to the ground. Now the parts are drawn, each from
+ * its bottom to its top, and an outline with parts inside it is left out, as
+ * the scheme says: it is the footprint, and the parts are the building.
+ */
 export function buildingShapes(elements: OverpassElement[]): Shape[] {
-  const relations = elements.filter((el) => el.type === "relation" && el.tags?.building && el.members?.length);
+  const relations = elements.filter((el) => el.type === "relation" && (el.tags?.building || isPart(el.tags)) && el.members?.length);
   // A way that is an outline of a building relation would be drawn twice.
   const outlineWays = new Set(relations.flatMap((rel) => (rel.members ?? []).filter((m) => m.type === "way").map((m) => m.ref)));
-  const shapes: Shape[] = [];
+  const shapes: Array<Shape & { part: boolean }> = [];
+
+  const add = (dto: Omit<BuildingDto, "heightMeters" | "heightIsEstimated" | "baseMeters">, tags: Record<string, string>, areaM2: number, part: boolean) => {
+    const { meters, explicit, baseMeters } = estimateBuildingHeight(tags);
+    shapes.push({ dto: { ...dto, heightMeters: meters, heightIsEstimated: !explicit, ...(baseMeters > 0 ? { baseMeters } : {}) }, areaM2, part });
+  };
 
   for (const el of elements) {
-    if (el.type !== "way" || !el.tags?.building || outlineWays.has(el.id)) continue;
+    if (el.type !== "way" || !(el.tags?.building || isPart(el.tags)) || outlineWays.has(el.id)) continue;
     const ring = closeRing((el.geometry ?? []).map((pt): LonLat => [pt.lon, pt.lat]));
     if (!ring) continue;
-    const { meters, explicit } = estimateBuildingHeight(el.tags);
-    shapes.push({ dto: { id: el.id, polygon: round6(ring), heightMeters: meters, heightIsEstimated: !explicit, name: el.tags.name }, areaM2: ringAreaM2(ring) });
+    add({ id: el.id, polygon: round6(ring), name: el.tags!.name }, el.tags!, ringAreaM2(ring), isPart(el.tags));
   }
 
   for (const rel of relations) {
-    const { meters, explicit } = estimateBuildingHeight(rel.tags ?? {});
     relationPolygons(rel.members ?? []).forEach((polygon, index) => {
-      shapes.push({
-        dto: {
+      add(
+        {
           id: -(rel.id * 100 + index),
           polygon: round6(polygon.outer),
           ...(polygon.holes.length ? { holes: polygon.holes.map(round6) } : {}),
-          heightMeters: meters,
-          heightIsEstimated: !explicit,
           name: rel.tags?.name,
         },
-        areaM2: ringAreaM2(polygon.outer) - polygon.holes.reduce((sum, hole) => sum + ringAreaM2(hole), 0),
-      });
+        rel.tags ?? {},
+        ringAreaM2(polygon.outer) - polygon.holes.reduce((sum, hole) => sum + ringAreaM2(hole), 0),
+        isPart(rel.tags)
+      );
     });
   }
-  return shapes;
+
+  // An outline with a part inside it is the footprint of the parts: the parts are drawn, not it.
+  const parts = shapes.filter((s) => s.part);
+  if (!parts.length) return shapes.map(({ part: _part, ...shape }) => shape);
+  const inside = parts.map((p) => centreOf(p.dto.polygon));
+  return shapes
+    .filter((shape) => shape.part || !inside.some((pt) => pointInPolygon(pt, { outer: shape.dto.polygon, holes: shape.dto.holes ?? [] })))
+    .map(({ part: _part, ...shape }) => shape);
+}
+
+/** A point inside a ring, for testing which outline a part belongs to: the centre of its corners, or its first corner when that falls outside (an L-shaped part). */
+function centreOf(ring: Array<[number, number]>): LonLat {
+  const corners = ring.length > 1 ? ring.slice(0, -1) : ring;
+  const centre: LonLat = [corners.reduce((sum, p) => sum + p[0], 0) / corners.length, corners.reduce((sum, p) => sum + p[1], 0) / corners.length];
+  return pointInPolygon(centre, { outer: ring, holes: [] }) ? centre : ring[0]!;
 }
 
 function parseBbox(req: Parameters<ApiHandler>[0]): Bbox | null {

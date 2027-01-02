@@ -1,5 +1,84 @@
 # Changelog
 
+## v3.7.50
+
+3D buildings, 2 January 2027: towers drawn from their parts, and a way to
+give a building its real height.
+
+### Added
+- **3D buildings drawn from their parts.** OpenStreetMap maps many tall
+  buildings as an outline plus parts: a podium, a tower on top of it, a
+  walkway between two blocks, each part with its own top and, when it does
+  not start at the ground, its own bottom (`min_height`, or the floors left
+  out below it). Only the outlines were drawn, so such a tower stood at the
+  outline's height, or one floor when only the parts had heights, and a
+  walkway was a wall down to the ground. Now the parts are fetched and drawn
+  from their bottom to their top, and an outline with parts inside it is
+  left out, as OpenStreetMap's 3D buildings scheme says. The backup from the
+  map tiles (while Overpass is down) also starts raised parts at their
+  bottom.
+- **"Know how many floors this building has?"** On a building whose height
+  is not mapped (most buildings in Hyderabad: the 3D view can only use the
+  usual height for the type, or one floor), the Property panel links to the
+  building on OpenStreetMap to add its floors, as it already did for a
+  building whose use is not mapped. The 3D view and the panel read it from
+  the building itself after the next lookup.
+
+### Not changed
+- Heights that are not mapped are still not invented: they stay the usual
+  height for the type, or one floor, drawn in the paler colours and said to
+  be estimates.
+
+## v3.7.49
+
+Directions and navigation, 2 January 2027: driving with live traffic, new
+routes that start the way you are going, navigation that keeps to the
+carriageway you are on, and the roads blocked near a place on the Site &
+plans tab.
+
+### Added
+- **Driving directions with the traffic on the roads now.** A driving route
+  now comes from TomTom, with the site's own key (the one the traffic layer
+  has used since 18 December 2026): its route, its time with the traffic in
+  it, the delay the traffic adds ("Includes 13 min of traffic delay right
+  now (TomTom, 10:42)"), and its turn-by-turn instructions, for the fastest
+  route and its alternatives. TomTom avoids roads it knows are closed. When
+  TomTom cannot answer (its 2,500 free routes a day used up, down, slow, or
+  no route), driving goes to the free routers as before, with the times said
+  to be free-flow; after a refusal TomTom is not asked again for 15 minutes.
+  Walking and cycling stay with the free routers: traffic does not change
+  them, and those routers know the footpaths. The key never appears in an
+  answer or a log line.
+- **Roads blocked near here now**, on the Site & plans tab, between the news
+  and the satellite photo: every closure, road works, queue, accident or
+  flood TomTom reports within 1.5 km of the place, nearest first, in
+  TomTom's words, with since when and how much road, and "Show on map". It
+  shares its answers with the map's Live traffic layer, so it costs nothing
+  more.
+
+### Changed
+- **A new route on the move starts the way you are going.** When navigation
+  asks for a new route, it sends the direction you are moving (only while
+  moving), so the route does not start on the other carriageway of a
+  divided road with "make a U-turn". The free routers get it too, and are
+  asked again without it if no road near the start goes that way.
+- **Navigation keeps to the carriageway you are on.** After a U-turn at a
+  gap in the median, the way back runs 15 to 20 m from the way out, and GPS
+  ten metres out could put you on the wrong one: progress jumped a kilometre
+  ahead and the U-turn was skipped. Now the first stretch of route you are
+  on is where you are, and while moving the stretch going your way wins.
+- **Turns are placed at their own points on the route**, not at the steps'
+  rounded lengths added up, so "In 50 m" stays right at the end of a long
+  trip. **The time left is worked out step by step**, each at its own pace,
+  instead of one speed for the whole trip.
+- **Clearer instructions from the free routers:** a road's number when it
+  has no name ("Turn right onto NH65"), which side a ramp or an exit is on
+  and where it is signposted to, a large roundabout's own name, "Keep right"
+  at a fork, and "At the end of the road, turn left".
+- The Directions panel and the navigation banner say whether the time has
+  live traffic in it. The feature list shows the traffic-aware time as live
+  (driving), and the privacy page names TomTom for driving routes.
+
 ## v3.7.48
 
 Cricket Arena, 29 December 2026: challenge a friend, a share sheet on

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { LiveRoadsNearby } from "./LiveRoadsNearby";
 import { AsyncPanel } from "@/components/AsyncPanel";
 import { useLocationStore } from "@/stores/locationStore";
 import {
@@ -653,6 +654,9 @@ export function SitePanel() {
       )}
 
       {webPlace && <WebSearchBlock place={webPlace} area={newsArea(location)} country={countryCode} />}
+
+      {/* What is blocked on the roads around here right now (2 January 2027), before what is being built. */}
+      {location && <LiveRoadsNearby at={{ lat: location.lat, lon: location.lon }} />}
 
       {location && <SatelliteBlock at={{ lat: location.lat, lon: location.lon }} />}
 
