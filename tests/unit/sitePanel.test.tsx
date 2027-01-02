@@ -420,7 +420,7 @@ describe("places outside India", () => {
     expect(fetchConstructionNearby.mock.calls.map((c) => c[2])).toEqual([5000]);
   });
 
-  it("puts the official sources first, then the live news search, the satellite photo and the mapped construction", async () => {
+  it("puts the official sources first, then the live news search, the roads blocked now, the satellite photo and the mapped construction", async () => {
     setLocation();
     fetchSite.mockResolvedValue(RESULT);
     await renderPanel();
@@ -428,6 +428,8 @@ describe("places outside India", () => {
     expect(titles).toEqual([
       "Site plans, approvals and land records",
       "Live web search: building and approvals in the news",
+      // 2 January 2027: what is blocked on the roads around the place right now (tests/unit/liveRoadsNearby.test.tsx).
+      "Roads blocked near here now",
       "Latest satellite photo of this spot",
       "Construction and development nearby",
     ]);

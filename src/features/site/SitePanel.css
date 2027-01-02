@@ -504,3 +504,55 @@
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
+
+/* Roads blocked near here now (2 January 2027): live closures, works and queues from TomTom. */
+.site__live-list {
+  list-style: none;
+  margin: var(--space-2, 8px) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.site__live-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-2, 8px);
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+}
+
+.site__live-sign {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.site__live-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm, 13px);
+  color: var(--color-text);
+}
+
+.site__live-far {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs, 12px);
+}
+
+.site__live-detail {
+  overflow-wrap: anywhere;
+}
+
+.site__live-facts {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs, 12px);
+}
+
+.site__live-show {
+  white-space: nowrap;
+}
