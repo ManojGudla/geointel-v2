@@ -81,6 +81,24 @@ describe("the Property panel", () => {
     expect(edit.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  /* 2 January 2027: most buildings in Hyderabad have no floors on the map, so their 3D height is a guess. */
+  it("asks for the floors when the map has the building's use but not its height", () => {
+    const office = { ...SITE, building: { ...SITE.building!, tags: { building: "office", name: "Cyber Pearl" } } };
+    const analysis = analyzeProperty(null, office);
+    expect(analysis.trust).toBe("verified");
+    render(<PropertyResult analysis={analysis} dataAsOf={null} point={{ lat: SITE.lat, lon: SITE.lon }} />);
+    expect(screen.getByText(/^Know how many floors this building has\?/)).toBeTruthy();
+    expect(screen.getByText(/and the 3D view draws it at its real height\./)).toBeTruthy();
+    const edit = screen.getByRole("link", { name: /Add it on OpenStreetMap/ });
+    expect(edit.getAttribute("href")).toBe("https://www.openstreetmap.org/edit?way=630847222");
+  });
+
+  it("asks for both when the map has neither the use nor the height", () => {
+    const bare = { ...SITE, building: { ...SITE.building!, tags: { building: "yes" } } };
+    render(<PropertyResult analysis={analyzeProperty(null, bare)} dataAsOf={null} point={{ lat: SITE.lat, lon: SITE.lon }} />);
+    expect(screen.getByText(/^Know what this building is used for, or how many floors it has\?/)).toBeTruthy();
+  });
+
   it("does not ask for what the map already says", () => {
     render(<PropertyResult analysis={analyzeProperty(null, SITE)} dataAsOf={SITE.dataAsOf} point={{ lat: SITE.lat, lon: SITE.lon }} />);
     expect(screen.queryByRole("link", { name: /Add it on OpenStreetMap/ })).toBeNull();

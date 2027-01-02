@@ -160,7 +160,17 @@ export function PropertyResult({
     counts: on OpenStreetMap, for everyone. Once added, the next lookup reads
     it from the building itself, as Verified.
   */
-  const editUrl = b && analysis.trust !== "verified" ? osmEditUrl(b.osmUrl) : null;
+  /*
+    And when its height is not mapped (2 January 2027): most buildings in
+    Hyderabad have no floors or height on the map, so the 3D view and this
+    panel can only use the usual height for the type, or one floor. The people
+    who work in a building know how many floors it has, and adding them is
+    the one thing that makes its 3D height right, for everyone.
+  */
+  const heightMissing = !!b && (b.heightSource === "type" || b.heightSource === "assumed");
+  const useMissing = analysis.trust !== "verified";
+  const editUrl = b && (useMissing || heightMissing) ? osmEditUrl(b.osmUrl) : null;
+  const editAsk = useMissing && heightMissing ? "Know what this building is used for, or how many floors it has?" : useMissing ? "Know what this building is used for?" : "Know how many floors this building has?";
   // The building card says these two; the list keeps everything else.
   const lines = b ? analysis.evidence.filter((line) => !/^(Building|Height):/.test(line) && line !== analysis.surroundings) : analysis.evidence;
 
@@ -254,11 +264,12 @@ export function PropertyResult({
 
       {editUrl && (
         <p className="property-panel__edit">
-          Know what this building is used for?{" "}
+          {editAsk}{" "}
           <a href={editUrl} target="_blank" rel="noopener noreferrer">
             Add it on OpenStreetMap ↗
           </a>{" "}
-          (a free account). The next lookup reads it from the building itself, usually within the hour.
+          (a free account). The next lookup reads it from the building itself, usually within the hour
+          {heightMissing ? ", and the 3D view draws it at its real height" : ""}.
         </p>
       )}
 
