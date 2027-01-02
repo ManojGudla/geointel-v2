@@ -1,5 +1,34 @@
 # Changelog
 
+## v3.7.50
+
+3D buildings, 2 January 2027: towers drawn from their parts, and a way to
+give a building its real height.
+
+### Added
+- **3D buildings drawn from their parts.** OpenStreetMap maps many tall
+  buildings as an outline plus parts: a podium, a tower on top of it, a
+  walkway between two blocks, each part with its own top and, when it does
+  not start at the ground, its own bottom (`min_height`, or the floors left
+  out below it). Only the outlines were drawn, so such a tower stood at the
+  outline's height, or one floor when only the parts had heights, and a
+  walkway was a wall down to the ground. Now the parts are fetched and drawn
+  from their bottom to their top, and an outline with parts inside it is
+  left out, as OpenStreetMap's 3D buildings scheme says. The backup from the
+  map tiles (while Overpass is down) also starts raised parts at their
+  bottom.
+- **"Know how many floors this building has?"** On a building whose height
+  is not mapped (most buildings in Hyderabad: the 3D view can only use the
+  usual height for the type, or one floor), the Property panel links to the
+  building on OpenStreetMap to add its floors, as it already did for a
+  building whose use is not mapped. The 3D view and the panel read it from
+  the building itself after the next lookup.
+
+### Not changed
+- Heights that are not mapped are still not invented: they stay the usual
+  height for the type, or one floor, drawn in the paler colours and said to
+  be estimates.
+
 ## v3.7.49
 
 Directions and navigation, 2 January 2027: driving with live traffic, new
