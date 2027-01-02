@@ -1,5 +1,63 @@
 # Changelog
 
+## v3.7.52
+
+### Added
+- **The realistic look** (Layers → Look, off unless switched on). Asked
+  for on 2 January 2027: "HDRI sky, water shader, planar reflection,
+  texture, soft shadow, ambient occlusion, particles, volumetric light,
+  path tracing and colour grade, and ships and flights more realistic".
+  A three.js view drawn inside the map (a MapLibre custom layer), its
+  camera matched to MapLibre's own to a hundredth of a pixel (checked
+  against MapLibre's camera code in the tests, and against the running
+  map in the browser tests):
+  - **Sky:** the physically based sky (three.js's Preetham sky) drawn in
+    high dynamic range for the sun's real position over the map centre at
+    the time chosen (now, sunrise, morning, noon, golden hour, sunset or
+    night), with clouds as the weather report at the place says, stars
+    after dark and a city's glow on the horizon. The same sky, as an
+    environment map (the HDRI), lights everything and is what glass and
+    water reflect. How much light it gives is read back from the graphics
+    chip, and the picture's exposure adapts to it, partly, as a camera's
+    would: a sunset still looks like a sunset.
+  - **Water:** where OpenStreetMap's standard map shows water (read from
+    its tiles pixel by pixel, lettering on the water closed over), a
+    physically based surface with moving ripples, a planar reflection of
+    the city and sky, the colour of the map below it, and foam along the
+    shore.
+  - **Buildings:** the same footprints and heights as the 3D view, with
+    windows, balconies and roofs with water tanks drawn by code (no
+    downloaded images), picked by what OpenStreetMap says each building is
+    (the server now sends building=* and building:levels, so windows are a
+    floor apart where the floors are mapped), lit windows at night, soft
+    shadows from the real sun, and shade at the foot of walls.
+  - **The map as the ground:** MapLibre's own map, lit by the same sun,
+    shadows falling on it, fading into the haze at the horizon. It keeps
+    its own colours under the reference day's light (no tone curve on it),
+    so roads and labels stay readable; at night it stays readable by
+    moonlight.
+  - **After the scene:** screen-space ambient occlusion, light shafts from
+    the sun between buildings, the haze of distance coloured by the sky,
+    bloom, and a colour grade (natural, cinematic, warm and golden, vivid,
+    black and white).
+  - **Ships and planes in 3D:** container ships with their boxes, ferries,
+    sailboats and speedboats, and an airliner in the fictional "maNOWj
+    Air" colours, where Ships & planes puts them (the flat drawings stay,
+    unseen, so a tap still toots or waggles), with wakes spreading at
+    Kelvin's angle, spray off a fast boat's bow, contrails and navigation
+    lights. Still decoration, not real ships or flights.
+  - **Path-traced photo:** a still picture of the view made by tracing
+    light as it bounces (three-gpu-pathtracer, MIT licence), in its own
+    canvas, getting cleaner pass by pass, to save as a PNG. Its walls are
+    plain (the windows are in the live view).
+  - **Quality:** four levels, one picked for the device (a phone gets a
+    light one), stepping down by itself while frames are slow, with the
+    frames a second measured on the device shown under the switch. The 3D
+    engine loads only when the look is first switched on: the map costs
+    nothing more for anyone who never does. Needs WebGL 2; where the
+    browser gives the map only WebGL 1, it says so and leaves the map as
+    it was.
+
 ## v3.7.51
 
 ### Added

@@ -67,6 +67,11 @@ export const FEATURE_STATUS: FeatureCategory[] = [
       { name: "Live earthquake layer", status: "live", note: "Layers \u2192 Live data. Real USGS feed, last 24 hours or 7 days, sized and coloured by magnitude." },
       { name: "Live weather radar layer", status: "live", note: "Layers \u2192 Live data. Most recent RainViewer precipitation frame as a map overlay." },
       {
+        name: "Realistic look",
+        status: "live",
+        note: "Layers \u2192 Look. Off unless switched on. An HDR sky for the real sun at the place and time (clouds from the weather report), water with planar reflections, textured buildings with soft shadows and ambient occlusion, haze and sun shafts, 3D ships and planes with wakes and contrails, and a colour grade; a path-traced still photo of the view. Needs WebGL 2; phones get a lighter version, and the level steps down by itself when frames are slow.",
+      },
+      {
         name: "Ships & planes (for fun)",
         status: "live",
         note: "On by default; switch it off in Layers \u2192 Just for fun (remembered on the device). Decoration, not real vessels or flights: ships sail only on water and steer clear of land, with foam behind them and, on a computer, ripples in the water; planes cross with shadows and contrails. Tap one.",
