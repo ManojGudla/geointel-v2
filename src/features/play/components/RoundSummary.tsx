@@ -3,6 +3,7 @@ import { Certificate } from "./Certificate";
 import { ACHIEVEMENTS } from "../progress/achievements";
 import type { AppliedRound } from "../progress/applyRound";
 import { buildShareText } from "../share";
+import { track } from "@/services/analytics";
 
 interface Props {
   gameTitle: string;
@@ -32,6 +33,25 @@ interface Props {
   won?: boolean;
   /** What the score column is called on the certificate, e.g. "Runs". */
   scoreLabel?: string;
+  /** Where the shared text's link goes: the game's own page, or a challenge. The site by default. */
+  shareUrl?: string;
+  /** A line before that link asking the reader to play ("Can you beat my 154? ..."). */
+  shareInvite?: string;
+  /** The share button's words when it sends a challenge ("Challenge a friend"). */
+  shareLabel?: string;
+  /** Names the game when a share is counted; the title otherwise. */
+  gameId?: string;
+}
+
+/**
+ * A phone's share sheet, where there is one: it puts the result one tap from
+ * WhatsApp. Only on a touch screen (a coarse pointer): on a desktop the copy
+ * button is the one that always works.
+ */
+function shareSheet(): ((data: { text: string }) => Promise<void>) | null {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function") return null;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function" || !window.matchMedia("(pointer: coarse)").matches) return null;
+  return (data) => navigator.share(data);
 }
 
 /**
@@ -41,20 +61,36 @@ interface Props {
  *
  * The share text is built from what actually happened - no invented ranking,
  * no "you beat 87% of players", because there is no server and therefore no
- * such number. Copying is the only share action: a Web Share sheet that
- * silently does nothing on desktop is worse than a button that always works.
+ * such number. On a desktop, copying is the share action: a Web Share sheet
+ * that silently does nothing there is worse than a button that always works.
+ * On a phone (29 December 2026) the button opens the phone's own share sheet,
+ * and falls back to copying if the sheet fails.
  */
-export function RoundSummary({ gameTitle, headline, detail, score, applied, lines, onPlayAgain, onBackToHub, extraAction, won = true, scoreLabel }: Props) {
+export function RoundSummary({ gameTitle, headline, detail, score, applied, lines, onPlayAgain, onBackToHub, extraAction, won = true, scoreLabel, shareUrl, shareInvite, shareLabel, gameId }: Props) {
   const [copied, setCopied] = useState(false);
+  const sheet = shareSheet();
 
   const unlocked = (applied?.unlockedNow ?? [])
     .map((id) => ACHIEVEMENTS.find((a) => a.id === id))
     .filter((a): a is NonNullable<typeof a> => !!a);
 
   const share = async () => {
-    const text = buildShareText({ gameTitle, headline, score, lines });
+    const text = buildShareText({ gameTitle, headline, score, lines, invite: shareInvite, url: shareUrl });
+    // Counted after it happens, never when the button is pressed: a cancelled share is not a share.
+    const counted = (method: "native" | "clipboard") => track("result_shared", { surface: "game", game: gameId ?? gameTitle, method, invite: !!shareInvite });
+    if (sheet) {
+      try {
+        await sheet({ text });
+        counted("native");
+        return;
+      } catch (error) {
+        // Closing the sheet is a choice, not a failure; anything else falls back to copying.
+        if ((error as Error)?.name === "AbortError") return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(text);
+      counted("clipboard");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
@@ -128,7 +164,7 @@ export function RoundSummary({ gameTitle, headline, detail, score, applied, line
           Play again
         </button>
         <button type="button" className="play-btn" onClick={share}>
-          {copied ? "Copied ✓" : "Copy result"}
+          {copied ? "Copied ✓" : (shareLabel ?? (sheet ? "Share result" : "Copy result"))}
         </button>
         <button type="button" className="play-btn play-btn--quiet" onClick={onBackToHub}>
           All games

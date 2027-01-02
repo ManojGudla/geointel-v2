@@ -14,6 +14,13 @@ export interface ShareInput {
   headline: string;
   score: number;
   lines?: string[];
+  /**
+   * A line asking the reader to do something, just before the link
+   * ("Can you beat my 154? Chase 155 in 5 overs on Normal.").
+   */
+  invite?: string;
+  /** Where the link goes: a game's own page or a challenge link. The site by default. */
+  url?: string;
 }
 
 /**
@@ -41,9 +48,11 @@ export function scoreBar(score: number, max: number): string {
   return "🟩".repeat(filled) + "⬜".repeat(5 - filled);
 }
 
-export function buildShareText({ gameTitle, headline, score, lines }: ShareInput): string {
+export function buildShareText({ gameTitle, headline, score, lines, invite, url }: ShareInput): string {
   const parts = [`maNOWj PLAY: ${gameTitle}`, headline, `Score: ${score.toLocaleString()}`];
   if (lines && lines.length) parts.push("", ...lines);
-  parts.push("", PLAY_URL);
+  parts.push("");
+  if (invite) parts.push(invite);
+  parts.push(url ?? PLAY_URL);
   return parts.join("\n");
 }

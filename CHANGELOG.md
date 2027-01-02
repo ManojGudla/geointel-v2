@@ -1,5 +1,43 @@
 # Changelog
 
+## v3.7.48
+
+Cricket Arena, 29 December 2026: challenge a friend, a share sheet on
+phones, the result text out of the throw's way, and counting what the new
+game pages bring in.
+
+### Added
+- **Challenge a friend.** After an innings you batted, the result screen's
+  button is "Challenge a friend". It sends your result with a line such as
+  "Can you beat my 154? Chase 155 in 5 overs on Normal." and a link
+  (/play/cricket?chase=155&overs=5&level=normal). The link opens Cricket
+  Arena with the challenge on the menu: take it and you go straight into
+  that chase, in its overs and on its level, without changing your own
+  saved choices. A chase you faced passes on its target; an innings with no
+  target, or a match where you batted first, passes on one more than your
+  score. Win by wickets, lose by runs, or tie on the score; "Try the
+  challenge again" after a loss or a tie. A challenge left half-played
+  resumes with its target. Nothing is stored anywhere but the link, and a
+  link that doesn't add up (overs outside 2 to 20, a target no innings
+  could make) offers nothing.
+- **Counting what links bring in** (Google Analytics, only for visitors who
+  allowed it): a game opened from a /play link, a challenge link opened,
+  taken and played to the end, and every shared result, with how it was
+  shared.
+
+### Changed
+- **A shared cricket result links to Cricket Arena**, not the map's home
+  page, so whoever taps it lands in the game.
+- **The share button opens the phone's share sheet** on a phone (WhatsApp
+  is one tap away), in every game, and copies the result if the sheet
+  fails. On a computer it copies, as before. A share is counted only once
+  it has happened.
+- **The result text moves out of the throw's way.** When the fielder throws
+  the ball back to the keeper, "1 RUN" moves to the top of the picture and
+  shrinks once it has been read (the top corner on a phone), in 2D and 3D,
+  so the throw is seen all the way in.
+- The Cricket Arena page says you can challenge a friend.
+
 ## v3.7.47
 
 Cricket Arena, 28 December 2026: the director's close-up for milestones,

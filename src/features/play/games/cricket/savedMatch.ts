@@ -1,6 +1,7 @@
 import type { ArenaMode, InningsSummary, Scorecard, Toss } from "./arena";
 import type { Ground, Pitch, Weather } from "./prefs";
 import type { Difficulty, MatchState } from "./timing";
+import { isChallenge, type Challenge } from "./challenge";
 
 /**
  * A match left half-played (19 December 2026: "there is no resume button"):
@@ -25,6 +26,8 @@ export interface SavedMatch {
   toss: Toss | null;
   /** The pitch and the sky it started with (absent on matches saved before 20 December 2026). */
   conditions?: { pitch: Pitch; weather: Weather; ground?: Ground };
+  /** A challenge from a link being chased (29 December 2026): the innings is the whole match. */
+  challenge?: Challenge;
 }
 
 const KEY = "manowj.cricket.saved.v1";
@@ -61,6 +64,8 @@ export function loadMatch(now = Date.now()): SavedMatch | null {
     if (!state) return null;
     // A finished innings that ends the match isn't half-played.
     if (state.ballsBowled === 0 && state.runs === 0 && m.innings === 0) return null;
+    // A challenge that no longer adds up is dropped with the match, not chased with a wrong target.
+    if (m.challenge !== undefined && !isChallenge(m.challenge)) return null;
     return { ...m, state };
   } catch {
     return null;

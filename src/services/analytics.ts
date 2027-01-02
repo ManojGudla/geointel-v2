@@ -73,6 +73,10 @@ export type AnalyticsEvent =
   | "game_started"
   | "games_nudge_shown"
   | "games_nudge_clicked"
+  // Cricket Arena's challenge links (29 December 2026): opened, taken, played to the end
+  | "challenge_opened"
+  | "challenge_accepted"
+  | "challenge_finished"
   // Trust and feedback
   | "feedback_submitted"
   | "data_issue_reported";
