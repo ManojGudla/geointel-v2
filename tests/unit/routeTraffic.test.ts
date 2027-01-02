@@ -110,9 +110,9 @@ describe("a driving route with live traffic (MOCK TomTom)", () => {
     expect(route.liveTraffic).toMatchObject({ delaySeconds: 780, withoutTrafficSeconds: 1320 });
     expect(Number.isNaN(Date.parse((route.liveTraffic as { checkedAt: string }).checkedAt))).toBe(false);
     expect(route.alternatives).toBe(1);
-    expect(route.options.map((o) => [o.summary, o.trafficDelaySeconds])).toEqual([
-      ["Fastest", 780],
-      ["5 min slower · 1.4 km longer", 300],
+    expect(route.options.map((o) => [o.summary, o.trafficDelaySeconds, o.withoutTrafficSeconds])).toEqual([
+      ["Fastest", 780, 1320],
+      ["5 min slower · 1.4 km longer", 300, 2100],
     ]);
     // Each step: from this manoeuvre to the next, with its own point, in the words and arrows the app uses.
     expect(route.steps).toEqual([

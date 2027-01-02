@@ -127,8 +127,10 @@ interface OptionOut {
   geometry: Array<[number, number]>;
   steps: Array<{ instruction: string; distanceMeters: number; durationSeconds: number; location: [number, number]; type: string; modifier?: string }>;
   summary: string;
-  /** With live traffic only: the seconds the traffic now adds to this route. */
+  /** With live traffic only: the seconds jams and incidents on the roads now add to this route. */
   trafficDelaySeconds?: number;
+  /** With live traffic only: the same route with empty roads, when TomTom gives it. */
+  withoutTrafficSeconds?: number | null;
 }
 
 /**
@@ -226,6 +228,7 @@ const handler: ApiHandler = async (req, res) => {
         steps: option.steps,
         summary: summarise(option, index, primary),
         trafficDelaySeconds: option.trafficDelaySeconds,
+        withoutTrafficSeconds: option.withoutTrafficSeconds,
       }));
       return ok(res, {
         route: {

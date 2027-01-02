@@ -437,19 +437,39 @@ describe("the time left, step by step", () => {
 
 describe("saying whether the time has the traffic in it", () => {
   const at = "2027-01-02T05:12:00.000Z";
+  const live = { source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 0, withoutTrafficSeconds: 1047 } };
 
-  it("with live traffic: how much it adds now, or that it is moving freely", () => {
-    expect(trafficLine({ source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 780, withoutTrafficSeconds: 1320 } }, { trafficDelaySeconds: 780 }, "car")).toMatch(/^Includes 13 min of traffic delay right now \(TomTom, .+\)\.$/);
-    expect(trafficLine({ source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 20, withoutTrafficSeconds: 600 } }, { trafficDelaySeconds: 20 }, "car")).toMatch(/^Traffic is moving freely on this route right now/);
+  /*
+    Changed 2 January 2027, after the first live check: HITEC City to
+    Punjagutta at midday came back at 22 min, 5 min more than on empty
+    roads, with no jams. The first wording spoke only of jams and said
+    "moving freely" over that time. TomTom's time has the usual traffic for
+    the hour in it as well as any jams, so the line says both.
+  */
+  it("says how much the traffic adds against empty roads, as on the first live check", () => {
+    expect(trafficLine(live, { durationSeconds: 1332, withoutTrafficSeconds: 1047, trafficDelaySeconds: 0 }, "car")).toMatch(/^Includes about 5 min for traffic, against empty roads \(TomTom, .+\)\.$/);
   });
 
-  it("the option's own delay when an alternative is picked", () => {
-    expect(trafficLine({ source: "TomTom (live traffic)", liveTraffic: { checkedAt: at, delaySeconds: 780, withoutTrafficSeconds: 1320 } }, { trafficDelaySeconds: 300 }, "car")).toMatch(/^Includes 5 min/);
+  it("and how much of it is jams or incidents, when there are any", () => {
+    expect(trafficLine(live, { durationSeconds: 2100, withoutTrafficSeconds: 1320, trafficDelaySeconds: 480 }, "car")).toMatch(/^Includes about 13 min for traffic, against empty roads, 8 min of it from jams or incidents right now \(TomTom, .+\)\.$/);
   });
 
-  it("without it, for driving, that the time is free-flow; for walking and cycling, nothing about traffic", () => {
-    expect(trafficLine({ source: "routing.openstreetmap.de" }, {}, "car")).toMatch(/^Free-flow time/);
-    expect(trafficLine({ source: "routing.openstreetmap.de" }, {}, "walk")).toBe("Walking time at a steady pace.");
-    expect(trafficLine({ source: "routing.openstreetmap.de" }, {}, "bike")).toBe("Cycling time at a steady pace.");
+  it("says the roads are clear only when the time is the empty-roads time", () => {
+    expect(trafficLine(live, { durationSeconds: 600, withoutTrafficSeconds: 590, trafficDelaySeconds: 0 }, "car")).toMatch(/^Traffic is moving freely on this route right now \(TomTom, .+\)\.$/);
+  });
+
+  it("without an empty-roads time, the jams alone", () => {
+    expect(trafficLine(live, { durationSeconds: 900, withoutTrafficSeconds: null, trafficDelaySeconds: 300 }, "car")).toMatch(/^Includes 5 min of delay from jams or incidents right now/);
+  });
+
+  it("the picked option's own figures, not the fastest route's", () => {
+    expect(trafficLine(live, { durationSeconds: 1778, withoutTrafficSeconds: 1500, trafficDelaySeconds: 0 }, "car")).toMatch(/^Includes about 5 min for traffic/);
+  });
+
+  it("without live traffic, for driving, that the time is free-flow; for walking and cycling, nothing about traffic", () => {
+    const free = { durationSeconds: 900 };
+    expect(trafficLine({ source: "routing.openstreetmap.de" }, free, "car")).toMatch(/^Free-flow time/);
+    expect(trafficLine({ source: "routing.openstreetmap.de" }, free, "walk")).toBe("Walking time at a steady pace.");
+    expect(trafficLine({ source: "routing.openstreetmap.de" }, free, "bike")).toBe("Cycling time at a steady pace.");
   });
 });
