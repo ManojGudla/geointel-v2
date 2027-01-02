@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.7.51
+
+### Fixed
+- **The traffic line under a driving time says what the time includes.**
+  On the first live check of v3.7.49 (HITEC City to Punjagutta at midday)
+  TomTom's time was 22 min against 17 min on empty roads, with no jams, and
+  the line said "Traffic is moving freely on this route right now". TomTom's
+  time has two kinds of traffic in it: the usual traffic for the hour, and
+  the delay from jams or incidents on the roads now. The line spoke only of
+  the second. It now says how much the traffic adds against empty roads, and
+  how much of it is jams or incidents ("Includes about 13 min for traffic,
+  against empty roads, 8 min of it from jams or incidents right now"), for
+  the option picked. "Moving freely" is said only when the time is the
+  empty-roads time.
+
 ## v3.7.50
 
 3D buildings, 2 January 2027: towers drawn from their parts, and a way to
