@@ -370,9 +370,9 @@ function addOverlaySources(map: MapLibreMap) {
          */
         "fill-extrusion-color": buildingColorExpression() as maplibregl.ExpressionSpecification,
         "fill-extrusion-height": ["get", "heightMeters"],
-        // Slightly lifted off the ground so the base edge reads as a wall
-        // rather than the buildings looking painted onto the basemap.
-        "fill-extrusion-base": 0,
+        // A raised part of a building (a tower's upper floors, a walkway) starts at its own bottom
+        // (2 January 2027); everything else stands on the ground.
+        "fill-extrusion-base": ["coalesce", ["get", "baseMeters"], 0],
         // Higher than before: at 0.85 the basemap showed through the walls
         // and every block looked like tinted glass.
         "fill-extrusion-opacity": 0.94,

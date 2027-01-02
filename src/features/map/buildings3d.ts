@@ -14,7 +14,8 @@ export function buildingsToGeoJSON(buildings: BuildingDto[]): GeoJSON.FeatureCol
       id: b.id,
       // Courtyards are holes in the footprint, so they stay open in 3D.
       geometry: { type: "Polygon", coordinates: [b.polygon, ...(b.holes ?? [])] },
-      properties: { heightMeters: b.heightMeters, heightIsEstimated: b.heightIsEstimated, name: b.name ?? null },
+      // baseMeters: a raised part's bottom (a tower's upper floors, a walkway), 0 on the ground.
+      properties: { heightMeters: b.heightMeters, heightIsEstimated: b.heightIsEstimated, baseMeters: b.baseMeters ?? 0, name: b.name ?? null },
     })),
   };
 }

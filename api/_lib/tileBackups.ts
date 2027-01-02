@@ -148,6 +148,8 @@ export interface TileFootprint {
   holes?: Array<Array<[number, number]>>;
   heightMeters: number;
   heightIsEstimated: boolean;
+  /** A raised part's bottom, in metres. */
+  baseMeters?: number;
   areaM2: number;
 }
 
@@ -199,6 +201,8 @@ export async function buildingsFromTiles(box: LonLatBox): Promise<{ buildings: T
       ...(b.holes.length ? { holes: b.holes.map(round6) } : {}),
       heightMeters: Math.max(1, height),
       heightIsEstimated: height === 5,
+      // The bottom of a raised part, as the tiles carry it (the tiles already draw parts instead of their outlines).
+      ...(b.renderMinHeight && b.renderMinHeight > 0 && b.renderMinHeight < height ? { baseMeters: b.renderMinHeight } : {}),
       areaM2: ringAreaM2(b.outer) - b.holes.reduce((sum, h) => sum + ringAreaM2(h), 0),
     };
   });
