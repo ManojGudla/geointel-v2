@@ -16,6 +16,7 @@ vi.mock("@/services/route", () => ({
   }),
 }));
 
+import { fetchRoute } from "@/services/route";
 import { useNavigation, WEAK_SIGNAL } from "../../src/features/routing/navigation/useNavigation";
 import { useNavigationStore } from "../../src/features/routing/navigation/navStore";
 import { useRouteStore } from "../../src/stores/routeStore";
@@ -145,5 +146,43 @@ describe("a live trip", () => {
     await flush();
     expect(useNavigationStore.getState().state).toBe("navigating");
     expect(useRouteStore.getState().from).toEqual(start);
+  });
+});
+
+/*
+  2 January 2027: a new route on the move starts the way you are going, so it
+  does not begin on the other carriageway of a divided road with "make a
+  U-turn". MOCK: the GPS and the router are fakes, as above.
+*/
+describe("a reroute on the move", () => {
+  function moving(lat: number, lon: number, heading: number | null, speed: number | null) {
+    act(() => gps.ok!({ coords: { latitude: lat, longitude: lon, accuracy: 8, heading, speed, altitude: null, altitudeAccuracy: null }, timestamp: Date.now() } as unknown as GeolocationPosition));
+  }
+
+  it("asks for the new route in the direction of travel", async () => {
+    await startTrip();
+    moving(17.381, 78.48, 0, 9);
+    routes.next.push(async () => line(17.385));
+    for (let i = 0; i < 3; i++) moving(17.385, 78.4828, 90, 9);
+    await flush();
+    // A new route was asked for (the first call was the trip's own route)...
+    expect(routes.calls).toBe(2);
+    expect(useNavigationStore.getState().rerouteCount).toBe(1);
+    // ...from where you are, the way you are going.
+    expect(useRouteStore.getState().from).toMatchObject({ name: "Current location", heading: 90 });
+    const call = vi.mocked(fetchRoute).mock.calls.at(-1)!;
+    expect(call[4], "the heading goes with the request").toBe(90);
+  });
+
+  it("leaves the heading out when standing still: a parked phone's heading is noise", async () => {
+    await startTrip();
+    moving(17.381, 78.48, null, null);
+    routes.next.push(async () => line(17.385));
+    for (let i = 0; i < 3; i++) moving(17.385, 78.4828, 200, 0.2);
+    await flush();
+    expect(routes.calls).toBe(2);
+    expect(useRouteStore.getState().from).toMatchObject({ name: "Current location" });
+    expect(useRouteStore.getState().from).not.toHaveProperty("heading");
+    expect(vi.mocked(fetchRoute).mock.calls.at(-1)![4]).toBeUndefined();
   });
 });

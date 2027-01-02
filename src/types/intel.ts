@@ -74,6 +74,8 @@ export interface RouteOption {
   steps: RouteStep[];
   /** A short reason this option differs, e.g. "6 min slower · 3.2 km shorter". */
   summary: string;
+  /** With live traffic only (TomTom): the seconds the traffic now adds to this option. */
+  trafficDelaySeconds?: number;
 }
 
 export interface RouteResult {
@@ -88,6 +90,19 @@ export interface RouteResult {
   options: RouteOption[];
   /** Set when the route is a stand-in (walking or cycling times along driving roads), saying so. */
   note?: string;
+  /**
+   * Set when the times include the traffic on the roads now (driving, from
+   * TomTom, since 2 January 2027). Absent: the times are free-flow, as if
+   * the roads were empty, and the app says so.
+   */
+  liveTraffic?: {
+    /** When TomTom planned it (ISO 8601). */
+    checkedAt: string;
+    /** Seconds the traffic adds to the fastest route. */
+    delaySeconds: number;
+    /** The fastest route with empty roads, when TomTom gives it. */
+    withoutTrafficSeconds: number | null;
+  };
 }
 
 export type NearbyCategory =

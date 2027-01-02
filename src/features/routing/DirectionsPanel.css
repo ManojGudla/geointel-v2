@@ -360,6 +360,18 @@
   color: var(--color-text-muted);
 }
 
+/* Whether the time has the traffic in it (2 January 2027). */
+.directions-panel__traffic {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.directions-panel__traffic--live {
+  color: var(--color-text);
+}
+
 .directions-panel__options {
   display: flex;
   flex-direction: column;

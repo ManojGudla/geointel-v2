@@ -16,7 +16,7 @@ import { useNavigationStore } from "./navigation/navStore";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import { reverseGeocode } from "@/services/geocode";
 import { useUiStore } from "@/stores/uiStore";
-import type { RouteMode } from "@/types/intel";
+import type { RouteMode, RouteOption, RouteResult } from "@/types/intel";
 import "./DirectionsPanel.css";
 
 const MODES: Array<{ id: RouteMode; label: string; icon: string }> = [
@@ -41,6 +41,30 @@ const MODES: Array<{ id: RouteMode; label: string; icon: string }> = [
 /** A route point's country, when it is a geocoded place. */
 function countryOf(point: RoutePoint | null): string | undefined {
   return point && "address" in point ? point.address.countryCode : undefined;
+}
+
+/** "10:42 am", in the reader's own clock. */
+function clockTime(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * What the time includes, in one line (2 January 2027). With TomTom's live
+ * traffic: how much the traffic adds now, or that the roads are clear.
+ * Without it, for driving: that the time is free-flow. Walking and cycling
+ * are not slowed by traffic, so they say nothing about it.
+ */
+export function trafficLine(route: Pick<RouteResult, "liveTraffic" | "source">, option: Pick<RouteOption, "trafficDelaySeconds">, mode: RouteMode): string {
+  if (route.liveTraffic) {
+    const delay = option.trafficDelaySeconds ?? route.liveTraffic.delaySeconds;
+    const when = clockTime(route.liveTraffic.checkedAt);
+    return delay >= 60
+      ? `Includes ${formatDuration(delay)} of traffic delay right now (TomTom, ${when}).`
+      : `Traffic is moving freely on this route right now (TomTom, ${when}).`;
+  }
+  if (mode === "car") return "Free-flow time: live traffic could not be added this time, so the roads are taken as empty.";
+  return mode === "walk" ? "Walking time at a steady pace." : "Cycling time at a steady pace.";
 }
 
 export function DirectionsPanel() {
@@ -105,6 +129,8 @@ export function DirectionsPanel() {
   const route = query.data;
   const options = route?.options ?? [];
   const option = options[selectedOption] ?? options[0];
+  // The times have the traffic on the roads in them (TomTom), rather than empty roads.
+  const live = !!route?.liveTraffic;
   const steps = option?.steps ?? [];
 
   const bothSet = !!from && !!to;
@@ -210,6 +236,11 @@ export function DirectionsPanel() {
             </div>
             <span className="directions-panel__eta">Arrive around {arrivalTime(option.durationSeconds)}</span>
           </div>
+          {/* Whether the time above has the traffic in it: said every time, because a time that
+              looks traffic-aware and isn't is the one number a driver should not trust. */}
+          <p className={`directions-panel__traffic${live ? " directions-panel__traffic--live" : ""}`} role="note">
+            {trafficLine(route, option, mode)}
+          </p>
 
           {options.length > 1 && (
             <div className="directions-panel__options" role="group" aria-label="Route options">
@@ -256,8 +287,12 @@ export function DirectionsPanel() {
             {navActive ? "Navigating…" : "▶ Start navigation"}
           </button>
           <p className="directions-panel__start-note">
-            Uses your device&apos;s location to follow the route and re-route if you go off course. Times are free-flow
-            estimates. Live traffic isn&apos;t available from a free routing provider, so it isn&apos;t included.
+            Uses your device&apos;s location to follow the route and re-route if you go off course.{" "}
+            {live
+              ? "The time left is worked out from the traffic on the roads when the route was planned, and a new route brings it up to date."
+              : mode === "car"
+                ? "Times are free-flow estimates, as if the roads were empty."
+                : "Times are at a steady pace; traffic does not change them."}
           </p>
 
           {steps.length > 0 && (
@@ -311,7 +346,9 @@ export function DirectionsPanel() {
             </p>
           )}
           <p className="directions-panel__source">
-            Route from {route.source} · OpenStreetMap data. Live traffic is not included.
+            {live
+              ? `Route, times and traffic from TomTom, checked at ${clockTime(route.liveTraffic!.checkedAt)}.`
+              : `Route from ${route.source} · OpenStreetMap data.${mode === "car" ? " Live traffic is not included." : ""}`}
           </p>
 
           {from && to && (

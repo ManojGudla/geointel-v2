@@ -48,7 +48,7 @@ export const REQUEST_FACTS: Fact[] = [
   {
     claim: "Map data comes from public sources, through this app",
     detail:
-      "Place names come from OpenStreetMap/Nominatim, features from Overpass, routes from OSRM, weather from Open-Meteo, earthquakes from USGS, satellite imagery from Esri and NASA. Requests go through this app's own API rather than straight from your browser, so those providers never see your browser or IP.",
+      "Place names come from OpenStreetMap/Nominatim, features from Overpass, routes from OSRM and, for driving with live traffic, TomTom (which receives the trip's start and end points, and the direction you are moving when navigation asks for a new route), live traffic from TomTom, weather from Open-Meteo, earthquakes from USGS, satellite imagery from Esri and NASA. Requests go through this app's own API rather than straight from your browser, so those providers never see your browser or IP.",
     where: "api/_routes/ (every provider is called server-side)",
   },
   {

@@ -197,7 +197,11 @@ export const FEATURE_STATUS: FeatureCategory[] = [
       { name: "Bus search (redBus and AbhiBus in India; FlixBus, Greyhound, 12Go or Rome2rio abroad)", status: "live" },
       { name: "Movie tickets (BookMyShow and District in India; Google showtimes or Fandango abroad)", status: "live" },
       { name: "Hotel search (Booking.com, Google Hotels)", status: "live" },
-      { name: "Real-time traffic-aware ETA", status: "planned" },
+      {
+        name: "Real-time traffic-aware ETA",
+        status: "live",
+        note: "Driving only, since 2 January 2027: routes, times and the traffic delay come from TomTom with the traffic on the roads now, and navigation's new routes start the way you are going. When TomTom cannot answer (its 2,500 free routes a day used up, or the service down), driving falls back to OSRM's free-flow times and the Directions panel says so. Walking and cycling times do not depend on traffic.",
+      },
       { name: "Multi-stop route planning", status: "planned" },
       { name: "Offline turn-by-turn navigation", status: "planned" },
       { name: "EV-aware route planning", status: "planned" },
