@@ -1,0 +1,49 @@
+/* The realistic look's settings, under its switch in Layers. */
+.realism-panel__settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.realism-panel__field {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.realism-panel__field select {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.realism-panel__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.realism-panel__photo {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.realism-panel__photo:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
