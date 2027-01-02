@@ -7,6 +7,8 @@ import { rippleTileZoom } from "../WaterRipples";
 import { disturbWater } from "../waterBus";
 import { SHIP_MIN_ZOOM, startMapLife, type LifeStatus } from "./engine";
 import { useMapLifeStore } from "./lifeStore";
+import { setActiveLife } from "./lifeRegistry";
+import { useRealismStore } from "../realism/realismStore";
 import "./MapLife.css";
 
 /**
@@ -66,6 +68,8 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
   const asked = useMapLifeStore((s) => s.asked);
   const motion = useMotionPreference();
   const night = useMapStore((s) => s.basemap === "dark");
+  // With the realistic look drawing them in 3D, the flat drawings stay (invisible) only to be tapped.
+  const realistic = useRealismStore((s) => s.enabled && s.status.phase === "on");
   // What it takes to see a ship from here: zoom in, find some water, or nothing.
   const [status, setStatus] = useState<LifeStatus>("ok");
 
@@ -83,7 +87,9 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
       random: Math.random,
       onStatus: setStatus,
     });
+    setActiveLife(life);
     return () => {
+      setActiveLife(null);
       life.stop();
       setStatus("ok");
     };
@@ -93,7 +99,7 @@ export default function MapLife({ mapRef, ready }: { mapRef: RefObject<MapLibreM
   if (!on) return null;
   return (
     <>
-      <div ref={layerRef} className={`map-life${night ? " map-life--night" : ""}`} aria-hidden="true">
+      <div ref={layerRef} className={`map-life${night ? " map-life--night" : ""}${realistic ? " map-life--realistic" : ""}`} aria-hidden="true">
         <canvas ref={canvasRef} className="map-life__trails" />
       </div>
       {/* 18 December 2026: "ships not coming". Ships only sail on water, so say where to look. */}

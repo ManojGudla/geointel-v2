@@ -2,6 +2,7 @@ import { useMapStore } from "@/stores/mapStore";
 import { useShow3D } from "./useShow3D";
 import { useBuildings3D, MIN_ZOOM_FOR_3D_BUILDINGS } from "./useBuildings3D";
 import { BUILDING_HEIGHT_RAMP } from "./buildings3d";
+import { useRealismStore } from "./realism/realismStore";
 import "./Buildings3DStatus.css";
 
 /**
@@ -33,6 +34,8 @@ export function Buildings3DStatus() {
   // single request rather than fetching this heavy query twice.
   const query = useBuildings3D(bbox, zoom, is3D);
 
+  // The realistic look draws the buildings with windows instead of the height colours (realism/).
+  const realistic = useRealismStore((s) => s.enabled && s.status.phase === "on");
   const tooFarOut = zoom < MIN_ZOOM_FOR_3D_BUILDINGS;
   const count = query.data?.length ?? 0;
 
@@ -64,13 +67,15 @@ export function Buildings3DStatus() {
     action = { label: "Load the rest", run: () => void query.refetch() };
   } else {
     tone = "ok";
-    message = `${count.toLocaleString()} buildings. Coloured by height. Heights come from OpenStreetMap where tagged, and are estimated by building type where they aren't.`;
+    message = realistic
+      ? `${count.toLocaleString()} buildings, drawn by the realistic look with windows and shadows instead of height colours. Heights come from OpenStreetMap where tagged, and are estimated by building type where they aren't.`
+      : `${count.toLocaleString()} buildings. Coloured by height. Heights come from OpenStreetMap where tagged, and are estimated by building type where they aren't.`;
   }
 
   return (
     <div className={`buildings-status buildings-status--${tone}`}>
       <p className="buildings-status__text">{message}</p>
-      {is3D && count > 0 && (
+      {is3D && count > 0 && !realistic && (
         <div className="buildings-status__legend" aria-label="Building height colours">
           {BUILDING_HEIGHT_RAMP.map(([metres, colour]) => (
             <span key={metres} className="buildings-status__swatch">

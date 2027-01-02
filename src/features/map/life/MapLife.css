@@ -182,3 +182,18 @@
     display: none;
   }
 }
+
+/*
+  The realistic look draws the ships and planes in 3D (realism/life3d.ts).
+  The flat drawings stay where they are, unseen, so a tap still finds them;
+  their wakes and contrails are drawn in 3D too.
+*/
+.map-life--realistic .life-ship,
+.map-life--realistic .life-plane,
+.map-life--realistic .life-plane-shadow {
+  opacity: 0 !important;
+}
+
+.map-life--realistic .map-life__trails {
+  display: none;
+}
