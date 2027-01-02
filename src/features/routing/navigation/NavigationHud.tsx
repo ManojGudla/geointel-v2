@@ -1,8 +1,11 @@
+import { useEffect, useMemo } from "react";
 import { useNavigationStore } from "./navStore";
 import { useNavigation } from "./useNavigation";
 import { useRouteStore } from "@/stores/routeStore";
 import { useRoute } from "../useRoute";
-import { announceDistance } from "./navMath";
+import { announceDistance, routeLengthMeters, type Coord } from "./navMath";
+import { ROAD_ISSUE_ICON, nextIssueAhead, useRouteIssues } from "../useRouteIssues";
+import { useRoadIssuesStore } from "../roadIssuesStore";
 import { arrivalTime, formatDuration, turnIcon } from "../turnIcon";
 import { formatDistance } from "@/features/map/geo";
 import { useUiStore } from "@/stores/uiStore";
@@ -44,6 +47,24 @@ export function NavigationHud() {
   const steps = option?.steps ?? [];
   const step = steps[currentStep];
   const nextStep = steps[currentStep + 1];
+
+  /*
+    Road problems on the route during the trip (2 January 2027: "realtime
+    traffic blockage ... need to show"). The Directions panel listed them
+    and drew them on the map, but it closes when navigation starts, and its
+    list and the map's red and amber stretches went with it. The banner now
+    asks for them itself (the same answer the panel had, asked again every
+    two minutes), keeps them on the map, and says the next one ahead.
+  */
+  const onTrip = state === "navigating" || state === "rerouting" || state === "locating";
+  const geometry = option?.geometry as Coord[] | undefined;
+  const { query: issuesQuery } = useRouteIssues(geometry, { enabled: onTrip, refetchMs: 2 * 60 * 1000 });
+  const setIssues = useRoadIssuesStore((s) => s.setIssues);
+  useEffect(() => {
+    if (onTrip && issuesQuery.data) setIssues(issuesQuery.data.issues);
+  }, [onTrip, issuesQuery.data, setIssues]);
+  const routeLength = useMemo(() => (geometry && geometry.length > 1 ? routeLengthMeters(geometry) : 0), [geometry]);
+  const ahead = onTrip && geometry && issuesQuery.data ? nextIssueAhead(issuesQuery.data.issues, Math.max(0, routeLength - metresRemaining), geometry) : null;
 
   if (state === "idle") return null;
 
@@ -135,6 +156,14 @@ export function NavigationHud() {
           )}
         </div>
 
+        {ahead && state === "navigating" && (
+          <p className={`nav-hud__issue${ahead.live ? " nav-hud__issue--live" : ""}`} role="status">
+            <span aria-hidden="true">{ROAD_ISSUE_ICON[ahead.kind]}</span> {ahead.title}{" "}
+            {ahead.aheadMeters < 25 ? "here" : announceDistance(ahead.aheadMeters).replace(/^In /, "in ")}
+            {ahead.delaySeconds ? `, adds about ${Math.max(1, Math.round(ahead.delaySeconds / 60))} min` : ""}
+            {ahead.live ? "" : " (mapped as being built, not live)"}
+          </p>
+        )}
         {poorAccuracy && (
           <p className="nav-hud__accuracy">
             Your position is only accurate to about {Math.round(accuracyMeters!)} m right now. The marker may wander.

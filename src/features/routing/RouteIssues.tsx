@@ -1,21 +1,9 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { fetchRoadIssues, type RoadIssue } from "@/services/roadIssues";
 import { formatDistance } from "@/features/map/geo";
 import { useUiStore } from "@/stores/uiStore";
 import { useRoadIssuesStore } from "./roadIssuesStore";
+import { ROAD_ISSUE_ICON as ICON, useRouteIssues } from "./useRouteIssues";
 import "./RouteIssues.css";
-
-const ICON: Record<RoadIssue["kind"], string> = {
-  closed: "⛔",
-  "lane-closed": "🚧",
-  works: "🚧",
-  accident: "💥",
-  jam: "🚗",
-  flooding: "🌊",
-  hazard: "⚠️",
-  construction: "🏗️",
-};
 
 /**
  * Road problems on the route shown (17 December 2026: "it need to show road
@@ -28,14 +16,8 @@ const ICON: Record<RoadIssue["kind"], string> = {
 export function RouteIssues({ geometry }: { geometry: Array<[number, number]> | undefined }) {
   const units = useUiStore((s) => s.units);
   const setIssues = useRoadIssuesStore((s) => s.setIssues);
-  const key = geometry && geometry.length >= 2 ? `${geometry.length}:${geometry[0]!.join(",")}:${geometry.at(-1)!.join(",")}:${geometry[Math.floor(geometry.length / 2)]!.join(",")}` : null;
-  const query = useQuery({
-    queryKey: ["road-issues", key],
-    queryFn: ({ signal }) => fetchRoadIssues(geometry!, signal),
-    enabled: !!key,
-    staleTime: 2 * 60 * 1000,
-    retry: 1,
-  });
+  // Shared with the navigation banner (useRouteIssues.ts): one answer for the same route.
+  const { key, query } = useRouteIssues(geometry);
 
   // The map draws what this lists; nothing when the route goes.
   useEffect(() => {
