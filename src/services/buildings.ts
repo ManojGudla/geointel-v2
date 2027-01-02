@@ -10,6 +10,10 @@ export interface BuildingDto {
   /** Metres from the ground to the bottom of a raised part (a tower's upper floors, a walkway). Absent: on the ground. */
   baseMeters?: number;
   name?: string;
+  /** What OpenStreetMap says it is (apartments, office, house...), where mapped. */
+  kind?: string;
+  /** building:levels, where mapped. */
+  levels?: number;
 }
 
 export interface Bbox {

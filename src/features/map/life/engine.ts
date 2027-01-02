@@ -102,7 +102,7 @@ export const MAX_SHIPS = 6;
 export const SHIP_MIN_ZOOM = 12;
 /** Pixels of sailing between points of the wake's track. */
 const FOAM_SPACING_PX = 4;
-const FOAM_LIFE_MS = 4200;
+export const FOAM_LIFE_MS = 4200;
 /** A ship that cannot move for this long fades away (a new one comes where there is water). */
 const STUCK_MS = 1500;
 const LEAVE_MS = 700;

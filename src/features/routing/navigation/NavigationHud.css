@@ -152,6 +152,19 @@
   color: var(--color-text-muted);
 }
 
+/* The next road problem ahead on the route, during a trip (2 January 2027). */
+.nav-hud__issue {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.nav-hud__issue--live {
+  font-weight: 600;
+}
+
 /* Problem and arrival states share one compact card. */
 .nav-hud--problem,
 .nav-hud--arrived {

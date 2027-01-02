@@ -50,18 +50,35 @@ function clockTime(iso: string): string {
 }
 
 /**
- * What the time includes, in one line (2 January 2027). With TomTom's live
- * traffic: how much the traffic adds now, or that the roads are clear.
- * Without it, for driving: that the time is free-flow. Walking and cycling
- * are not slowed by traffic, so they say nothing about it.
+ * What the time includes, in one line (2 January 2027). Without live
+ * traffic, for driving: that the time is free-flow. Walking and cycling are
+ * not slowed by traffic, so they say nothing about it.
+ *
+ * With TomTom's live traffic, TomTom's time has two kinds of traffic in it:
+ * the usual traffic for the hour, and the delay from jams and incidents on
+ * the roads now (its "traffic delay"). The first version of this line
+ * (v3.7.49) spoke only of the second, so on the first live check, HITEC City
+ * to Punjagutta at midday, it said "traffic is moving freely" over a time of
+ * 22 min that was 5 min more than the same drive on empty roads. Now it says
+ * how much the traffic adds against empty roads, and how much of that is
+ * jams or incidents, when any.
  */
-export function trafficLine(route: Pick<RouteResult, "liveTraffic" | "source">, option: Pick<RouteOption, "trafficDelaySeconds">, mode: RouteMode): string {
+export function trafficLine(
+  route: Pick<RouteResult, "liveTraffic" | "source">,
+  option: Pick<RouteOption, "trafficDelaySeconds" | "durationSeconds" | "withoutTrafficSeconds">,
+  mode: RouteMode
+): string {
   if (route.liveTraffic) {
-    const delay = option.trafficDelaySeconds ?? route.liveTraffic.delaySeconds;
     const when = clockTime(route.liveTraffic.checkedAt);
-    return delay >= 60
-      ? `Includes ${formatDuration(delay)} of traffic delay right now (TomTom, ${when}).`
-      : `Traffic is moving freely on this route right now (TomTom, ${when}).`;
+    const jams = option.trafficDelaySeconds ?? route.liveTraffic.delaySeconds;
+    const emptyRoads = option.withoutTrafficSeconds ?? null;
+    const traffic = emptyRoads !== null ? option.durationSeconds - emptyRoads : null;
+    if (traffic !== null && traffic >= 60) {
+      const fromJams = jams >= 60 ? `, ${formatDuration(Math.min(jams, traffic))} of it from jams or incidents right now` : "";
+      return `Includes about ${formatDuration(traffic)} for traffic, against empty roads${fromJams} (TomTom, ${when}).`;
+    }
+    if (jams >= 60) return `Includes ${formatDuration(jams)} of delay from jams or incidents right now (TomTom, ${when}).`;
+    return `Traffic is moving freely on this route right now (TomTom, ${when}).`;
   }
   if (mode === "car") return "Free-flow time: live traffic could not be added this time, so the roads are taken as empty.";
   return mode === "walk" ? "Walking time at a steady pace." : "Cycling time at a steady pace.";

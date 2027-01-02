@@ -56,6 +56,7 @@ import { useIntelTabStore } from "@/stores/intelTabStore";
 import { setMapSnapshotSource, snapshotOf } from "./mapSnapshot";
 import { useRoadIssuesStore } from "@/features/routing/roadIssuesStore";
 import type { RoadIssue } from "@/services/roadIssues";
+import { useRealismLayer } from "./realism/useRealismLayer";
 
 // How long before we stop pretending everything is normal. Under a second is
 // a normal load on a decent connection; past SLOW_AFTER_MS the user deserves
@@ -85,6 +86,8 @@ const NAV_LAYER_ACCURACY = "geointel-nav-accuracy";
 const NAV_LAYER_PUCK = "geointel-nav-puck";
 const BUILDINGS_SOURCE = "geointel-buildings-3d";
 const BUILDINGS_LAYER = "geointel-buildings-3d-layer";
+/** The 3D buildings' opacity (0 while the realistic look draws them instead: useRealismLayer). */
+const BUILDINGS_OPACITY = 0.94;
 const MEASURE_SOURCE = "geointel-measure";
 const MEASURE_LAYER_FILL = "geointel-measure-fill";
 const MEASURE_LAYER_LINE = "geointel-measure-line";
@@ -375,7 +378,7 @@ function addOverlaySources(map: MapLibreMap) {
         "fill-extrusion-base": ["coalesce", ["get", "baseMeters"], 0],
         // Higher than before: at 0.85 the basemap showed through the walls
         // and every block looked like tinted glass.
-        "fill-extrusion-opacity": 0.94,
+        "fill-extrusion-opacity": BUILDINGS_OPACITY,
         // Shades each face top-to-bottom, which is the only depth cue a
         // fill-extrusion layer has - without it every wall is one flat fill
         // and the whole city looks like cardboard.
@@ -775,6 +778,9 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     () => (is3D && zoom >= 16 ? buildingsCollection : { type: "FeatureCollection" as const, features: [] }),
     [buildingsCollection, is3D, zoom]
   );
+  // The same buildings for the realistic look (realism/), which draws them itself.
+  const activeBuildings = useMemo(() => (is3D && zoom >= 16 ? (buildings3D.data ?? null) : null), [buildings3D.data, is3D, zoom]);
+  useRealismLayer(mapRef, loadPhase === "ready", activeBuildings, { buildingsLayerId: BUILDINGS_LAYER, buildingsOpacity: BUILDINGS_OPACITY });
 
   const gisFeatureCollection = useMemo(() => {
     const features = gisEvidence.data?.features ?? [];
@@ -868,6 +874,8 @@ export function MapView({ fullscreenContainerRef }: MapViewProps = {}) {
     // never repaints, which is the classic "map didn't load" that goes away
     // on a manual resize. Watching the box and calling resize() removes that
     // whole class of intermittent blank map.
+    // Development only (stripped from the site's build): the map, for local screenshot scripts.
+    if (import.meta.env.DEV) (window as unknown as { __geointelMap?: maplibregl.Map }).__geointelMap = map;
     const resizeObserver = new ResizeObserver(() => map.resize());
     resizeObserver.observe(container);
 

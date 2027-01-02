@@ -105,6 +105,20 @@ function loadTile(z: number, x: number, y: number): Promise<Pixels | null> {
   return job;
 }
 
+/**
+ * A tile's pixels without waiting, for the realistic view's water
+ * (realism/waterMosaic.ts): undefined while it loads (asking starts the
+ * load), null when it cannot be read.
+ */
+export function tilePixelsNow(z: number, x: number, y: number): Pixels | null | undefined {
+  const key = `${z}/${x}/${y}`;
+  if (!ready.has(key)) {
+    void loadTile(z, x, y);
+    return undefined;
+  }
+  return ready.get(key) ?? null;
+}
+
 /** For tests: how many downloads are running and waiting. */
 export function downloadsInFlight(): { running: number; waiting: number } {
   return { running: downloading, waiting: waiting.length };

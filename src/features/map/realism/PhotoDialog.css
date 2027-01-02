@@ -1,0 +1,91 @@
+/* The path-traced photo, over the map. */
+.photo-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.photo-dialog__card {
+  display: grid;
+  gap: 10px;
+  width: min(960px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 0.35);
+}
+
+.photo-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.photo-dialog__close {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.photo-dialog__frame {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b0d12;
+}
+
+.photo-dialog__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.photo-dialog__canvas--mono {
+  filter: grayscale(1) contrast(1.15);
+}
+
+.photo-dialog__status {
+  margin: 0;
+  font-size: 14px;
+}
+
+.photo-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photo-dialog__actions button {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.photo-dialog__actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.photo-dialog__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}

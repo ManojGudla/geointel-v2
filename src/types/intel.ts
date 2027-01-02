@@ -74,8 +74,14 @@ export interface RouteOption {
   steps: RouteStep[];
   /** A short reason this option differs, e.g. "6 min slower · 3.2 km shorter". */
   summary: string;
-  /** With live traffic only (TomTom): the seconds the traffic now adds to this option. */
+  /**
+   * With live traffic only (TomTom): the seconds that jams and incidents on
+   * the roads now add to this option, on top of the usual traffic for the
+   * hour (which is already in its time).
+   */
   trafficDelaySeconds?: number;
+  /** With live traffic only: this option with empty roads, when TomTom gives it. */
+  withoutTrafficSeconds?: number | null;
 }
 
 export interface RouteResult {
@@ -98,7 +104,7 @@ export interface RouteResult {
   liveTraffic?: {
     /** When TomTom planned it (ISO 8601). */
     checkedAt: string;
-    /** Seconds the traffic adds to the fastest route. */
+    /** Seconds that jams and incidents now add to the fastest route, on top of the usual traffic for the hour. */
     delaySeconds: number;
     /** The fastest route with empty roads, when TomTom gives it. */
     withoutTrafficSeconds: number | null;
