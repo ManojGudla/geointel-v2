@@ -2,6 +2,18 @@
 
 ## v3.7.51
 
+### Added
+- **Road problems during a trip.** The Directions panel lists the live
+  closures, road works, accidents and queues on a route, and the roads
+  mapped as being built, and draws them on the map; but it closes when
+  navigation starts, and the list and the red and amber stretches on the
+  map went with it. The navigation banner now asks for them itself (the
+  same answer the panel had, asked again every two minutes), keeps them
+  drawn on the map, and says the next one ahead within 5 km: "Queue in
+  200 m, adds about 4 min", "Road closed in 1.2 km", or "Road being built
+  in 800 m (mapped as being built, not live)". A new route during the trip
+  is checked again.
+
 ### Fixed
 - **The traffic line under a driving time says what the time includes.**
   On the first live check of v3.7.49 (HITEC City to Punjagutta at midday)
